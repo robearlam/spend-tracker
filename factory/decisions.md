@@ -153,3 +153,20 @@
 ## T007 QA (RUN-2026-12-20-T007-QA)
 
 - T007 (RUN-2026-12-20-T007-QA): Correction that leaves a file unreadable (for example no balance column on a statement that has one) is accepted as non-blocking: the plan's Risks section explicitly says the user sees it in the preview and can cancel, no extra handling. An undo or keeping the prior reading is a candidate follow-up, not a Build rework.
+
+## T008 Plan (RUN-2026-12-20-T008-PLAN)
+
+- T008 (RUN-2026-12-20-T008-PLAN): Duplicates are classified when the preview is shown and again at confirm, from the stored raw rows, never stored in the payload — so a preview confirmed after another import cannot double-add, and the correction re-read keeps working on all parsed rows
+- T008 (RUN-2026-12-20-T008-PLAN): When N identical rows meet M in the database, the first M rows in upload order (files in upload order) are the skipped duplicates and the rest are imported — the rule fixes only the count, and earlier rows match the older stored ones
+- T008 (RUN-2026-12-20-T008-PLAN): Identical rows in two files of one upload are not de-duplicated against each other when the database has none (N counts across files, M=0 adds all N); only database matches are skipped — follows the PRD formula and the task text literally
+- T008 (RUN-2026-12-20-T008-PLAN): Database counts come from one grouped query over original columns in the upload's date range, with descriptions whitespace-normalised in Python before matching — SQL cannot normalise whitespace and the range uses the (original_date, ...) index without loading rows
+- T008 (RUN-2026-12-20-T008-PLAN): Not planning the mockup's 'identical purchase · both kept' row note and not changing the done page; the task asks only for the duplicates section, counts, collapse and disabled button — refine, don't expand. A 'duplicates skipped' stat card and 'N duplicates' pills are added as the mockup shows them
+
+## T008 Build (RUN-2026-12-20-T008-BUILD)
+
+- T008 (RUN-2026-12-20-T008-BUILD): Fixed four existing tests that re-uploaded a confirmed statement by giving the second upload a different merchant word (SAMPLE for EXAMPLE) — the duplicate rule is unchanged, only test data was made distinct
+
+## T008 QA (RUN-2026-12-20-T008-QA)
+
+- T008 (RUN-2026-12-20-T008-QA): Duplicate key stays (date, amount, description) without transaction type; a same-day same-amount same-description refund against a stored purchase would be skipped. Non-blocking spec question — PRD F3 defines the rule as same date, amount and description, and the plan followed it literally; revisit in a PRD change.
+- T008 (RUN-2026-12-20-T008-QA): Identical rows across two files of one upload are not de-duplicated against each other when the database has none. Non-blocking spec question — PRD F3 formula is N in the upload versus M in the database, AT-030 and AT-031 do not require otherwise, and the plan recorded it as deliberate.
