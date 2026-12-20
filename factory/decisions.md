@@ -79,3 +79,7 @@
 ## T002 Build (RUN-2026-12-20-T002-BUILD-2)
 
 - T002 (RUN-2026-12-20-T002-BUILD-2): Login lockout check and attempt recording are serialised by a process-wide lock and the attempt is recorded before the argon2 verify, then deleted on success — closes the concurrent-login bypass of the 5-attempt limit while keeping locked attempts unrecorded and successes not clearing failures. Assumes one server process, as the app is single-user.
+
+## T002 QA (RUN-2026-12-20-T002-QA-2)
+
+- T002 (RUN-2026-12-20-T002-QA-2): Login lockout serialisation is a process-wide lock, single process only; kept, not sent back — the CLI serve runs one uvicorn process on the app object with no workers and the app is single-user and self-hosted, so the lock meets AT-012 and plan criterion 4; a multi-process deployment would need a database-level guard.

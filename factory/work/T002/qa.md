@@ -1,59 +1,61 @@
 # QA Review — T002: Login, sessions, lockout and the auth gate
 
-Run: RUN-2026-12-20-T002-QA
+Run: RUN-2026-12-20-T002-QA-2 (round 2, full re-review; replaces round 1)
 
 ## Verdict
 
-Issues Found
+Pass With Minor Issues
 
-One blocking issue: the lockout can be bypassed with parallel login attempts (Issue 1). Everything else passes. `factory/validate all` reproduced: PASS (5/5), 439 passed, 73 skipped.
+The round 1 blocking issue (lockout bypass under concurrent logins) is fixed in 1dd01df. Nothing else changed in `src/` or tests beyond `services/auth.py` and `tests/unit/test_auth_service.py`. `factory/validate all` reproduced: PASS (5/5), 440 passed, 73 skipped.
 
 ## Acceptance Criteria Review
 
 | Criterion | Result | Evidence |
 |---|---|---|
-| AT-001 logged-out `/dashboard` goes to `/login` | Met | Active in `tests/acceptance/test_f01_login.py`; gate is `require_login` plus `PUBLIC_PATHS` in `web/dependencies.py`. |
-| AT-010 correct login lands on `/dashboard` | Met | Active test passes; `web/routes/auth.py` gives 303 plus cookie. |
-| AT-011 one message for both failures | Met | Same `InvalidCredentialsError`; unknown user verifies against a dummy hash. |
-| AT-012 five failures lock for 15 minutes | Met in sequential use | `domain/lockout.py` replay; locked attempts not recorded. Not met under concurrency (Issue 1). |
-| Sessions: cookie flags, 30-day idle, 60 s refresh, hash only, logout deletes | Met | `services/sessions.py`, `session_middleware.py`; unit and integration tests. |
-| Auth gate fails closed, HTMX gets `HX-Redirect` | Met | App-wide dependency; gate walk test. |
-| Login form states, 400 on failure, username kept | Met | `routes/auth.py`, `auth/login.html`. |
-| Lockout survives restart | Met | Stored in `login_attempt`; restart test. |
-| CSRF: logged-in requests accept only the session token | Met | `middleware.py` diff; pre-login double-submit unchanged. |
-| Frame: Signed in as, Log out in sidebar, md icon and drawer | Met | Build record; control-style deviation is decided and matches the mockup. |
-| Logs carry no identifiers | Met | `Failed login attempt`, `Login refused while locked`; caplog test. |
-| Screen `login` matches mockup at 1440 px | Met | `factory/screens/login.png` vs `factory/design/screens/login.png`: same layout, alert, fields, button. |
-| Screen `login` at 390 px | Not checked | Screens harness renders login at 1440 only; Build did not check; I could not render it. No phone mockup exists. Issue 4. |
-| `factory/validate all` | Met | Reproduced, PASS 5/5. |
+| AT-001 logged-out `/dashboard` goes to `/login` | Met | Active in `tests/acceptance/test_f01_login.py`; gate is `require_login` plus `PUBLIC_PATHS`. |
+| AT-010 correct login lands on `/dashboard` | Met | Active test passes. |
+| AT-011 one message for both failures | Met | Same `InvalidCredentialsError`; dummy-hash verify for unknown user. |
+| AT-012 five failures lock for 15 minutes | Met, including concurrency | `auth.login` now takes `_attempt_lock`, prunes, replays failures, and records the attempt before the argon2 verify. New unit test fires 12 parallel wrong logins and asserts exactly 5 checked, 7 locked, 5 rows stored. Sequential tests still pass. |
+| Sessions: cookie flags, 30-day idle, 60 s refresh, hash only, logout | Met | Unchanged since round 1; tests pass. |
+| Auth gate fails closed, HTMX `HX-Redirect` | Met | Unchanged. |
+| Login form states, 400, username kept | Met | Unchanged. |
+| Lockout survives restart | Met | Stored in `login_attempt`. |
+| CSRF in session | Met | Unchanged. |
+| Frame: Signed in as, Log out | Met | Unchanged. |
+| Logs carry no identifiers | Met | Log lines unchanged. |
+| Screen `login` at 1440 px | Met | Unchanged, `factory/screens/login.png`. |
+| Screen `login` at 390 px | Not checked | As round 1 (Issue 4). |
+| `factory/validate all` | Met | Reproduced, 5/5. |
 
-Acceptance test diff: only the four `skip` decorators were deleted; no assertions changed. `factory/backlog/acceptance.toml` enables exactly AT-001, AT-010, AT-011, AT-012. No `.github/` changes. No test defines its own stand-in of an internal interface.
-
-Plan deviations (lockout replay, Log out control style) are recorded in `factory/decisions.md` and accepted. The replay is correct: 30-minute retention never drops a failure that affects a live lock.
+Acceptance test files are not touched in the fix commit. No `.github/` changes. No test defines its own stand-in of an internal interface (the new test uses `SessionFactory`, the real engine and `FakeClock`).
 
 ## Correctness Pass Findings
 
-1. Lockout bypass with parallel attempts: **Confirmed**, blocking (Issue 1). `auth.login` reads failures, checks `is_locked`, runs argon2 verify, and only then commits the `LoginAttempt` (`services/auth.py` lines 61 to 77). Sync routes run in a threadpool, so concurrent requests all read the same count. No test covers it.
-2. Stale pre-login form gets 403 inside a session: **Spec question**, non-blocking. The plan says logged-in requests accept only the session token. Recorded in the decision log.
-3. Session rows only deleted when presented again: **Confirmed**, Low, non-blocking (Issue 3).
-4. Locked-out login returns 400 with a fixed "15 minutes" message: **Spec question**, non-blocking. Plan and AT-012 fix status and wording. Recorded in the decision log.
-5. Lock replayed from retained failures; success does not clear them: **Rejected**. The plan says a success does not clear failures; 30-minute retention is safe for a 15-minute window plus 15-minute lock.
+1. Process-wide `threading.Lock` only holds in one process: **Spec question**, non-blocking. `cli.py` `serve` runs a single `uvicorn.run(create_app(...))` with no workers, and the app is a single-user self-hosted tool. The decision is recorded by Build and by me in the decision log. I did not re-read the ADRs and PRD for an explicit single-process statement. The conclusion rests on the CLI and the plan's single-user scope. Multi-process use would need a database-level guard (`BEGIN IMMEDIATE`).
+2. Failure committed before the check and deleted only on success: **Confirmed, edge case**, non-blocking (Issue 2). A crash between the commit and the delete leaves a counted failure, which fails closed. A concurrent request can see an in-flight correct login as a fifth failure and be refused. That only happens with four earlier failures and two overlapping logins, and it is the same lock a wrong guess would trigger. It does not break AT-012 in normal use.
+3. Docstring says locked path records nothing: **Confirmed**, nit (Issue 3). The locked path commits the prune only. No failure is recorded, so behaviour matches intent.
+4. Success-path delete is committed only inside `sessions.start`: **Confirmed**, nit, non-blocking (Issue 2). An exception after the delete rolls it back and leaves the failure counted, which fails closed.
+5. `Barrier(12)` has no timeout: **Confirmed**, nit (Issue 4). I did not run the test with the lock removed, which the rules don't allow. By construction, the barrier releases all 12 threads together, and argon2 takes tens of milliseconds, so without the lock all 12 would pass the check. The test is a credible regression guard.
+6. No test of a successful login removing its row, or of a correct login concurrent with failures: **Confirmed**, nit (Issue 4). Success-path deletion is exercised indirectly by `test_a_success_does_not_clear_earlier_failures`.
+
+Round 1 items 2 to 5 stay as recorded (spec questions or rejected).
 
 ## Issues
 
-1. **Blocking, Medium (security).** Lockout bypass with concurrent logins. `src/spend_tracker/services/auth.py` `login()` records the failure only after the argon2 verify, so check and record are not atomic. Parallel requests all pass the check before any failure is committed, so the 5-attempt limit (AT-012, plan criterion 4) does not hold against concurrent guessing. Fix: record the failure before the verify and void it on success, or serialise check plus record (`BEGIN IMMEDIATE` or a process-wide lock). Add a test running concurrent wrong logins and asserting at most 5 are checked.
-2. **Non-blocking, Low.** Stale pre-login form inside a session gets 403. Spec-decided.
-3. **Non-blocking, Low.** Session rows are never pruned unless presented again. One row per login in a single-user app; no criterion broken.
-4. **Non-blocking, Low.** Login at 390 px not checked by Build or QA; shares the `auth.html` card layout with the reviewed setup page; no phone mockup.
-5. **Non-blocking, Low.** Locked-out message does not show time remaining (spec-decided).
+1. Resolved. Round 1 blocking lockout bypass is fixed and tested.
+2. **Non-blocking, Low.** The attempt is committed as a failure before the password check and removed afterwards. A crash or later exception leaves a counted failure, and an in-flight correct login can be counted as a failure by a concurrent request. Both are fail-closed edge cases outside normal single-user use.
+3. **Non-blocking, Low.** `login` docstring says locked refusals record nothing, but the prune is committed. Wording only.
+4. **Non-blocking, Low.** Test gaps: `Barrier(12)` has no timeout, and no test covers a successful login removing its temporary row or a correct login concurrent with failures.
+5. **Non-blocking, Low.** Session rows are never pruned unless presented again (round 1).
+6. **Non-blocking, Low.** Login at 390 px not checked; no phone mockup (round 1).
+7. **Non-blocking, Low.** Locked-out message shows no time remaining; spec-decided (round 1).
 
 ## Test Coverage Review
 
-- Each criterion has a test that fails without the change: the four acceptance tests, `test_sessions_service.py`, `test_lockout.py`, `test_auth_service.py`, `test_auth_gate.py`, `test_login.py` (cookie flags, CSRF, restart, logs, states), the migration comparison and browser frame tests.
-- Gap: no test of concurrent login attempts (Issue 1).
-- Gap: no test of the phone-width login page.
-- Existing tests that assumed an open dashboard were updated to log in; pre-login CSRF assertions were left as they were.
+- Every criterion has a test that fails without the change, as in round 1.
+- The new concurrency test covers the earlier gap (AT-012 under parallel attempts).
+- Remaining gaps are listed in Issue 4 and Issue 6.
 
 ## Follow-ups
 
-Candidate follow-up task: prune expired `user_session` rows at login or startup, redirect a stale `POST /login` made while logged in, and add a 390 px login render to the screens test.
+Candidate follow-up task: prune expired `user_session` rows, set a barrier timeout and add tests for success-path row removal and a correct login concurrent with failures, fix the `login` docstring, move the success delete into the same commit as session start, redirect stale `POST /login` made while logged in, and add a 390 px login render to the screens test. If multi-process deployment is ever supported, replace the process lock with a database-level guard.

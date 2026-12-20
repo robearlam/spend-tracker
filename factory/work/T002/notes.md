@@ -6,7 +6,12 @@
 - Sent back to Build once: concurrent-login lockout bypass (services/auth.py login()).
 - Unverified: login page at 390px (no phone mockup, screens harness renders 1440 only).
 
+- Round 2: Build fix 1dd01df (process-wide threading.Lock; record attempt before argon2, delete on success). Correctness pass gave 6 findings; QA confirmed all as non-blocking (single-process lock, temporary-row edge cases, stale docstring, Barrier without timeout, missing tests). QA verdict Pass With Minor Issues.
+- Unverified: QA did not confirm the concurrency test fails without the lock; QA did not check ADRs/PRD for an explicit single-process statement.
+
 ## Follow-ups
+- Database-level lockout guard (BEGIN IMMEDIATE) if multi-process deployment is ever supported.
+- Fix auth.login() docstring; commit the success-path delete before the rehash; add a Barrier timeout and a test that a successful login removes its row.
 - Prune expired user_session rows at login or startup.
 - Redirect a stale POST /login made while logged in, instead of a 403.
 - Add a 390px login render to the screens test.
