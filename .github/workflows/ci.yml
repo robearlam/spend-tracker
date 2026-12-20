@@ -28,3 +28,24 @@ jobs:
         run: factory/validate all
       - name: Audit locked dependencies for known vulnerabilities
         run: uv export --locked --no-hashes --format requirements-txt --no-emit-project | uv run pip-audit --strict -r /dev/stdin
+
+  # Builds the image and runs the Feature 9 Docker acceptance tests (they need a Docker daemon).
+  docker:
+    name: docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Build the image
+        run: docker build -t spend-tracker:ci .
+      - name: Docker acceptance tests
+        env:
+          SPEND_TRACKER_DOCKER_TESTS: "1"
+        run: uv run pytest -m docker tests/acceptance
