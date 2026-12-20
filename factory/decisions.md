@@ -170,3 +170,31 @@
 
 - T008 (RUN-2026-12-20-T008-QA): Duplicate key stays (date, amount, description) without transaction type; a same-day same-amount same-description refund against a stored purchase would be skipped. Non-blocking spec question — PRD F3 defines the rule as same date, amount and description, and the plan followed it literally; revisit in a PRD change.
 - T008 (RUN-2026-12-20-T008-QA): Identical rows across two files of one upload are not de-duplicated against each other when the database has none. Non-blocking spec question — PRD F3 formula is N in the upload versus M in the database, AT-030 and AT-031 do not require otherwise, and the plan recorded it as deliberate.
+
+## T009 Plan (RUN-2026-12-20-T009-PLAN)
+
+- T009 (RUN-2026-12-20-T009-PLAN): Learned rule values stored upper-case, single-spaced, unique on (kind, value); re-teaching a merchant updates that rule's category — avoids duplicate or contradictory rules
+- T009 (RUN-2026-12-20-T009-PLAN): Starter rule category = starter_rule_setting override, else the default category row by name_key; if neither exists the rule is inactive — a starter rule never re-creates a deleted category (PRD F4)
+- T009 (RUN-2026-12-20-T009-PLAN): Rule offer is the design standard's checked checkbox plus editable mono keyword (merchant pre-filled), worded 'Untick for Just this once'; server field remember_rule absent = just this once; unchanged keyword = merchant rule, edited = keyword rule, blank = merchant — task text and design standard differ, this satisfies both
+- T009 (RUN-2026-12-20-T009-PLAN): Just this once changes only that transaction (no rule, no re-categorising others) — PRD F4 Bunnings example says only that transaction changes
+- T009 (RUN-2026-12-20-T009-PLAN): Re-categorise rows with the same merchant (and description containing the keyword for keyword rules) that are not repayments, not categorised_by user, and are unreviewed or in Other — PRD F4 never touches hand-categorised rows
+- T009 (RUN-2026-12-20-T009-PLAN): Repayments are never categorised (Other, none) and have no edit button or edit page (404) — they are not spending and the list already shows no category for them
+- T009 (RUN-2026-12-20-T009-PLAN): Changing category or note does not set the edited flag — Edited marks date, amount, type and merchant changes (T012)
+- T009 (RUN-2026-12-20-T009-PLAN): Rule match count = transactions whose text matches the rule regardless of precedence, counted in Python over SQL-grouped (merchant, description) rows — keeps aggregation out of a 20,000-row load
+- T009 (RUN-2026-12-20-T009-PLAN): Rules list is 10 per page (mockup), Yours newest first then starters alphabetical, with q and source filters; RULES_PAGE_SIZE in thresholds.py — PRD silent on paging
+- T009 (RUN-2026-12-20-T009-PLAN): Import preview shows each row's predicted category computed at view time (not stored in the pending payload); confirm recomputes — rules taught between preview and confirm apply
+- T009 (RUN-2026-12-20-T009-PLAN): Starter rules match the normalised description only, whole word, and ship no invented, local or issuer names; the mockups' fictional merchants (FRESHWAY etc.) are not shipped — starter rules go to real users
+- T009 (RUN-2026-12-20-T009-PLAN): Categoriser tie-break: longest keyword, then merchant-kind before keyword-kind, then lowest id (learned) or file order (starter) — deterministic results
+- T009 (RUN-2026-12-20-T009-PLAN): Edit POST redirects to a validated next (starts with /transactions, not //); HTMX gets HX-Redirect because a save can change many rows; no toast built (no flash mechanism yet)
+- T009 (RUN-2026-12-20-T009-PLAN): Move Pagination and its window helper to services/paging.py so the rules list reuses them — small behaviour-preserving extraction instead of importing a private helper
+- T009 (RUN-2026-12-20-T009-PLAN): Site.category_options reads the edit drawer of the newest transaction; T011 may repoint the driver at its Add-rule picker since its test calls it before any import
+
+## T009 Build (RUN-2026-12-20-T009-BUILD)
+
+- T009 (RUN-2026-12-20-T009-BUILD): The edit form sends a hidden note_included field; the route treats an empty note as clear only when it is present — FastAPI reads an empty form value as missing, so without it a cleared textarea could not be told from an absent field (absent keeps the note).
+- T009 (RUN-2026-12-20-T009-BUILD): base.html htmx-config gains responseHandling so a 400 response is swapped like a 200 (drawer validation errors show in place) while other 4xx and 5xx responses still are not swapped — htmx 2 refuses to swap error statuses by default.
+- T009 (RUN-2026-12-20-T009-BUILD): Category transaction counts on the Categories card exclude repayments, which are never categorised and always sit in Other — keeps the count equal to spending transactions per category.
+
+## T009 QA (RUN-2026-12-20-T009-QA)
+
+- T009 (RUN-2026-12-20-T009-QA): Starter rules go inactive after a default category is renamed until T011 writes the starter_rule_setting category override: not a T009 defect, left to T011 — the plan and build record defer the override to T011 (its delete scope already names starter-rule overrides), so this is a spec question, non-blocking.
