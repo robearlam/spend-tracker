@@ -5,3 +5,5 @@
 .env
 .env.*
 !.env.example
+# Screens rendered by `factory/validate screens` for QA (D-041).
+factory/screens/

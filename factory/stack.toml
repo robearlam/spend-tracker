@@ -1,0 +1,49 @@
+# factory/stack.toml: Spend Tracker (Python 3.12, uv, FastAPI, SQLite, Tailwind/daisyUI via nodejs-wheel).
+# Decisions: factory/adr/ADR-001 (stack), ADR-003 (testing), ADR-005 (UI build and screens).
+
+[validate]                         # run in order by `factory/validate all`
+lint = "uv run ruff check . && uv run ruff format --check . && uv run lint-imports && uv run bandit -q -r src --severity-level high && uv run python scripts/check_repo_hygiene.py"
+typecheck = "uv run mypy"
+build = "uv run python scripts/build_assets.py"
+test = "uv run pytest"             # tests/unit, tests/integration, tests/acceptance (pending ones skipped)
+screens = "uv run python scripts/build_assets.py && uv run pytest tests/screens"  # saves factory/screens/<name>.png
+
+[environment]
+commands = ["uv"]
+env_vars = []
+
+[permissions]
+allow = [
+  "Bash(uv sync*)",
+  "Bash(uv lock*)",
+  "Bash(uv add *)",
+  "Bash(uv remove *)",
+  "Bash(uv tree*)",
+  "Bash(uv export *)",
+  "Bash(uv run pytest*)",
+  "Bash(uv run ruff *)",
+  "Bash(uv run mypy*)",
+  "Bash(uv run lint-imports*)",
+  "Bash(uv run bandit *)",
+  "Bash(uv run pip-audit*)",
+  "Bash(uv run alembic *)",
+  "Bash(uv run spend-tracker *)",
+  "Bash(uv run python scripts/*)",
+  "Bash(uv run npm ci*)",
+  "Bash(uv run npm install *)",
+  "Bash(uv run npx @tailwindcss/cli *)",
+]
+
+[sandbox]
+domains = ["pypi.org", "files.pythonhosted.org", "registry.npmjs.org"]
+readable = ["~/.local/share/uv/python"]
+
+[[selftest]]
+check = "lint"
+path = "tests/factory_selftest_lint.py"
+content = "import os\n"
+
+[[selftest]]
+check = "test"
+path = "tests/unit/test_factory_selftest.py"
+content = "def test_planted_failure() -> None:\n    assert 1 == 2\n"
