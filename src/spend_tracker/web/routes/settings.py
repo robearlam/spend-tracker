@@ -3,7 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
 
 from spend_tracker.domain.errors import (
     IncorrectPasswordError,
@@ -11,7 +11,7 @@ from spend_tracker.domain.errors import (
     PasswordMismatchError,
     PasswordTooShortError,
 )
-from spend_tracker.services import auth
+from spend_tracker.services import auth, export
 from spend_tracker.services import settings as settings_service
 from spend_tracker.services.session import Session
 from spend_tracker.web.dependencies import CurrentSession, SessionDep
@@ -62,6 +62,19 @@ def _render(
 @router.get("/settings", response_class=HTMLResponse)
 def settings_page(request: Request, session: SessionDep, saved: str = "") -> HTMLResponse:
     return _render(request, session, saved=saved)
+
+
+EXPORT_FILENAME = "spend-tracker-transactions.csv"
+
+
+@router.get("/settings/export.csv")
+def export_csv(session: SessionDep) -> StreamingResponse:
+    """Every transaction as a CSV download, streamed from the request's open session."""
+    return StreamingResponse(
+        export.transactions_csv(session),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{EXPORT_FILENAME}"'},
+    )
 
 
 @router.post("/settings", response_model=None)

@@ -44,5 +44,6 @@ templates.env.globals["signed_in_username"] = signed_in_username
 templates.env.filters["money"] = formatting.money
 templates.env.filters["date"] = formatting.date
 templates.env.filters["percent"] = formatting.percent
+templates.env.filters["time_utc"] = formatting.time_utc
 templates.env.filters["month_label"] = formatting.month_label
 templates.env.filters["day_heading"] = formatting.day_heading

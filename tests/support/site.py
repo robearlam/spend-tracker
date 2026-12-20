@@ -387,11 +387,29 @@ class Site:
         return read_preview(response.text)
 
     def import_history(self) -> list[ImportRecord]:
-        raise pending("Feature 8, import history")
+        """Every import as Import history lists it, newest first."""
+        response = self.client.get("/import/history", follow_redirects=False)
+        assert response.status_code == 200
+        return [
+            ImportRecord(
+                id=row.attrs["data-import-id"],
+                files=[file.text for file in row.nested if file.testid == "import-file"],
+                imported=int(row.child_text("imported-count").replace(",", "")),
+                duplicates=int(row.child_text("duplicate-count").replace(",", "")),
+                text=row.text,
+            )
+            for row in elements_with_testid(response.text, "import-row")
+        ]
 
     def delete_import(self, record: ImportRecord) -> str:
         """Confirm "Delete this import"; returns the page text afterwards."""
-        raise pending("Feature 8, import history")
+        path = f"/import/history/{record.id}/delete"
+        page = self.client.get(path, follow_redirects=False)
+        assert page.status_code == 200
+        response: Response = self.client.post(
+            path, data={"csrf_token": form_value(page.text, "csrf_token")}, follow_redirects=True
+        )
+        return visible_text(response.text)
 
     # -- transactions (pending: Feature 4, 6, 8) ------------------------------------------
 

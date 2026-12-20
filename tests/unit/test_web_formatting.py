@@ -1,11 +1,11 @@
 """The money, date and month filters templates use."""
 
-from datetime import date
+from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 
 from spend_tracker.web.formatting import date as date_filter
-from spend_tracker.web.formatting import day_heading, money, month_label, percent
+from spend_tracker.web.formatting import day_heading, money, month_label, percent, time_utc
 from spend_tracker.web.templating import templates
 
 
@@ -70,9 +70,25 @@ def test_percent_shows_tenths_with_one_decimal(tenths: int, shown: str) -> None:
     assert percent(tenths) == shown
 
 
+@pytest.mark.parametrize(
+    ("moment", "shown"),
+    [
+        (datetime(2026, 12, 1, 9, 0, tzinfo=UTC), "09:00 UTC"),
+        (datetime(2026, 12, 1, 0, 5, tzinfo=UTC), "00:05 UTC"),
+        (datetime(2026, 12, 1, 23, 59, 59, tzinfo=UTC), "23:59 UTC"),
+        (datetime(2026, 12, 1, 9, 30, tzinfo=timezone(timedelta(hours=10))), "23:30 UTC"),
+    ],
+)
+def test_time_utc_shows_the_time_of_day_in_utc(moment: datetime, shown: str) -> None:
+    assert time_utc(moment) == shown
+
+
 def test_the_filters_are_registered_on_the_template_environment() -> None:
     template = templates.env.from_string(
         "{{ 5500 | money('AUD') }} {{ day | date('YYYY-MM-DD') }} {{ '2026-11' | month_label }}"
-        " {{ 247 | percent }}"
+        " {{ 247 | percent }} {{ moment | time_utc }}"
     )
-    assert template.render(day=date(2026, 11, 3)) == "$55.00 2026-11-03 November 2026 24.7%"
+    rendered = template.render(
+        day=date(2026, 11, 3), moment=datetime(2026, 11, 3, 9, 0, tzinfo=UTC)
+    )
+    assert rendered == "$55.00 2026-11-03 November 2026 24.7% 09:00 UTC"

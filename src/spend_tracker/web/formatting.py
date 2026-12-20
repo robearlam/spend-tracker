@@ -59,6 +59,11 @@ def date(day: dt.date, date_format: str) -> str:
     return format_date(day, date_format)
 
 
+def time_utc(moment: dt.datetime) -> str:
+    """The time of day of a stored (timezone-aware) moment, in UTC: ``09:00 UTC``."""
+    return f"{moment.astimezone(dt.UTC):%H:%M} UTC"
+
+
 def month_label(year_month: str) -> str:
     """``2026-11`` as ``November 2026``."""
     year, _, month = year_month.partition("-")

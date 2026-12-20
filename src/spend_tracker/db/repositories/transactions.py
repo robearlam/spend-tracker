@@ -1,6 +1,7 @@
 """Transaction aggregates, computed in SQL over the integer ``*_minor`` columns."""
 
 import datetime as dt
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -8,6 +9,7 @@ from sqlalchemy import ColumnElement, CursorResult, and_, case, func, or_, selec
 from sqlalchemy.orm import Session
 
 from spend_tracker.db.models import Category, Transaction
+from spend_tracker.domain.export import ExportTransaction
 from spend_tracker.domain.transaction_type import TransactionType
 
 _LIKE_ESCAPE = "\\"
@@ -259,6 +261,57 @@ def original_row_counts(
         )
     )
     return [(row[0], int(row[1]), str(row[2]), int(row[3])) for row in rows]
+
+
+def count_for_batch(session: Session, batch_id: int) -> int:
+    """How many transactions still belong to one import."""
+    return int(
+        session.scalar(
+            select(func.count(Transaction.id)).where(Transaction.import_batch_id == batch_id)
+        )
+        or 0
+    )
+
+
+def export_records(session: Session, chunk_size: int) -> Iterator[ExportTransaction]:
+    """Every transaction for the CSV export, oldest date first then id, fetched ``chunk_size``
+    rows at a time so memory stays flat however many there are."""
+    rows = session.execute(
+        select(
+            Transaction.id,
+            Transaction.date,
+            Transaction.original_description,
+            Transaction.merchant,
+            Category.name,
+            Transaction.type,
+            Transaction.amount_minor,
+            Transaction.note,
+            Transaction.edited,
+            Transaction.original_date,
+            Transaction.original_amount_minor,
+            Transaction.original_type,
+            Transaction.import_batch_id,
+        )
+        .join(Category, Category.id == Transaction.category_id)
+        .order_by(Transaction.date, Transaction.id)
+        .execution_options(yield_per=chunk_size)
+    )
+    for row in rows:
+        yield ExportTransaction(
+            id=row[0],
+            date=row[1],
+            description=row[2],
+            merchant=row[3],
+            category_name=row[4],
+            type=row[5],
+            amount_minor=row[6],
+            note=row[7],
+            edited=row[8],
+            original_date=row[9],
+            original_amount_minor=int(row[10]),
+            original_type=row[11],
+            import_batch_id=row[12],
+        )
 
 
 def spend_by_month_for_batch(session: Session, batch_id: int) -> list[tuple[str, int]]:
