@@ -104,6 +104,25 @@ def link_href(html: str, text: str) -> str | None:
     return finder.href
 
 
+class _RelFinder(HTMLParser):
+    def __init__(self, rel: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self._rel = rel
+        self.href: str | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        if tag == "a" and self.href is None and attributes.get("rel") == self._rel:
+            self.href = attributes.get("href")
+
+
+def rel_href(html: str, rel: str) -> str | None:
+    """The ``href`` of the first ``<a rel="...">`` on a page (``next``, for paging), or None."""
+    finder = _RelFinder(rel)
+    finder.feed(html)
+    return finder.href
+
+
 def select_options(html: str, name: str) -> list[tuple[str, str, bool]]:
     """The ``(value, label, selected)`` options of the ``<select name=...>`` on a page."""
     finder = _SelectFinder(name)

@@ -31,6 +31,15 @@ document.addEventListener("change", (event) => {
   }
 });
 
+// Filters: a <select data-autosubmit> submits its form as soon as it changes. Without JavaScript
+// the form still works through its (visually hidden) Search button.
+document.addEventListener("change", (event) => {
+  const target = event.target;
+  if (target instanceof HTMLSelectElement && target.matches("[data-autosubmit]")) {
+    target.form?.requestSubmit();
+  }
+});
+
 // Statement upload (Import page). The form works without JavaScript: the file input is submitted
 // as it stands. With it, the chosen files are listed with their sizes and can be removed one by
 // one, PDFs can be dropped on the zone, and submitting shows a "Reading N statements…" state.

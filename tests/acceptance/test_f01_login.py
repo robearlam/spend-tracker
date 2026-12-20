@@ -53,7 +53,6 @@ def test_f01_gbp_amounts_are_shown_with_pound_sign(site: Site, builders: Builder
     assert "£54.20" in site.visible_text("/transactions?month=2026-11")
 
 
-@pytest.mark.skip(reason=PENDING_FORMAT)
 def test_f01_jpy_amounts_have_no_decimals(site: Site, builders: Builders) -> None:
     """PRD F1: currency JPY, import a purchase of 1500 -> shown as ¥1,500."""
     site.start(currency="JPY")
@@ -61,7 +60,6 @@ def test_f01_jpy_amounts_have_no_decimals(site: Site, builders: Builders) -> Non
     assert "¥1,500" in site.visible_text("/transactions?month=2026-11")
 
 
-@pytest.mark.skip(reason=PENDING_FORMAT)
 def test_f01_changing_currency_never_changes_amounts(site: Site, builders: Builders) -> None:
     """PRD F1: AUD to NZD in Settings -> a $54.20 purchase is still 54.20, shown as $54.20."""
     site.start(currency="AUD")
@@ -87,7 +85,6 @@ def test_f01_date_format_follows_currency_until_set_by_hand(page: Page) -> None:
     assert date_format.input_value() == "YYYY-MM-DD"
 
 
-@pytest.mark.skip(reason=PENDING_FORMAT)
 def test_f01_dates_are_shown_in_the_chosen_format(site: Site, builders: Builders) -> None:
     """PRD F1: MM/DD/YYYY shows 3 April 2026 as 04/03/2026; DD/MM/YYYY in Settings -> 03/04/2026."""
     site.start(currency="USD")
@@ -177,7 +174,6 @@ def test_f01_forgotten_password_help_page_shows_the_command(site: Site) -> None:
     assert "docker compose exec app spend-tracker reset-password" in help_text
 
 
-@pytest.mark.skip(reason=PENDING_PASSWORDS)
 def test_f01_reset_password_command_sets_a_new_password(
     site: Site,
     builders: Builders,

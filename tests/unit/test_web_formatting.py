@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 
 from spend_tracker.web.formatting import date as date_filter
-from spend_tracker.web.formatting import money, month_label
+from spend_tracker.web.formatting import day_heading, money, month_label
 from spend_tracker.web.templating import templates
 
 
@@ -40,6 +40,19 @@ def test_date_follows_the_account_date_format(date_format: str, shown: str) -> N
 )
 def test_month_label_names_the_month(year_month: str, label: str) -> None:
     assert month_label(year_month) == label
+
+
+@pytest.mark.parametrize(
+    ("day", "heading"),
+    [
+        (date(2026, 11, 28), "Saturday 28 November"),
+        (date(2026, 11, 15), "Sunday 15 November"),
+        (date(2026, 11, 2), "Monday 2 November"),
+        (date(2028, 2, 29), "Tuesday 29 February"),
+    ],
+)
+def test_day_heading_names_the_weekday_day_and_month(day: date, heading: str) -> None:
+    assert day_heading(day) == heading
 
 
 def test_the_filters_are_registered_on_the_template_environment() -> None:

@@ -36,7 +36,7 @@ task = "T010"
 id = "AT-004"
 title = "F1: JPY amounts have no decimals"
 path = "tests/acceptance/test_f01_login.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T006"
 
@@ -44,7 +44,7 @@ task = "T006"
 id = "AT-005"
 title = "F1: changing currency never changes stored amounts"
 path = "tests/acceptance/test_f01_login.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T006"
 
@@ -60,7 +60,7 @@ task = "T001"
 id = "AT-007"
 title = "F1: dates are shown in the chosen date format"
 path = "tests/acceptance/test_f01_login.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T006"
 
@@ -132,7 +132,7 @@ task = "T003"
 id = "AT-016"
 title = "F1: reset-password command sets a new password, keeps data, clears lockout"
 path = "tests/acceptance/test_f01_login.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T006"
 
@@ -220,7 +220,7 @@ task = "T007"
 id = "AT-027"
 title = "F2: a PDF with no transaction lines saves nothing"
 path = "tests/acceptance/test_f02_import.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T006"
 
@@ -228,7 +228,7 @@ task = "T006"
 id = "AT-028"
 title = "F2: an image-only PDF saves nothing"
 path = "tests/acceptance/test_f02_import.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T006"
 
@@ -236,7 +236,7 @@ task = "T006"
 id = "AT-029"
 title = "F2: twelve statements are previewed and imported together"
 path = "tests/acceptance/test_f02_import.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T006"
 

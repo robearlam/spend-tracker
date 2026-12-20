@@ -30,6 +30,7 @@ from tests.support.html import (
     elements_with_testid,
     form_value,
     link_href,
+    rel_href,
     select_options,
     visible_text,
 )
@@ -143,6 +144,28 @@ def _tx_rows(html: str) -> list[TxRow]:
                 category=element.child_text("category"),
                 iso_date=iso_date,
                 date=shown_date,
+            )
+        )
+    return rows
+
+
+def _listed_rows(html: str) -> list[TxRow]:
+    """The transactions list's ``tx-row`` elements (a row's ``data-kind`` and ``data-id``)."""
+    rows: list[TxRow] = []
+    for element in elements_with_testid(html, "tx-row"):
+        iso_date, shown_date = element.times[0] if element.times else ("", "")
+        rows.append(
+            TxRow(
+                description=element.child_text("description"),
+                merchant=element.child_text("merchant"),
+                amount=element.child_text("amount"),
+                kind=element.attrs.get("data-kind", "").title(),
+                category=element.child_text("category"),
+                iso_date=iso_date,
+                date=shown_date,
+                id=element.attrs.get("data-id", ""),
+                edited=any(child.testid == "edited" for child in element.nested),
+                note=element.child_text("note"),
             )
         )
     return rows
@@ -350,7 +373,21 @@ class Site:
         self, month: str | None = None, *, search: str | None = None, category: str | None = None
     ) -> list[TxRow]:
         """The transactions list (``month`` is ``YYYY-MM``; None means every month)."""
-        raise pending("Feature 6, transactions list")
+        params = {"month": month or "all"}
+        if search:
+            params["q"] = search
+        if category:
+            page = self.client.get("/transactions?month=all", follow_redirects=False).text
+            options = {label: value for value, label, _ in select_options(page, "category")}
+            params["category"] = options[category]
+        rows: list[TxRow] = []
+        response = self.client.get("/transactions", params=params, follow_redirects=False)
+        while True:
+            rows.extend(_listed_rows(response.text))
+            next_page = rel_href(response.text, "next")
+            if next_page is None:
+                return rows
+            response = self.client.get(next_page, follow_redirects=False)
 
     def edit_transaction(
         self,

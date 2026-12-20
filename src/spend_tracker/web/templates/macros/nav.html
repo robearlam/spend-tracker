@@ -10,6 +10,8 @@
   ("settings", "/settings", "Settings"),
 ] %}
 
+{% set month_pages = ["dashboard", "transactions", "insights"] %}
+
 {#- The brand mark and name. -#}
 {% macro brand(size="md") -%}
 <a href="/dashboard" class="flex items-center gap-2 font-bold text-ui-text no-underline">
@@ -41,10 +43,11 @@
 {%- endmacro %}
 
 {#- The navigation list. `labels` is "responsive" (labels from lg up) or "always". -#}
-{% macro nav(active, labels="always") -%}
+{% macro nav(active, labels="always", selected_month="") -%}
 <nav aria-label="Main" class="flex flex-col gap-0.5">
   {% for key, href, label in nav_items %}
-  <a href="{{ href }}"
+  {#- The month picked on a page follows the person to the other month pages. -#}
+  <a href="{{ href ~ ('?month=' ~ selected_month if selected_month and key in month_pages else '') }}"
      class="flex min-h-11 items-center gap-3 rounded-md px-3 py-2 font-medium no-underline transition-colors duration-150 ease-out md:min-h-9 {{ 'bg-ui-accent-soft text-ui-accent-text' if key == active else 'text-ui-muted hover:bg-ui-surface-muted' }}"
      {% if key == active %}aria-current="page"{% endif %}
      title="{{ label }}">
