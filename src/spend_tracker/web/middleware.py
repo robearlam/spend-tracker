@@ -1,5 +1,7 @@
 """Security headers, CSRF protection and the first-run setup gate (ADR-006)."""
 
+import hmac
+
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException
@@ -110,10 +112,21 @@ class CsrfMiddleware:
                 body = await _read_body(receive)
                 submitted = await _form_token(scope, body, receive)
                 receive = _replay(body, receive)
-            if not csrf.tokens_match(submitted, cookie, app_state.secret_key):
+            logged_in = csrf.current_session(state)
+            if logged_in is not None:
+                # A logged-in request must carry its session-bound token; the pre-login cookie
+                # token is not accepted here.
+                expected = csrf.session_token(app_state.secret_key, logged_in.csrf_secret)
+                valid = submitted is not None and hmac.compare_digest(
+                    submitted.encode(), expected.encode()
+                )
+            else:
+                valid = csrf.tokens_match(submitted, cookie, app_state.secret_key)
+            if not valid:
                 await HTMLResponse(CSRF_FAILURE_PAGE, status_code=403)(scope, receive, send)
                 return
-            csrf.remember_token(state, cookie)
+            if logged_in is None:
+                csrf.remember_token(state, cookie)
         secure: bool = app_state.settings.secure_cookies
 
         async def send_with_cookie(message: Message) -> None:

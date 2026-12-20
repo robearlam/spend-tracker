@@ -71,7 +71,16 @@ def create_account(page: Page, *, password: str = PASSWORD) -> None:
     page.get_by_label("Password", exact=True).fill(password)
     page.get_by_label("Confirm password").fill(password)
     page.get_by_role("button", name="Create account").click()
-    page.wait_for_url("**/login")  # T002 delivers the login page; the redirect is what we wait on
+    page.wait_for_url("**/login")
+
+
+def log_in(page: Page, *, password: str = PASSWORD) -> None:
+    """Create the account, then log in through the login form, as a person would."""
+    create_account(page, password=password)
+    page.get_by_label("Username").fill(USERNAME)
+    page.get_by_label("Password", exact=True).fill(password)
+    page.get_by_role("button", name="Log in").click()
+    page.wait_for_url("**/dashboard")
 
 
 @pytest.fixture(scope="session")

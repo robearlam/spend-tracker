@@ -180,10 +180,23 @@ class Site:
 
     def login(self, username: str = USERNAME, password: str = PASSWORD) -> Response:
         """Submit the login form; the response is not followed."""
-        raise pending("Feature 1, login")
+        page = self.client.get("/login", follow_redirects=False)
+        token = form_value(page.text, "csrf_token")
+        response: Response = self.client.post(
+            "/login",
+            data={"csrf_token": token, "username": username, "password": password},
+            follow_redirects=False,
+        )
+        return response
 
     def logout(self) -> Response:
-        raise pending("Feature 1, login")
+        """Press Log out on the dashboard (the token comes from the page, as in a browser)."""
+        page = self.client.get("/dashboard", follow_redirects=False)
+        token = form_value(page.text, "csrf_token")
+        response: Response = self.client.post(
+            "/logout", data={"csrf_token": token}, follow_redirects=False
+        )
+        return response
 
     def start(self, *, currency: str = "AUD", date_format: str | None = None) -> None:
         """Create the account, then log in."""
@@ -204,15 +217,19 @@ class Site:
 
     def second_session(self) -> "Site":
         """Another browser (its own cookies) on the same running app."""
-        raise pending("Feature 1, login")
+        app = self.client.app
+        other = TestClient(app)
+        return Site(other, self.app_factory, self.clock, self.data_dir)
 
     def restart(self) -> "Site":
         """Stop and start the app on the same data directory; the browser keeps its cookies."""
-        raise pending("Feature 1, login")
+        restarted = self.app_factory(clock=self.clock)
+        restarted.cookies.update(self.client.cookies)
+        return Site(restarted, self.app_factory, self.clock, self.data_dir)
 
     def link_target(self, path: str, link_text: str) -> str | None:
         """The ``href`` of the link with this text on a page, or None."""
-        raise pending("Feature 1, login")
+        raise pending("Feature 1, forgotten password")
 
     # -- import (pending: Feature 2 and 3) ------------------------------------------------
 

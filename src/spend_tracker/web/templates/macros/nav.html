@@ -1,7 +1,7 @@
 {% from "macros/icons.html" import icon %}
 
 {% set nav_items = [
-  ("dashboard", "/", "Dashboard"),
+  ("dashboard", "/dashboard", "Dashboard"),
   ("transactions", "/transactions", "Transactions"),
   ("import", "/import", "Import"),
   ("review", "/review", "Review"),
@@ -12,10 +12,32 @@
 
 {#- The brand mark and name. -#}
 {% macro brand(size="md") -%}
-<a href="/" class="flex items-center gap-2 font-bold text-ui-text no-underline">
+<a href="/dashboard" class="flex items-center gap-2 font-bold text-ui-text no-underline">
   <span class="grid place-items-center rounded-sm bg-ui-accent text-ui-on-accent {{ 'size-7' if size == 'md' else 'size-8' }}">{{ icon("brand", 16) }}</span>
   <span class="{{ 'hidden lg:inline' if size == 'md' else '' }}">Spend Tracker</span>
 </a>
+{%- endmacro %}
+
+{#- "Signed in as <name>" under the nav. `variant` is "sidebar" (shown from lg up) or "drawer". -#}
+{% macro signed_in_line(username, variant="drawer") -%}
+<p class="min-w-0 truncate text-sm text-ui-muted {{ 'hidden lg:block' if variant == 'sidebar' else 'mb-2' }}">Signed in as <b class="font-semibold text-ui-text">{{ username }}</b></p>
+{%- endmacro %}
+
+{#- The Log out button: a POST form with the page's CSRF token, outside HTMX boosting. The
+    sidebar variant shows only the icon below lg; the drawer variant is a full-width button. -#}
+{% macro logout_form(token, variant="drawer") -%}
+<form method="post" action="/logout" hx-boost="false" class="{{ 'shrink-0 max-md:w-full md:mx-auto lg:mx-0' if variant == 'sidebar' else '' }}">
+  <input type="hidden" name="csrf_token" value="{{ token }}">
+  {% if variant == "sidebar" -%}
+  <button type="submit" class="inline-flex size-9 cursor-pointer items-center justify-center rounded-md text-sm text-ui-muted hover:bg-ui-surface-muted hover:text-ui-text lg:size-auto lg:px-1 lg:underline lg:hover:bg-transparent" aria-label="Log out" title="Log out">
+    <span class="lg:hidden">{{ icon("logout") }}</span><span class="hidden lg:inline">Log out</span>
+  </button>
+  {%- else -%}
+  <button type="submit" class="btn btn-outline h-11 min-h-11 w-full gap-2 font-medium" aria-label="Log out">
+    {{ icon("logout") }}<span>Log out</span>
+  </button>
+  {%- endif %}
+</form>
 {%- endmacro %}
 
 {#- The navigation list. `labels` is "responsive" (labels from lg up) or "always". -#}

@@ -10,6 +10,9 @@ import secrets
 
 from starlette.requests import HTTPConnection
 
+from spend_tracker.services.sessions import SessionInfo
+
+STATE_SESSION = "session"  # key in the request state holding the logged-in ``SessionInfo``
 COOKIE_NAME = "st_csrf"
 FORM_FIELD = "csrf_token"
 HEADER_NAME = "x-csrf-token"
@@ -44,13 +47,31 @@ def tokens_match(submitted: str | None, cookie: str | None, secret: str) -> bool
     return hmac.compare_digest(submitted, cookie) and is_valid_token(cookie, secret)
 
 
+def session_token(app_secret: str, csrf_secret: str) -> str:
+    """The token of a logged-in session: an HMAC of the session's own secret."""
+    return _sign(app_secret, csrf_secret)
+
+
+def current_session(state: dict[str, object]) -> SessionInfo | None:
+    """The logged-in session the session middleware put in the request state, if any."""
+    found = state.get(STATE_SESSION)
+    return found if isinstance(found, SessionInfo) else None
+
+
 def token_for_request(connection: HTTPConnection) -> str:
-    """The token a page should embed; marks the response to carry the cookie when it is new."""
+    """The token a page should embed; marks the response to carry the cookie when it is new.
+
+    A logged-in page gets the session-bound token and needs no cookie. Pre-login pages keep the
+    double-submit cookie.
+    """
     state: dict[str, object] = connection.scope.setdefault("state", {})
+    secret: str = connection.app.state.secret_key
+    logged_in = current_session(state)
+    if logged_in is not None:
+        return session_token(secret, logged_in.csrf_secret)
     existing = state.get(_STATE_TOKEN)
     if isinstance(existing, str):
         return existing
-    secret: str = connection.app.state.secret_key
     cookie = connection.cookies.get(COOKIE_NAME)
     if cookie is not None and is_valid_token(cookie, secret):
         token = cookie

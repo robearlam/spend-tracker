@@ -149,7 +149,8 @@ def test_every_unsafe_method_needs_a_token(site: Site, client: TestClient, metho
     def echo() -> dict[str, str]:
         return {"ok": "yes"}
 
-    client.get("/")  # a page that carries a token, so the cookie exists
+    site.login()
+    client.get("/dashboard")  # a page that carries a token
     assert client.request(method, "/_test/echo").status_code == 403
     assert client.request(method, "/_test/echo", data={"csrf_token": "wrong"}).status_code == 403
 
@@ -162,7 +163,8 @@ def test_unsafe_methods_pass_with_the_header_token(site: Site, client: TestClien
     def echo() -> dict[str, str]:
         return {"ok": "yes"}
 
-    token = tag_attribute(client.get("/").text, "body", "hx-headers")
+    site.login()
+    token = tag_attribute(client.get("/dashboard").text, "body", "hx-headers")
     assert token is not None
     header = json.loads(token)["X-CSRF-Token"]
     for method in ("PUT", "PATCH", "DELETE", "POST"):

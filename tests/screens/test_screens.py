@@ -11,7 +11,8 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page
 
-from tests.support.browser import create_account
+from tests.support.browser import create_account, log_in
+from tests.support.site import USERNAME
 
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_DIR = ROOT / "factory" / "screens"
@@ -22,15 +23,15 @@ VIEWPORT_HEIGHT = 900
 # Delivered screens: mockup name -> the path that renders it.
 DELIVERED = {
     "create-account": "/setup",  # rendered before any account exists
-    "dashboard-empty": "/",  # rendered after an account is created
+    "login": "/login",  # rendered after one failed attempt, as the mockup shows it
+    "dashboard-empty": "/dashboard",  # rendered after logging in
 }
 
-# Screens that need an account first.
-NEEDS_ACCOUNT = {"dashboard-empty"}
+# Screens that need a logged-in session first.
+NEEDS_LOGIN = {"dashboard-empty"}
 
 # Screens still to build: mockup name -> the feature that delivers it.
 PENDING = {
-    "login": "F1 accounts",
     "dashboard": "F6 dashboard",
     "dashboard-phone": "F6 dashboard",
     "transactions": "F4 transactions",
@@ -58,14 +59,28 @@ SCREENS = [
 ]
 
 
+def _fail_a_login(page: Page) -> None:
+    """Create the account and get one wrong-password error, then retype a password."""
+    create_account(page)  # ends on /login
+    password = page.get_by_label("Password", exact=True)
+    page.get_by_label("Username").fill(USERNAME)
+    password.fill("not-the-password")
+    page.get_by_role("button", name="Log in").click()
+    page.get_by_role("alert").wait_for()
+    password.fill("not-the-pass12")  # the mockup shows a typed password in the focused field
+
+
 @pytest.mark.screens
 @pytest.mark.browser
 @pytest.mark.parametrize("name", SCREENS)
 def test_screen(name: str, page: Page) -> None:
     width = PHONE_WIDTH if name.endswith("-phone") else DESKTOP_WIDTH
     page.set_viewport_size({"width": width, "height": VIEWPORT_HEIGHT})
-    if name in NEEDS_ACCOUNT:
-        create_account(page)
-    page.goto(DELIVERED[name])
+    if name == "login":
+        _fail_a_login(page)  # leaves the page on /login with the error showing
+    else:
+        if name in NEEDS_LOGIN:
+            log_in(page)
+        page.goto(DELIVERED[name])
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=OUTPUT_DIR / f"{name}.png", full_page=True)
