@@ -108,7 +108,7 @@ task = "T002"
 id = "AT-013"
 title = "F1: change password needs the current password"
 path = "tests/acceptance/test_f01_login.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T003"
 
@@ -116,7 +116,7 @@ task = "T003"
 id = "AT-014"
 title = "F1: changing the password logs out other sessions"
 path = "tests/acceptance/test_f01_login.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T003"
 
@@ -124,7 +124,7 @@ task = "T003"
 id = "AT-015"
 title = "F1: forgotten-password help page shows the reset command"
 path = "tests/acceptance/test_f01_login.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T003"
 
@@ -140,7 +140,7 @@ task = "T006"
 id = "AT-017"
 title = "F1: reset-password refuses mismatched passwords"
 path = "tests/acceptance/test_f01_login.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T003"
 
@@ -148,7 +148,7 @@ task = "T003"
 id = "AT-018"
 title = "F1: reset-password refuses short passwords"
 path = "tests/acceptance/test_f01_login.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T003"
 

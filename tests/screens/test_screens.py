@@ -34,6 +34,7 @@ DELIVERED = {
     "import-preview": "/import",  # two statements read, before anything is saved
     "import-error": "/import",  # a scanned PDF that could not be read
     "import-done": "/import",  # the preview confirmed
+    "settings": "/settings",  # after the mockups' fictional history is imported
 }
 
 # Screens that need a logged-in session first.
@@ -41,6 +42,9 @@ NEEDS_LOGIN = {"dashboard-empty"}
 
 # Screens that need the mockups' fictional history imported first (``seed_design_dataset``).
 NEEDS_SEED = {"import-upload", "import-preview", "import-error", "import-done"}
+
+# Screens that need the history imported, then are simply opened by their path.
+NEEDS_HISTORY = {"settings"}
 
 # Screens still to build: mockup name -> the feature that delivers it.
 PENDING = {
@@ -55,7 +59,6 @@ PENDING = {
     "insights": "F7 insights",
     "insights-phone": "F7 insights",
     "categories": "F4 categories",
-    "settings": "F9 settings",
 }
 
 SCREENS = [
@@ -123,6 +126,10 @@ def test_screen(name: str, page: Page, live_app: FastAPI, tmp_path: Path) -> Non
         _fail_a_login(page)  # leaves the page on /login with the error showing
     elif name in NEEDS_SEED:
         _drive_import_screen(name, page, _seed(live_app, tmp_path))
+    elif name in NEEDS_HISTORY:
+        _seed(live_app, tmp_path)
+        log_in_existing(page)
+        page.goto(DELIVERED[name])
     else:
         if name in NEEDS_LOGIN:
             log_in(page)

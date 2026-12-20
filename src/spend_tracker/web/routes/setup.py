@@ -5,32 +5,14 @@ from typing import Annotated
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from spend_tracker.domain.currencies import (
-    CURRENCIES,
-    DATE_FORMATS,
-    DEFAULT_CURRENCY,
-    currency_label,
-    default_date_format,
-)
+from spend_tracker.domain.currencies import DEFAULT_CURRENCY, default_date_format
 from spend_tracker.domain.errors import AccountExistsError, InvalidAccountDetailsError
 from spend_tracker.services import auth
 from spend_tracker.web.dependencies import SessionDep
+from spend_tracker.web.form_options import CURRENCY_OPTIONS, DATE_FORMAT_OPTIONS
 from spend_tracker.web.templating import templates
 
 router = APIRouter()
-
-# (value, label, attributes) for the two selects; each currency carries the date format it suggests.
-CURRENCY_OPTIONS = [
-    (
-        currency.code,
-        currency_label(currency),
-        {"data-date-format": default_date_format(currency.code)},
-    )
-    for currency in CURRENCIES
-]
-DATE_FORMAT_OPTIONS: list[tuple[str, str, dict[str, str]]] = [
-    (date_format, date_format, {}) for date_format in DATE_FORMATS
-]
 
 
 def _render(

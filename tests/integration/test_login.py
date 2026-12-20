@@ -14,7 +14,7 @@ from spend_tracker.web.csrf import COOKIE_NAME as CSRF_COOKIE
 from spend_tracker.web.csrf import create_token
 from tests.conftest import AppFactory
 from tests.fakes.clock import FakeClock
-from tests.support.html import form_value, labels, tag_attribute
+from tests.support.html import form_value, labels, link_href, tag_attribute
 from tests.support.site import PASSWORD, USERNAME, Site
 
 LOCKED_OUT = "Too many failed attempts. Try again in 15 minutes."
@@ -50,7 +50,22 @@ def test_the_login_page_texts_and_fields(site: Site, client: TestClient) -> None
         assert expected in text
     assert list(labels(html)) == ["Username", "Password"]
     assert tag_attribute(html, "form", "action") == "/login"
-    assert "Forgot your password?" not in text
+    assert "Forgot your password?" in text
+    assert link_href(html, "Forgot your password?") == "/login/forgot"
+
+
+def test_the_forgot_page_is_public_and_shows_both_commands(site: Site, client: TestClient) -> None:
+    site.create_account()
+    response = client.get("/login/forgot", follow_redirects=False)
+    assert response.status_code == 200
+    text = Site.text(response)
+    assert "docker compose exec app spend-tracker reset-password" in text
+    assert "spend-tracker reset-password" in text.replace(
+        "docker compose exec app spend-tracker reset-password", ""
+    )
+    assert link_href(response.text, "Back to log in") == "/login"
+    assert "style=" not in response.text
+    assert "<script>" not in response.text
 
 
 def test_a_logged_in_visitor_to_login_goes_to_the_dashboard(site: Site) -> None:

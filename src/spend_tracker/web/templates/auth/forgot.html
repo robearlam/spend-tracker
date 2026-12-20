@@ -1,0 +1,18 @@
+{% extends "auth.html" %}
+{% block title %}Forgot your password?{% endblock %}
+{% block card_width %}max-w-110{% endblock %}
+
+{% block card %}
+<h1 class="mb-1 text-xl font-bold leading-tight">Forgot your password?</h1>
+<p class="mb-5 text-ui-muted">There is no email reset: Spend Tracker keeps everything on your own server. Instead, set a new password from the machine that runs the app.</p>
+
+<h2 class="mb-1 text-sm font-semibold">If you run it with Docker</h2>
+<pre class="mb-4 overflow-x-auto rounded-md bg-ui-surface-muted px-4 py-3 font-mono text-sm"><code>docker compose exec app spend-tracker reset-password</code></pre>
+
+<h2 class="mb-1 text-sm font-semibold">If you run it without Docker</h2>
+<pre class="mb-4 overflow-x-auto rounded-md bg-ui-surface-muted px-4 py-3 font-mono text-sm"><code>spend-tracker reset-password</code></pre>
+
+<p class="mb-5 text-sm text-ui-muted">The command asks for a new password twice. Add <code class="font-mono">--username</code> to also see your username. No data is lost: your transactions stay, the login lock is cleared and every browser is logged out.</p>
+
+<a href="/login" class="text-sm font-semibold text-ui-accent-text underline">Back to log in</a>
+{% endblock %}

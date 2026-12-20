@@ -146,7 +146,6 @@ def test_f01_five_failed_logins_lock_login_for_fifteen_minutes(
     assert allowed.headers["location"] == "/dashboard"
 
 
-@pytest.mark.skip(reason=PENDING_PASSWORDS)
 def test_f01_change_password_needs_the_current_one(site: Site) -> None:
     """PRD F1: wrong current password -> `Current password is incorrect`; nothing changes."""
     site.start()
@@ -156,7 +155,6 @@ def test_f01_change_password_needs_the_current_one(site: Site) -> None:
     assert site.login(USERNAME, PASSWORD).headers["location"] == "/dashboard"
 
 
-@pytest.mark.skip(reason=PENDING_PASSWORDS)
 def test_f01_change_password_logs_out_other_sessions(site: Site) -> None:
     """PRD F1: right current password -> new works, old doesn't, another browser is logged out."""
     site.start()
@@ -171,7 +169,6 @@ def test_f01_change_password_logs_out_other_sessions(site: Site) -> None:
     assert site.login(USERNAME, NEW_PASSWORD).headers["location"] == "/dashboard"
 
 
-@pytest.mark.skip(reason=PENDING_PASSWORDS)
 def test_f01_forgotten_password_help_page_shows_the_command(site: Site) -> None:
     """PRD F1: Login page -> `Forgot your password?` -> help page with the reset command."""
     site.create_account()
@@ -202,7 +199,6 @@ def test_f01_reset_password_command_sets_a_new_password(
     assert [row.amount for row in site.transactions("2026-11")] == ["$54.20"]
 
 
-@pytest.mark.skip(reason=PENDING_PASSWORDS)
 def test_f01_reset_password_refuses_mismatched_passwords(
     site: Site, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -216,7 +212,6 @@ def test_f01_reset_password_refuses_mismatched_passwords(
     assert site.login(USERNAME, PASSWORD).headers["location"] == "/dashboard"
 
 
-@pytest.mark.skip(reason=PENDING_PASSWORDS)
 def test_f01_reset_password_refuses_short_passwords(
     site: Site, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

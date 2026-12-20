@@ -26,7 +26,13 @@ from httpx import Response
 
 from spend_tracker.domain.currencies import default_date_format
 from tests.fakes.clock import FakeClock
-from tests.support.html import elements_with_testid, form_value, visible_text
+from tests.support.html import (
+    elements_with_testid,
+    form_value,
+    link_href,
+    select_options,
+    visible_text,
+)
 
 USERNAME = "owner"
 PASSWORD = "correct-horse-1234"  # noqa: S105
@@ -244,16 +250,45 @@ class Site:
         self.login()
 
     def change_password(self, current: str, new: str, confirm: str | None = None) -> Response:
-        raise pending("Feature 1, change password")
+        """Submit Settings' Change password form; ``confirm`` defaults to ``new``. Not followed."""
+        page = self.client.get("/settings", follow_redirects=False)
+        response: Response = self.client.post(
+            "/settings/password",
+            data={
+                "csrf_token": form_value(page.text, "csrf_token"),
+                "current_password": current,
+                "new_password": new,
+                "confirm_new_password": new if confirm is None else confirm,
+            },
+            follow_redirects=False,
+        )
+        return response
 
     def settings(self) -> dict[str, str]:
         """The Settings form's current values: ``currency`` and ``date_format``."""
-        raise pending("Feature 1, settings")
+        html = self.client.get("/settings", follow_redirects=False).text
+        return {
+            name: next(value for value, _, selected in select_options(html, name) if selected)
+            for name in ("currency", "date_format")
+        }
 
     def update_settings(
         self, *, currency: str | None = None, date_format: str | None = None
     ) -> Response:
-        raise pending("Feature 1, settings")
+        """Save Settings' Display form; a value left as None keeps what the form shows."""
+        page = self.client.get("/settings", follow_redirects=False)
+        current = self.settings()
+        response: Response = self.client.post(
+            "/settings",
+            data={
+                "csrf_token": form_value(page.text, "csrf_token"),
+                "currency": currency or current["currency"],
+                "date_format": date_format or current["date_format"],
+                "date_format_set_by_user": form_value(page.text, "date_format_set_by_user"),
+            },
+            follow_redirects=False,
+        )
+        return response
 
     def second_session(self) -> "Site":
         """Another browser (its own cookies) on the same running app."""
@@ -269,7 +304,7 @@ class Site:
 
     def link_target(self, path: str, link_text: str) -> str | None:
         """The ``href`` of the link with this text on a page, or None."""
-        raise pending("Feature 1, forgotten password")
+        return link_href(self.client.get(path, follow_redirects=False).text, link_text)
 
     # -- import (pending: Feature 2 and 3) ------------------------------------------------
 

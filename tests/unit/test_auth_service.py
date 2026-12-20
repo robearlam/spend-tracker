@@ -7,6 +7,7 @@ from datetime import timedelta
 
 import pytest
 from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
 from sqlalchemy import Engine, select
 
 from spend_tracker.db.engine import SessionFactory
@@ -14,9 +15,14 @@ from spend_tracker.db.models import Account, Category, LoginAttempt, UserSession
 from spend_tracker.domain.categories import DEFAULT_CATEGORIES
 from spend_tracker.domain.errors import (
     AccountExistsError,
+    IncorrectPasswordError,
     InvalidAccountDetailsError,
     InvalidCredentialsError,
     LockedOutError,
+    NoAccountError,
+    PasswordMismatchError,
+    PasswordTooShortError,
+    SpendTrackerError,
 )
 from spend_tracker.services import auth, sessions
 from spend_tracker.services.session import Session
@@ -327,3 +333,137 @@ def test_the_log_has_no_username_or_password(
         _create(db_session, username="distinctive-name")
     assert "distinctive-name" not in caplog.text
     assert PASSWORD not in caplog.text
+
+
+# -- change and reset password -----------------------------------------------------------------
+
+NEW = "brand-new-password-1"
+
+
+def _hash(session: Session) -> str:
+    return session.scalars(select(Account)).one().password_hash
+
+
+def _two_sessions(session: Session, clock: FakeClock, username: str = "owner") -> tuple[int, int]:
+    first = auth.login(session, clock, username, PASSWORD)
+    second = auth.login(session, clock, username, PASSWORD)
+    ids = {row.id: row.token_hash for row in session.scalars(select(UserSession))}
+    keep = next(i for i, h in ids.items() if h == sessions.hash_token(first.token))
+    other = next(i for i, h in ids.items() if h == sessions.hash_token(second.token))
+    return keep, other
+
+
+@pytest.mark.parametrize(
+    ("current", "new", "confirm", "error", "message"),
+    [
+        ("wrong-current-pw-1", NEW, NEW, IncorrectPasswordError, "Current password is incorrect"),
+        (PASSWORD, SHORT, SHORT, PasswordTooShortError, "Password must be at least 12 characters"),
+        (PASSWORD, NEW, OTHER, PasswordMismatchError, "Passwords don't match"),
+        # the current password is checked first, then the length, then the match
+        (
+            "wrong-current-pw-1",
+            SHORT,
+            OTHER,
+            IncorrectPasswordError,
+            "Current password is incorrect",
+        ),
+        (PASSWORD, SHORT, OTHER, PasswordTooShortError, "Password must be at least 12 characters"),
+    ],
+)
+def test_a_refused_password_change_changes_nothing(
+    db_session: Session,
+    fake_clock: FakeClock,
+    current: str,
+    new: str,
+    confirm: str,
+    error: type[SpendTrackerError],
+    message: str,
+) -> None:
+    _create(db_session)
+    keep, _ = _two_sessions(db_session, fake_clock)
+    before = _hash(db_session)
+    with pytest.raises(error) as caught:
+        auth.change_password(db_session, keep, current, new, confirm)
+    assert caught.value.message == message
+    assert _hash(db_session) == before
+    assert len(db_session.scalars(select(UserSession)).all()) == 2
+
+
+def test_a_wrong_current_password_is_not_a_login_attempt(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    _create(db_session)
+    keep, _ = _two_sessions(db_session, fake_clock)
+    for _ in range(6):
+        with pytest.raises(IncorrectPasswordError):
+            auth.change_password(db_session, keep, "wrong-current-pw-1", NEW, NEW)
+    assert _attempts(db_session) == 0
+    assert auth.login(db_session, fake_clock, "owner", PASSWORD)
+
+
+def test_change_password_sets_the_new_hash_and_keeps_only_the_given_session(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    _create(db_session)
+    keep, _ = _two_sessions(db_session, fake_clock)
+    auth.change_password(db_session, keep, PASSWORD, NEW, NEW)
+    hasher = PasswordHasher()
+    assert hasher.verify(_hash(db_session), NEW)
+    with pytest.raises(VerifyMismatchError):
+        hasher.verify(_hash(db_session), PASSWORD)
+    assert [row.id for row in db_session.scalars(select(UserSession))] == [keep]
+
+
+def test_password_changes_log_no_values(
+    db_session: Session, fake_clock: FakeClock, caplog: pytest.LogCaptureFixture
+) -> None:
+    _create(db_session, username="distinctive-name")
+    keep, _ = _two_sessions(db_session, fake_clock, "distinctive-name")
+    with caplog.at_level(logging.DEBUG):
+        auth.change_password(db_session, keep, PASSWORD, NEW, NEW)
+        auth.reset_password(db_session, "another-new-password-2", "another-new-password-2")
+    assert "Password changed" in caplog.text
+    assert "Password reset" in caplog.text
+    for secret in ("distinctive-name", PASSWORD, NEW, "another-new-password-2"):
+        assert secret not in caplog.text
+
+
+def test_reset_password_without_an_account(db_session: Session) -> None:
+    with pytest.raises(NoAccountError) as caught:
+        auth.reset_password(db_session, NEW, NEW)
+    assert caught.value.message == "No account exists yet. Open the app in a browser to create one."
+    assert auth.account_username(db_session) is None
+
+
+@pytest.mark.parametrize(
+    ("new", "confirm", "error"),
+    [(SHORT, SHORT, PasswordTooShortError), (NEW, OTHER, PasswordMismatchError)],
+)
+def test_a_refused_reset_changes_nothing(
+    db_session: Session, new: str, confirm: str, error: type[SpendTrackerError]
+) -> None:
+    _create(db_session)
+    before = _hash(db_session)
+    with pytest.raises(error):
+        auth.reset_password(db_session, new, confirm)
+    assert _hash(db_session) == before
+
+
+def test_reset_password_clears_the_lockout_and_every_session(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    _create(db_session)
+    _two_sessions(db_session, fake_clock)
+    _fail(db_session, fake_clock, 5)
+    with pytest.raises(LockedOutError):
+        auth.login(db_session, fake_clock, "owner", PASSWORD)
+    assert auth.account_username(db_session) == "owner"
+    assert auth.reset_password(db_session, NEW, NEW) == "owner"
+    assert PasswordHasher().verify(_hash(db_session), NEW)
+    assert _attempts(db_session) == 0
+    assert db_session.scalars(select(UserSession)).all() == []
+    assert auth.login(db_session, fake_clock, "owner", NEW)
+
+
+def test_validate_new_password_accepts_twelve_characters() -> None:
+    auth.validate_new_password("x" * 12, "x" * 12)

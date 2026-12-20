@@ -8,6 +8,14 @@
 </div>
 {%- endmacro %}
 
+{#- A page-level confirmation: positive-soft box with a tick and the message. -#}
+{% macro success_alert(message) -%}
+<div role="status" class="flex items-center gap-2 rounded-md bg-ui-positive-soft px-4 py-3 font-medium text-ui-positive">
+  {{ icon("check", 16) }}
+  <span>{{ message }}</span>
+</div>
+{%- endmacro %}
+
 {#- A page-level error panel (the import error): a bold title, then whatever the caller passes. -#}
 {% macro error_panel(title) -%}
 <div role="alert" class="flex items-start gap-3 rounded-lg border border-ui-danger/35 bg-ui-danger-soft px-5 py-4">
