@@ -1,0 +1,62 @@
+{% from "macros/tags.html" import category_tag, refund_tag, repayment_tag %}
+
+{#- The transactions card's rows, empty message and footer: the part HTMX swaps while the search box
+    (outside this element) keeps its focus. `report`, `links`, `currency` and `date_format` come
+    from the route. Rows after the 4th are hidden on a phone. -#}
+{% set card = report.transactions %}
+<div id="dashboard-transactions" class="mt-4">
+  {% if not card.rows %}
+  <div class="py-10 text-center">
+    {% if card.filtered %}
+    <h3 class="mb-1 text-lg font-bold">No transactions match</h3>
+    <p class="text-ui-muted">Nothing in this month fits your search and category.</p>
+    {% else %}
+    <h3 class="mb-1 text-lg font-bold">No transactions in {{ report.month | month_label }}</h3>
+    <p class="text-ui-muted">Pick another month to see its payments.</p>
+    {% endif %}
+  </div>
+  {% else %}
+  <table class="w-full border-collapse text-sm tabular-nums">
+    <thead class="max-md:hidden">
+      <tr class="border-b border-ui-border text-left text-xs uppercase tracking-[.04em] text-ui-muted">
+        <th class="w-32 px-2 pb-2 font-semibold">Date</th>
+        <th class="px-2 pb-2 font-semibold">Description</th>
+        <th class="w-60 px-2 pb-2 font-semibold">Category</th>
+        <th class="w-36 px-2 pb-2 text-right font-semibold">Amount</th>
+      </tr>
+    </thead>
+    <tbody class="max-md:block">
+      {% for row in card.rows %}
+      {% set is_repayment = row.type == "repayment" %}
+      {% set is_refund = row.type == "refund" %}
+      <tr data-testid="dashboard-tx-row" data-kind="{{ row.type }}"
+          class="border-b border-ui-border last:border-b-0 {{ 'text-ui-subtle' if is_repayment else '' }} {{ 'max-md:hidden' if loop.index > 4 else 'max-md:grid max-md:grid-cols-[auto_1fr_auto] max-md:items-center max-md:gap-x-1 max-md:py-3' }}">
+        <td class="w-32 whitespace-nowrap px-2 py-3 max-md:col-start-1 max-md:row-start-2 max-md:w-auto max-md:p-0 max-md:text-xs max-md:text-ui-muted"><time datetime="{{ row.date.isoformat() }}">{{ row.date | date(date_format) }}</time><span class="md:hidden"> ·</span></td>
+        <td class="px-2 py-3 max-md:col-span-2 max-md:col-start-1 max-md:row-start-1 max-md:p-0">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span class="break-words font-mono">{{ row.description }}</span>
+            {% if is_refund %}<span class="max-md:hidden">{{ refund_tag() }}</span>{% endif %}
+            {% if is_repayment %}<span class="max-md:hidden">{{ repayment_tag() }}</span>{% endif %}
+          </div>
+          {% if row.note %}<div class="mt-1 text-xs text-ui-muted max-md:hidden">Note: {{ row.note }}</div>{% endif %}
+        </td>
+        <td class="px-2 py-3 max-md:col-start-2 max-md:row-start-2 max-md:p-0">
+          {% if is_repayment %}
+          <span class="max-md:hidden">—</span><span class="md:hidden">{{ repayment_tag() }}</span>
+          {% else %}
+          <span class="inline-flex flex-wrap items-center gap-x-2 gap-y-1">{{ category_tag(row.category_name, row.colour_index, true) }}{% if is_refund %}<span class="md:hidden">· {{ refund_tag() }}</span>{% endif %}</span>
+          {% endif %}
+        </td>
+        <td class="whitespace-nowrap px-2 py-3 text-right max-md:col-start-3 max-md:row-span-2 max-md:row-start-1 max-md:p-0">
+          <span class="max-md:font-semibold {{ 'text-ui-positive' if is_refund else '' }}">{{ ((0 - row.amount_minor) if is_refund else row.amount_minor) | money(currency) }}</span>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  <div class="mt-4 flex items-center justify-between text-sm text-ui-muted max-md:justify-center">
+    <span class="max-md:hidden" data-testid="dashboard-tx-count">Showing {{ card.shown }} of {{ "{:,}".format(card.total_count) }}</span>
+    <a href="{{ links.all_transactions() }}" class="inline-flex items-center font-semibold text-ui-accent-text hover:underline max-md:min-h-11">View all transactions →</a>
+  </div>
+</div>

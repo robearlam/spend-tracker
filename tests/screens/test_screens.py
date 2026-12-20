@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from playwright.sync_api import Page
+from playwright.sync_api import Page, expect
 
 from tests.fakes.clock import FakeClock
 from tests.support.browser import create_account, log_in, log_in_existing
@@ -30,6 +30,8 @@ DELIVERED = {
     "create-account": "/setup",  # rendered before any account exists
     "login": "/login",  # rendered after one failed attempt, as the mockup shows it
     "dashboard-empty": "/dashboard",  # rendered after logging in
+    "dashboard": "/dashboard",  # the latest month of the fictional history
+    "dashboard-phone": "/dashboard",  # the same, as a single column
     "import-upload": "/import",  # two statements chosen, with earlier imports listed
     "import-preview": "/import",  # two statements read, before anything is saved
     "import-error": "/import",  # a scanned PDF that could not be read
@@ -50,13 +52,25 @@ NEEDS_SEED = {"import-upload", "import-preview", "import-error", "import-done"}
 # Screens that need the history imported, then are simply opened by their path.
 NEEDS_HISTORY = {"settings", "transactions", "transactions-phone"}
 
+# Screens that need the history and a busier November, taught to the app (the dashboard).
+NEEDS_BUSY_MONTH = {"dashboard", "dashboard-phone"}
+
+# November's fictional purchases for the dashboard: (day, description, amount, keyword, category).
+BUSY_NOVEMBER = [
+    (28, "FRESHWAY SUPERMARKET 3021", "76.40", "FRESHWAY", "Groceries"),
+    (27, "LANTERN NOODLE HOUSE", "38.50", "LANTERN", "Eating Out & Takeaway"),
+    (24, "CITY POWER & GAS", "286.40", "CITY POWER", "Bills & Utilities"),
+    (22, "BAYSIDE PLUMBING SUPPLIES", "264.00", "BAYSIDE", "Home & Maintenance"),
+    (20, "METRO FUEL 0412", "71.85", "METRO FUEL", "Transport & Fuel"),
+    (12, "PIXEL CINEMAS", "96.00", "PIXEL", "Fun & Entertainment"),
+    (9, "PAPERBARK HOME STORE", "221.90", "PAPERBARK", "Shopping"),
+]
+
 # Screens that also need the barber the mockups show (taught to the app for "categories").
 NEEDS_BARBER = {"transaction-edit", "categories"}
 
 # Screens still to build: mockup name -> the feature that delivers it.
 PENDING = {
-    "dashboard": "F6 dashboard",
-    "dashboard-phone": "F6 dashboard",
     "review": "F5 review",
     "review-empty": "F5 review",
     "review-phone": "F5 review",
@@ -112,6 +126,21 @@ def _seed_with_barber(live_app: FastAPI, tmp_path: Path, *, teach: bool) -> None
         site.edit_transaction(bakery, category="Eating Out & Takeaway")
 
 
+def _seed_busy_month(live_app: FastAPI, tmp_path: Path) -> None:
+    """The history, plus November purchases in several categories (taught to the app), a repayment
+    and a refund, so the dashboard's charts and cards have something to show."""
+    site = Site(TestClient(live_app), _no_app_factory, FakeClock(), tmp_path / "data")
+    directory = tmp_path / "seed"
+    directory.mkdir()
+    builders = Builders(site, directory)
+    builders.seed_design_dataset()
+    rows = [(f"2026-11-{day:02d}", text, amount) for day, text, amount, _, _ in BUSY_NOVEMBER]
+    rows.append(("2026-11-15", "PAYMENT - THANK YOU", "-2000.00"))
+    builders.import_rows(
+        rows, teach={keyword: category for _, _, _, keyword, category in BUSY_NOVEMBER}
+    )
+
+
 def _drive_edit_screen(page: Page) -> None:
     """Open the drawer of the barber's transaction and pick a category, so the offer shows."""
     page.goto("/transactions?month=2026-11")
@@ -164,6 +193,10 @@ def test_screen(name: str, page: Page, live_app: FastAPI, tmp_path: Path) -> Non
             _drive_edit_screen(page)
         else:
             page.goto(DELIVERED[name])
+    elif name in NEEDS_BUSY_MONTH:
+        _seed_busy_month(live_app, tmp_path)
+        log_in_existing(page)
+        page.goto(DELIVERED[name])
     elif name in NEEDS_HISTORY:
         _seed(live_app, tmp_path)
         log_in_existing(page)
@@ -177,5 +210,9 @@ def test_screen(name: str, page: Page, live_app: FastAPI, tmp_path: Path) -> Non
         # so it ends the page, as in the mockup.
         height = page.evaluate("document.documentElement.scrollHeight")
         page.set_viewport_size({"width": width, "height": height})
+    if name.startswith("dashboard") and name != "dashboard-empty":
+        # Both charts must be drawn before the shot, not still showing their skeletons.
+        page.wait_for_selector("[data-chart-ready]")
+        expect(page.locator("[data-chart]:not([data-chart-ready])")).to_have_count(0)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=OUTPUT_DIR / f"{name}.png", full_page=True, animations="disabled")

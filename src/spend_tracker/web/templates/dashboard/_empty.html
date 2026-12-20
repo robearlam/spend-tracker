@@ -1,0 +1,28 @@
+{% from "macros/icons.html" import icon %}
+
+{#- The dashboard before anything is imported: the welcome card and four dashed stat slots. -#}
+<section class="rounded-lg border border-ui-border bg-ui-surface shadow-sm">
+  <div class="px-6 pb-10 pt-12 text-center">
+    <div class="mx-auto mb-4 grid size-16 place-items-center rounded-full bg-ui-accent-soft text-ui-accent">{{ icon("upload-doc", 28) }}</div>
+    <h2 class="mb-2 text-xl font-bold">No spending to show yet</h2>
+    <p class="mx-auto mb-6 max-w-120 text-ui-muted">Import your credit card statement PDFs to see where your money goes. You can upload a year's worth at once to build your history.</p>
+    <a class="btn btn-primary h-10 min-h-10 px-5" href="/import">Import statements</a>
+  </div>
+  <div class="grid gap-4 border-t border-ui-border p-6 md:grid-cols-3">
+    <div class="flex gap-3">
+      <span class="grid size-7 shrink-0 place-items-center rounded-full bg-ui-surface-muted text-sm font-semibold text-ui-muted">1</span>
+      <div><b class="block">Import statements</b><span class="text-sm text-ui-muted">Upload one or many PDFs and check the preview before saving.</span></div>
+    </div>
+    <div class="flex gap-3">
+      <span class="grid size-7 shrink-0 place-items-center rounded-full bg-ui-surface-muted text-sm font-semibold text-ui-muted">2</span>
+      <div><b class="block">Review flagged payments</b><span class="text-sm text-ui-muted">Tell us what unusual or unknown payments were.</span></div>
+    </div>
+    <div class="flex gap-3">
+      <span class="grid size-7 shrink-0 place-items-center rounded-full bg-ui-surface-muted text-sm font-semibold text-ui-muted">3</span>
+      <div><b class="block">See where to cut back</b><span class="text-sm text-ui-muted">Monthly charts, subscriptions and plain-language insights.</span></div>
+    </div>
+  </div>
+</section>
+<div class="grid grid-cols-4 gap-4 max-md:hidden" aria-hidden="true">
+  {% for _ in range(4) %}<div class="h-27 rounded-lg border border-dashed border-ui-border"></div>{% endfor %}
+</div>

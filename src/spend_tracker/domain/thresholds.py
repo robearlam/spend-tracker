@@ -45,6 +45,24 @@ PENDING_IMPORT_MINUTES = 60
 # PRD Feature 6 (assumed): the transactions list shows this many rows per page.
 TRANSACTIONS_PAGE_SIZE = 50
 
+# PRD Feature 6: the dashboard's top merchants card lists this many merchants.
+TOP_MERCHANTS = 10
+
+# PRD Feature 6: the spend-over-time chart shows this many months, ending at the selected one.
+SPEND_OVER_TIME_MONTHS = 12
+
+# PRD Feature 6: "12-month average": the months before the selected one that are averaged.
+AVERAGE_MONTHS = 12
+
+# Design standard: the spend-over-time chart names this many categories; the rest are "other".
+CHART_TOP_CATEGORIES = 5
+
+# (assumed) PRD Feature 6: the dashboard's transactions card shows this many rows.
+DASHBOARD_TRANSACTIONS_SHOWN = 8
+
+# Design standard: on a phone, a dashboard list shows this many rows until expanded.
+PHONE_LIST_SHOWN = 5
+
 # (assumed) PRD F4: the Categories & Rules page lists this many rules per page.
 RULES_PAGE_SIZE = 10
 

@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 
 from spend_tracker.web.formatting import date as date_filter
-from spend_tracker.web.formatting import day_heading, money, month_label
+from spend_tracker.web.formatting import day_heading, money, month_label, percent
 from spend_tracker.web.templating import templates
 
 
@@ -55,8 +55,24 @@ def test_day_heading_names_the_weekday_day_and_month(day: date, heading: str) ->
     assert day_heading(day) == heading
 
 
+@pytest.mark.parametrize(
+    ("tenths", "shown"),
+    [
+        (247, "24.7%"),
+        (73, "7.3%"),
+        (5, "0.5%"),
+        (0, "0.0%"),
+        (1000, "100.0%"),
+        (-333, "\u221233.3%"),
+    ],
+)
+def test_percent_shows_tenths_with_one_decimal(tenths: int, shown: str) -> None:
+    assert percent(tenths) == shown
+
+
 def test_the_filters_are_registered_on_the_template_environment() -> None:
     template = templates.env.from_string(
         "{{ 5500 | money('AUD') }} {{ day | date('YYYY-MM-DD') }} {{ '2026-11' | month_label }}"
+        " {{ 247 | percent }}"
     )
-    assert template.render(day=date(2026, 11, 3)) == "$55.00 2026-11-03 November 2026"
+    assert template.render(day=date(2026, 11, 3)) == "$55.00 2026-11-03 November 2026 24.7%"

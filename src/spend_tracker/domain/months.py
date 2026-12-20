@@ -41,6 +41,33 @@ def shift_month(month: str, delta: int) -> str:
     return f"{index // 12:04d}-{index % 12 + 1:02d}"
 
 
+def clamp_month(requested: str | None, first: dt.date, last: dt.date) -> str:
+    """The asked month if it lies between the months of ``first`` and ``last``, else the latest."""
+    latest = month_of(last)
+    month = parse_month(requested)
+    if month is None or not month_of(first) <= month <= latest:
+        return latest
+    return month
+
+
+def months_between(start: str, end: str) -> list[str]:
+    """Every month from ``start`` to ``end``, both included; empty if ``start`` is after ``end``."""
+    months: list[str] = []
+    current = start
+    while current <= end:
+        months.append(current)
+        current = shift_month(current, 1)
+    return months
+
+
+_SHORT_NAMES = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def short_month_name(month: str) -> str:
+    """``2026-11`` as ``Nov`` (English, whatever the locale)."""
+    return _SHORT_NAMES[_split(month)[1] - 1]
+
+
 def day_groups[T](items: Iterable[T], key: Callable[[T], dt.date]) -> list[tuple[dt.date, list[T]]]:
     """Group consecutive ``items`` that share a date, keeping their order."""
     groups: list[tuple[dt.date, list[T]]] = []

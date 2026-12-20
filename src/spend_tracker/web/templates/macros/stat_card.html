@@ -1,0 +1,63 @@
+{#- The dashboard's stat cards. (The import pages' small stat card is `stat_card` in tags.html.) -#}
+
+{#- The ▲ / ▼ chip of a change: amber when spending went up, green when it went down. Nothing when
+    there is no percentage to show. -#}
+{% macro change_chip(change) -%}
+{% if change and change.percent_tenths is not none -%}
+{% set up = change.amount_minor > 0 -%}
+<span class="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-semibold {{ 'bg-ui-warning-soft text-ui-warning' if up else 'bg-ui-positive-soft text-ui-positive' }}" data-testid="change-chip">{{ '▲' if up else '▼' }} {{ (change.percent_tenths | abs) | percent }}</span>
+{%- endif %}
+{%- endmacro %}
+
+{#- A signed amount: "+$232.45", "−$40.00" or "$0.00". -#}
+{% macro signed_money(amount_minor, currency) -%}
+{{ '+' if amount_minor > 0 else '' }}{{ amount_minor | money(currency) }}
+{%- endmacro %}
+
+{#- The Total spend card. `count` is the number of purchases and refunds. -#}
+{% macro total_stat(total_minor, count, currency) -%}
+<div class="flex flex-col rounded-lg border border-ui-border bg-ui-surface px-6 py-5 shadow-sm">
+  <div class="text-sm text-ui-muted">Total spend</div>
+  <div class="my-1 text-3xl font-bold leading-[1.15] tracking-[-0.5px] tabular-nums" data-testid="total">{{ total_minor | money(currency) }}</div>
+  <div class="text-sm text-ui-muted">{{ "{:,}".format(count) }} purchases and refunds</div>
+  {{ caller() if caller is defined else "" }}
+</div>
+{%- endmacro %}
+
+{#- A comparison card: the signed change, its chip, and what it is measured from. `caption` is
+    "from" or "average". With no change there are no earlier months to compare with. -#}
+{% macro delta_stat(label, change, caption, currency) -%}
+<div class="rounded-lg border border-ui-border bg-ui-surface px-6 py-5 shadow-sm max-md:hidden">
+  <div class="text-sm text-ui-muted">{{ label }}</div>
+  {% if change -%}
+  <div class="my-1 text-2xl font-bold leading-[1.15] tracking-[-0.5px] tabular-nums">{{ signed_money(change.amount_minor, currency) }}</div>
+  <div class="flex items-center gap-2 text-sm text-ui-muted tabular-nums">{{ change_chip(change) }}<span>{{ caption }} {{ change.baseline_minor | money(currency) }}</span></div>
+  {%- else -%}
+  <div class="my-1 text-2xl font-bold leading-[1.15] text-ui-subtle">—</div>
+  <div class="text-sm text-ui-muted">No earlier months</div>
+  {%- endif %}
+</div>
+{%- endmacro %}
+
+{#- The same comparison as a compact pair, for the phone's Total card. -#}
+{% macro delta_inline(label, change, currency) -%}
+<div class="min-w-0">
+  <div class="text-sm text-ui-muted">{{ label }}</div>
+  <div class="flex flex-wrap items-center gap-x-2 gap-y-1 font-bold tabular-nums">
+    {% if change -%}
+    <span class="text-lg">{{ signed_money(change.amount_minor, currency) }}</span>{{ change_chip(change) }}
+    {%- else -%}
+    <span class="text-lg text-ui-subtle">—</span>
+    {%- endif %}
+  </div>
+</div>
+{%- endmacro %}
+
+{#- The Transactions count card (the slot Budgets takes in a later milestone). -#}
+{% macro count_stat(count, repayments) -%}
+<div class="rounded-lg border border-ui-border bg-ui-surface px-6 py-5 shadow-sm max-md:hidden">
+  <div class="text-sm text-ui-muted">Transactions</div>
+  <div class="my-1 text-2xl font-bold leading-[1.15] tracking-[-0.5px] tabular-nums">{{ "{:,}".format(count) }}</div>
+  <div class="text-sm text-ui-muted">including {{ repayments }} repayment{{ "" if repayments == 1 else "s" }}</div>
+</div>
+{%- endmacro %}

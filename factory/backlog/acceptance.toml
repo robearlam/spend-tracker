@@ -28,7 +28,7 @@ task = "T001"
 id = "AT-003"
 title = "F1: GBP amounts are shown as pounds on dashboard and transactions"
 path = "tests/acceptance/test_f01_login.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T010"
 
@@ -156,7 +156,7 @@ task = "T003"
 id = "AT-019"
 title = "F2: Layout A example (7 transactions, November spend $93.35)"
 path = "tests/acceptance/test_f02_import.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T010"
 
@@ -356,7 +356,7 @@ task = "T011"
 id = "AT-044"
 title = "F6: January 2024 totals are by calendar month, repayments excluded"
 path = "tests/acceptance/test_f06_dashboard.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T010"
 
