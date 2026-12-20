@@ -13,8 +13,8 @@ def test_healthz_returns_ok(client: TestClient) -> None:
 
 
 def test_dashboard_renders_inside_the_shared_frame(site: Site, client: TestClient) -> None:
-    site.create_account()
-    response = client.get("/")
+    site.start()
+    response = client.get("/dashboard")
     assert response.status_code == 200
     assert "No spending to show yet" in response.text
     assert f"Spend Tracker v{get_version()}" in response.text
@@ -23,8 +23,8 @@ def test_dashboard_renders_inside_the_shared_frame(site: Site, client: TestClien
 
 
 def test_every_response_carries_the_security_headers(site: Site, client: TestClient) -> None:
-    site.create_account()
-    for path in ("/", "/healthz", "/missing"):
+    site.start()
+    for path in ("/dashboard", "/healthz", "/login", "/missing"):
         headers = client.get(path).headers
         assert "script-src 'self'" in headers["content-security-policy"]
         assert headers["x-content-type-options"] == "nosniff"
@@ -33,7 +33,7 @@ def test_every_response_carries_the_security_headers(site: Site, client: TestCli
 
 
 def test_page_has_no_inline_script_or_style(site: Site, client: TestClient) -> None:
-    site.create_account()
-    html = client.get("/").text
+    site.start()
+    html = client.get("/dashboard").text
     assert "style=" not in html
     assert "<script>" not in html

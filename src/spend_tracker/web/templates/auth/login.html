@@ -1,0 +1,20 @@
+{% extends "auth.html" %}
+{% from "macros/field.html" import field %}
+{% from "macros/alert.html" import error_alert %}
+{% block title %}Log in{% endblock %}
+{% block card_width %}max-w-100{% endblock %}
+
+{% block card %}
+<h1 class="mb-1 text-xl font-bold leading-tight">Log in</h1>
+<p class="mb-6 text-ui-muted">Welcome back.</p>
+{% if error %}{{ error_alert(error) }}{% endif %}
+
+<form method="post" action="/login" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  {{ field("username", "Username", value=username, attrs={"autocomplete": "username"}) }}
+  {{ field("password", "Password", type="password", attrs={"autocomplete": "current-password"}) }}
+
+  <button type="submit" class="btn btn-primary mt-2 h-11 min-h-11 w-full font-semibold md:h-10 md:min-h-10">Log in</button>
+</form>
+{% endblock %}

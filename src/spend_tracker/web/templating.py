@@ -7,7 +7,7 @@ from jinja2 import pass_context
 from starlette.requests import HTTPConnection
 
 from spend_tracker.version import get_version
-from spend_tracker.web.csrf import token_for_request
+from spend_tracker.web.csrf import current_session, token_for_request
 
 WEB_DIR = Path(__file__).parent
 STATIC_DIR = WEB_DIR / "static"
@@ -26,3 +26,16 @@ def csrf_token(context: dict[str, object]) -> str:
 
 
 templates.env.globals["csrf_token"] = csrf_token
+
+
+@pass_context
+def signed_in_username(context: dict[str, object]) -> str:
+    """The logged-in account's username, for the frame's "Signed in as" line."""
+    request = context["request"]
+    if not isinstance(request, HTTPConnection):
+        raise TypeError("signed_in_username() needs the request in the template context")
+    found = current_session(request.scope.setdefault("state", {}))
+    return found.username if found is not None else ""
+
+
+templates.env.globals["signed_in_username"] = signed_in_username

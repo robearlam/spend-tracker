@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros/nav.html" import brand, nav %}
+{% from "macros/nav.html" import brand, nav, signed_in_line, logout_form %}
 {% from "macros/icons.html" import icon %}
 
 {#- The shared frame of every logged-in page: sidebar, phone top bar and nav drawer. -#}
@@ -15,8 +15,12 @@
       <aside class="sticky top-0 hidden h-screen shrink-0 flex-col border-r border-ui-border bg-ui-sidebar px-3 py-5 md:flex md:w-16 lg:w-(--sidebar-width)">
         <div class="px-3 pb-6">{{ brand() }}</div>
         {{ nav(active, "responsive") }}
-        <div class="mt-auto hidden border-t border-ui-border px-3 pt-4 text-sm text-ui-muted lg:block">
-          <div class="text-xs text-ui-subtle">Spend Tracker v{{ app_version }}</div>
+        <div class="mt-auto border-t border-ui-border pt-4 text-sm text-ui-muted lg:px-3">
+          <div class="flex items-center justify-between gap-2">
+            {{ signed_in_line(signed_in_username(), "sidebar") }}
+            {{ logout_form(csrf_token(), "sidebar") }}
+          </div>
+          <div class="mt-2 hidden text-xs text-ui-subtle lg:block">Spend Tracker v{{ app_version }}</div>
         </div>
       </aside>
       <main class="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-8">
@@ -32,6 +36,10 @@
     <aside class="min-h-full w-72 bg-ui-sidebar p-3">
       <div class="px-3 pb-6 pt-2">{{ brand() }}</div>
       {{ nav(active, "always") }}
+      <div class="mt-6 border-t border-ui-border px-3 pt-4">
+        {{ signed_in_line(signed_in_username(), "drawer") }}
+        {{ logout_form(csrf_token(), "drawer") }}
+      </div>
     </aside>
   </div>
 </div>

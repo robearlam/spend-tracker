@@ -1,0 +1,9 @@
+{% from "macros/icons.html" import icon %}
+
+{#- A form-level error: danger-soft box with an icon and the message. -#}
+{% macro error_alert(message) -%}
+<div role="alert" class="mb-5 flex items-center gap-2 rounded-md bg-ui-danger-soft px-4 py-3 font-medium text-ui-danger">
+  {{ icon("alert-circle", 16) }}
+  <span>{{ message }}</span>
+</div>
+{%- endmacro %}

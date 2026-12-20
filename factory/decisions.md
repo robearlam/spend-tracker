@@ -55,3 +55,31 @@
 ## T004 QA (RUN-2026-12-20-T004-QA)
 
 - T004 (RUN-2026-12-20-T004-QA): Keep the plan's rules for first own-currency amount as the transaction amount and PAYMENT as a case-insensitive substring for repayments; not sent back to Build — both are written in the plan's reader rules, so the findings are spec questions, and T007's per-file layout overrides and the user's own category edits are the corrections for real statements.
+
+## T002 Plan (RUN-2026-12-20-T002-PLAN)
+
+- T002 (RUN-2026-12-20-T002-PLAN): Lockout is installation-wide: every failed attempt counts whatever username was typed, and no username is stored — single-user app, and per-username counting would let invented usernames dodge the limit
+- T002 (RUN-2026-12-20-T002-PLAN): Only failures are stored; attempts refused while locked are neither checked nor recorded, and a success does not clear earlier failures; lock runs from the fifth-earliest failure in the window plus 15 minutes — matches the PRD's literal wording and keeps the lock from extending
+- T002 (RUN-2026-12-20-T002-PLAN): Logged-in CSRF token is HMAC(app secret, session csrf_secret) and is the only token accepted inside a session; pre-login forms keep the st_csrf double-submit cookie — follows ADR-006 and stops a stale pre-login token working in a session
+- T002 (RUN-2026-12-20-T002-PLAN): Auth gate is an app-level dependency with an explicit PUBLIC_PATHS list matched on the route path template, so new routers are protected by default; unmatched URLs stay 404 — fails closed as the task notes require
+- T002 (RUN-2026-12-20-T002-PLAN): Both login failures (invalid and locked) return status 400; session cookie has a 30-day Max-Age re-issued when last_seen_at refreshes — coding standard says form errors are 400, and a browser-session cookie would break the 30-day idle rule on browser restart
+- T002 (RUN-2026-12-20-T002-PLAN): Session lifecycle goes in new services/sessions.py (with end_all for T003), login and lockout in services/auth.py; timestamps use a UtcDateTime TypeDecorator (naive UTC stored, aware UTC read) — SQLite drops tzinfo and later tasks need a safe type
+- T002 (RUN-2026-12-20-T002-PLAN): No Forgot your password link on the login page in T002, unknown usernames still pay a dummy argon2 verify, and the login screen is rendered in its failed-login state — the help page is T003's so the link would 404, timing should match for both failures, and the mockup shows the error alert
+
+## T002 Build (RUN-2026-12-20-T002-BUILD)
+
+- T002 (RUN-2026-12-20-T002-BUILD): Lockout is computed by replaying recorded failures (domain/lockout.py): the fifth failure inside a 15 minute window locks until 15 minutes after it and those failures are spent; attempts older than 30 minutes (window plus lockout) are pruned — the plan's fifth-earliest-in-window rule would unlock early when failures were spread over the window
+- T002 (RUN-2026-12-20-T002-BUILD): The Log out control in the desktop sidebar is a link-styled button on the Signed in as row (icon-only below lg) and the phone drawer has a full-width outline button — the login/dashboard-empty mockup shows an inline underlined Log out beside the username, which the plan's ghost/secondary wording did not contradict
+
+## T002 QA (RUN-2026-12-20-T002-QA)
+
+- T002 (RUN-2026-12-20-T002-QA): A stale pre-login form posted inside a session gets 403, not a redirect; kept, not sent back — the plan's decision says logged-in requests accept only the session token, so the finding is a spec question and a later task can soften the page.
+- T002 (RUN-2026-12-20-T002-QA): A locked-out login returns 400 with the fixed message 'Try again in 15 minutes.'; kept — the plan and the AT-012 test fix both the status and the exact wording, so a remaining-time message would contradict the acceptance test.
+
+## T002 Build (RUN-2026-12-20-T002-BUILD-2)
+
+- T002 (RUN-2026-12-20-T002-BUILD-2): Login lockout check and attempt recording are serialised by a process-wide lock and the attempt is recorded before the argon2 verify, then deleted on success — closes the concurrent-login bypass of the 5-attempt limit while keeping locked attempts unrecorded and successes not clearing failures. Assumes one server process, as the app is single-user.
+
+## T002 QA (RUN-2026-12-20-T002-QA-2)
+
+- T002 (RUN-2026-12-20-T002-QA-2): Login lockout serialisation is a process-wide lock, single process only; kept, not sent back — the CLI serve runs one uvicorn process on the app object with no workers and the app is single-user and self-hosted, so the lock meets AT-012 and plan criterion 4; a multi-process deployment would need a database-level guard.

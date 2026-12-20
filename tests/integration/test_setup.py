@@ -78,11 +78,16 @@ def test_a_second_submit_creates_nothing(site: Site, client: TestClient) -> None
     assert _account(client).username == "owner"
 
 
-def test_success_redirects_to_login_and_the_dashboard_opens(site: Site, client: TestClient) -> None:
+def test_success_redirects_to_login_and_the_dashboard_needs_it(
+    site: Site, client: TestClient
+) -> None:
     response = site.create_account()
     assert response.status_code == 303
     assert response.headers["location"] == "/login"
-    assert client.get("/", follow_redirects=False).status_code == 200
+    assert client.get("/login", follow_redirects=False).status_code == 200
+    assert client.get("/dashboard", follow_redirects=False).headers["location"] == "/login"
+    site.login()
+    assert client.get("/dashboard", follow_redirects=False).status_code == 200
 
 
 # -- the form ----------------------------------------------------------------------------------

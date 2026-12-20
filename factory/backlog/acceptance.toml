@@ -12,7 +12,7 @@
 id = "AT-001"
 title = "F1: logged-out visit to the dashboard redirects to /login"
 path = "tests/acceptance/test_f01_login.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T002"
 
@@ -84,7 +84,7 @@ task = "T001"
 id = "AT-010"
 title = "F1: correct login lands on the dashboard"
 path = "tests/acceptance/test_f01_login.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T002"
 
@@ -92,7 +92,7 @@ task = "T002"
 id = "AT-011"
 title = "F1: wrong username or password gives one message"
 path = "tests/acceptance/test_f01_login.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T002"
 
@@ -100,7 +100,7 @@ task = "T002"
 id = "AT-012"
 title = "F1: five failed logins lock login for fifteen minutes"
 path = "tests/acceptance/test_f01_login.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T002"
 

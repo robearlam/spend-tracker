@@ -27,7 +27,6 @@ def _answers(monkeypatch: pytest.MonkeyPatch, *answers: str) -> None:
     monkeypatch.setattr(getpass, "getpass", fake_getpass)
 
 
-@pytest.mark.skip(reason=PENDING_AUTH)
 def test_f01_logged_out_dashboard_redirects_to_login(site: Site) -> None:
     """PRD F1: Not logged in, visit /dashboard -> redirected to /login."""
     site.create_account()
@@ -113,7 +112,6 @@ def test_f01_mismatched_confirmation_is_refused(site: Site) -> None:
     assert site.get("/setup").status_code == 200
 
 
-@pytest.mark.skip(reason=PENDING_AUTH)
 def test_f01_correct_login_lands_on_dashboard(site: Site) -> None:
     """PRD F1: Log in with the correct username and password -> lands on the dashboard."""
     site.create_account()
@@ -123,7 +121,6 @@ def test_f01_correct_login_lands_on_dashboard(site: Site) -> None:
     assert site.get("/dashboard").status_code == 200
 
 
-@pytest.mark.skip(reason=PENDING_AUTH)
 def test_f01_wrong_login_gives_one_message_for_both_fields(site: Site) -> None:
     """PRD F1: Wrong password -> `Invalid username or password`; no hint which was wrong."""
     site.create_account()
@@ -134,7 +131,6 @@ def test_f01_wrong_login_gives_one_message_for_both_fields(site: Site) -> None:
     assert site.get("/dashboard").headers["location"] == "/login"
 
 
-@pytest.mark.skip(reason=PENDING_AUTH)
 def test_f01_five_failed_logins_lock_login_for_fifteen_minutes(
     site: Site, fake_clock: FakeClock
 ) -> None:

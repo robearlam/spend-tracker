@@ -1,26 +1,39 @@
 """Account use cases."""
 
 import logging
+import threading
 from dataclasses import dataclass
 
 from argon2 import PasswordHasher
-from sqlalchemy import func, select
+from argon2.exceptions import InvalidHashError, VerificationError
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from spend_tracker.db.models import Account, Category
+from spend_tracker.db.models import Account, Category, LoginAttempt
 from spend_tracker.domain.categories import DEFAULT_CATEGORIES, OTHER_KEY
 from spend_tracker.domain.currencies import DATE_FORMATS, default_date_format, is_currency
 from spend_tracker.domain.errors import (
     AccountExistsError,
     InvalidAccountDetailsError,
+    InvalidCredentialsError,
+    LockedOutError,
     PasswordMismatchError,
     PasswordTooShortError,
 )
+from spend_tracker.domain.lockout import RETENTION, is_locked
 from spend_tracker.domain.thresholds import MAX_USERNAME_LENGTH, MIN_PASSWORD_LENGTH
+from spend_tracker.services import sessions
+from spend_tracker.services.ports import Clock
 
 logger = logging.getLogger(__name__)
 
 _hasher = PasswordHasher()  # argon2id with the library's defaults
+
+# Verified against when the username is unknown, so both failures cost about the same.
+_DUMMY_HASH = _hasher.hash("not-a-real-password")
+
+# Serialises the lockout check with recording the attempt (one process serves the one user).
+_attempt_lock = threading.Lock()
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +45,53 @@ class AccountSummary:
 
 def account_exists(session: Session) -> bool:
     return session.scalar(select(func.count()).select_from(Account)) != 0
+
+
+def _password_matches(password_hash: str, password: str) -> bool:
+    try:
+        return _hasher.verify(password_hash, password)
+    except (VerificationError, InvalidHashError):
+        return False
+
+
+def login(session: Session, clock: Clock, username: str, password: str) -> sessions.NewSession:
+    """Check the credentials and start a session.
+
+    Raises ``LockedOutError`` while login is locked (without checking the password or recording
+    anything) and ``InvalidCredentialsError`` for a wrong username or password.
+    """
+    now = clock.now()
+    # The check and the recording of this attempt happen together under one lock, before the slow
+    # password check, so concurrent requests cannot all pass the check before any is counted.
+    # The attempt is recorded as a failure and removed again if the password turns out right.
+    with _attempt_lock:
+        session.execute(delete(LoginAttempt).where(LoginAttempt.attempted_at <= now - RETENTION))
+        failures = list(
+            session.scalars(select(LoginAttempt.attempted_at).order_by(LoginAttempt.attempted_at))
+        )
+        if is_locked(failures, now):
+            session.commit()
+            logger.warning("Login refused while locked")
+            raise LockedOutError
+        attempt = LoginAttempt(attempted_at=now)
+        session.add(attempt)
+        session.commit()
+        attempt_id = attempt.id
+
+    account = session.scalars(select(Account).where(Account.username == username.strip())).first()
+    if account is None:
+        _password_matches(_DUMMY_HASH, password)
+        matched = False
+    else:
+        matched = _password_matches(account.password_hash, password)
+    if account is None or not matched:
+        logger.warning("Failed login attempt")
+        raise InvalidCredentialsError
+
+    session.execute(delete(LoginAttempt).where(LoginAttempt.id == attempt_id))
+    if _hasher.check_needs_rehash(account.password_hash):
+        account.password_hash = _hasher.hash(password)
+    return sessions.start(session, clock, account.id)
 
 
 def _validate(

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
+from sqlalchemy import inspect
 
 from spend_tracker.db.engine import make_engine
 from spend_tracker.db.migrate import upgrade_head
@@ -16,6 +17,22 @@ def test_upgrade_head_matches_the_models(tmp_path: Path) -> None:
     with engine.connect() as connection:
         context = MigrationContext.configure(connection)
         assert compare_metadata(context, Base.metadata) == []
+    engine.dispose()
+
+
+def test_session_tables_have_their_cascade_and_indexes(tmp_path: Path) -> None:
+    engine = make_engine(tmp_path / "test.db")
+    upgrade_head(engine)
+    inspector = inspect(engine)
+    keys = inspector.get_foreign_keys("user_session")
+    assert [(k["referred_table"], k["options"].get("ondelete")) for k in keys] == [
+        ("account", "CASCADE")
+    ]
+    assert {tuple(u["column_names"]) for u in inspector.get_unique_constraints("user_session")} == {
+        ("token_hash",)
+    }
+    attempt_indexes = inspector.get_indexes("login_attempt")
+    assert [i["column_names"] for i in attempt_indexes] == [["attempted_at"]]
     engine.dispose()
 
 

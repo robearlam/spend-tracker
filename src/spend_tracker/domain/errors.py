@@ -1,6 +1,6 @@
 """Errors with user-facing messages. The wording is the PRD's, character for character."""
 
-from spend_tracker.domain.thresholds import MIN_PASSWORD_LENGTH
+from spend_tracker.domain.thresholds import LOGIN_LOCKOUT_MINUTES, MIN_PASSWORD_LENGTH
 
 
 class SpendTrackerError(Exception):
@@ -27,6 +27,18 @@ class InvalidAccountDetailsError(SpendTrackerError):
     def __init__(self, field_errors: dict[str, str]) -> None:
         super().__init__(next(iter(field_errors.values()), "Invalid details"))
         self.field_errors = field_errors
+
+
+class InvalidCredentialsError(SpendTrackerError):
+    """Wrong username or password; the same message for both so neither is revealed."""
+
+    def __init__(self) -> None:
+        super().__init__("Invalid username or password")
+
+
+class LockedOutError(SpendTrackerError):
+    def __init__(self) -> None:
+        super().__init__(f"Too many failed attempts. Try again in {LOGIN_LOCKOUT_MINUTES} minutes.")
 
 
 class UnreadablePdfError(SpendTrackerError):
