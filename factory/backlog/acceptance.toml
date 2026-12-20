@@ -1,0 +1,633 @@
+# factory/backlog/acceptance.toml — the PRD's acceptance tests, written by the
+# Decomposition phase. Each is an executable test that starts pending (skipped)
+# and is turned on by the task that delivers it. The project is finished when
+# every test is enabled and passing.
+#
+# One entry per test function; entries share a file per feature (ADR-003). A task turns on its
+# tests by deleting only the `pytest.mark.skip` decorator of each.
+
+# ---- Milestone 1: Import and see it ---------------------------------------------------------
+
+[[test]]
+id = "AT-001"
+title = "F1: logged-out visit to the dashboard redirects to /login"
+path = "tests/acceptance/test_f01_login.py"
+enabled = false
+milestone = "M1"
+task = "T002"
+
+[[test]]
+id = "AT-002"
+title = "F1: fresh install redirects to create-account; the page is 404 afterwards"
+path = "tests/acceptance/test_f01_login.py"
+enabled = false
+milestone = "M1"
+task = "T001"
+
+[[test]]
+id = "AT-003"
+title = "F1: GBP amounts are shown as pounds on dashboard and transactions"
+path = "tests/acceptance/test_f01_login.py"
+enabled = false
+milestone = "M1"
+task = "T010"
+
+[[test]]
+id = "AT-004"
+title = "F1: JPY amounts have no decimals"
+path = "tests/acceptance/test_f01_login.py"
+enabled = false
+milestone = "M1"
+task = "T006"
+
+[[test]]
+id = "AT-005"
+title = "F1: changing currency never changes stored amounts"
+path = "tests/acceptance/test_f01_login.py"
+enabled = false
+milestone = "M1"
+task = "T006"
+
+[[test]]
+id = "AT-006"
+title = "F1: date format follows the currency until set by hand (browser)"
+path = "tests/acceptance/test_f01_login.py"
+enabled = false
+milestone = "M1"
+task = "T001"
+
+[[test]]
+id = "AT-007"
+title = "F1: dates are shown in the chosen date format"
+path = "tests/acceptance/test_f01_login.py"
+enabled = false
+milestone = "M1"
+task = "T006"
+
+[[test]]
+id = "AT-008"
+title = "F1: a short password is refused"
+path = "tests/acceptance/test_f01_login.py"
+enabled = false
+milestone = "M1"
+task = "T001"
+
+[[test]]
+id = "AT-009"
+title = "F1: a mismatched confirmation is refused"
+path = "tests/acceptance/test_f01_login.py"
+enabled = false
+milestone = "M1"
+task = "T001"
+
+[[test]]
+id = "AT-010"
+title = "F1: correct login lands on the dashboard"
+path = "tests/acceptance/test_f01_login.py"
+enabled = false
+milestone = "M1"
+task = "T002"
+
+[[test]]
+id = "AT-011"
+title = "F1: wrong username or password gives one message"
+path = "tests/acceptance/test_f01_login.py"
+enabled = false
+milestone = "M1"
+task = "T002"
+
+[[test]]
+id = "AT-012"
+title = "F1: five failed logins lock login for fifteen minutes"
+path = "tests/acceptance/test_f01_login.py"
+enabled = false
+milestone = "M1"
+task = "T002"
+
+[[test]]
+id = "AT-013"
+title = "F1: change password needs the current password"
+path = "tests/acceptance/test_f01_login.py"
+enabled = false
+milestone = "M1"
+task = "T003"
+
+[[test]]
+id = "AT-014"
+title = "F1: changing the password logs out other sessions"
+path = "tests/acceptance/test_f01_login.py"
+enabled = false
+milestone = "M1"
+task = "T003"
+
+[[test]]
+id = "AT-015"
+title = "F1: forgotten-password help page shows the reset command"
+path = "tests/acceptance/test_f01_login.py"
+enabled = false
+milestone = "M1"
+task = "T003"
+
+[[test]]
+id = "AT-016"
+title = "F1: reset-password command sets a new password, keeps data, clears lockout"
+path = "tests/acceptance/test_f01_login.py"
+enabled = false
+milestone = "M1"
+task = "T006"
+
+[[test]]
+id = "AT-017"
+title = "F1: reset-password refuses mismatched passwords"
+path = "tests/acceptance/test_f01_login.py"
+enabled = false
+milestone = "M1"
+task = "T003"
+
+[[test]]
+id = "AT-018"
+title = "F1: reset-password refuses short passwords"
+path = "tests/acceptance/test_f01_login.py"
+enabled = false
+milestone = "M1"
+task = "T003"
+
+[[test]]
+id = "AT-019"
+title = "F2: Layout A example (7 transactions, November spend $93.35)"
+path = "tests/acceptance/test_f02_import.py"
+enabled = false
+milestone = "M1"
+task = "T010"
+
+[[test]]
+id = "AT-020"
+title = "F2: Layout B example (text months, no balance, minus credits)"
+path = "tests/acceptance/test_f02_import.py"
+enabled = false
+milestone = "M1"
+task = "T005"
+
+[[test]]
+id = "AT-021"
+title = "F2: Layout C example (ISO dates, parentheses credits)"
+path = "tests/acceptance/test_f02_import.py"
+enabled = false
+milestone = "M1"
+task = "T005"
+
+[[test]]
+id = "AT-022"
+title = "F2: a foreign-currency amount on a line is ignored"
+path = "tests/acceptance/test_f02_import.py"
+enabled = false
+milestone = "M1"
+task = "T005"
+
+[[test]]
+id = "AT-023"
+title = "F2: numeric dates are read month-first for a MM/DD/YYYY user"
+path = "tests/acceptance/test_f02_import.py"
+enabled = false
+milestone = "M1"
+task = "T005"
+
+[[test]]
+id = "AT-024"
+title = "F2: numeric dates are read day-first for a DD/MM/YYYY user"
+path = "tests/acceptance/test_f02_import.py"
+enabled = false
+milestone = "M1"
+task = "T005"
+
+[[test]]
+id = "AT-025"
+title = "F2: a date-column correction is remembered for the statement layout"
+path = "tests/acceptance/test_f02_import.py"
+enabled = false
+milestone = "M1"
+task = "T007"
+
+[[test]]
+id = "AT-026"
+title = "F2: a statement totals mismatch warns but can still be imported"
+path = "tests/acceptance/test_f02_import.py"
+enabled = false
+milestone = "M1"
+task = "T007"
+
+[[test]]
+id = "AT-027"
+title = "F2: a PDF with no transaction lines saves nothing"
+path = "tests/acceptance/test_f02_import.py"
+enabled = false
+milestone = "M1"
+task = "T006"
+
+[[test]]
+id = "AT-028"
+title = "F2: an image-only PDF saves nothing"
+path = "tests/acceptance/test_f02_import.py"
+enabled = false
+milestone = "M1"
+task = "T006"
+
+[[test]]
+id = "AT-029"
+title = "F2: twelve statements are previewed and imported together"
+path = "tests/acceptance/test_f02_import.py"
+enabled = false
+milestone = "M1"
+task = "T006"
+
+[[test]]
+id = "AT-030"
+title = "F3: importing the same statement twice adds nothing"
+path = "tests/acceptance/test_f03_duplicates.py"
+enabled = false
+milestone = "M1"
+task = "T008"
+
+[[test]]
+id = "AT-031"
+title = "F3: identical purchases on the same day are both kept"
+path = "tests/acceptance/test_f03_duplicates.py"
+enabled = false
+milestone = "M1"
+task = "T008"
+
+[[test]]
+id = "AT-032"
+title = "F4: a starter rule categorises a known merchant"
+path = "tests/acceptance/test_f04_categorisation.py"
+enabled = false
+milestone = "M1"
+task = "T009"
+
+[[test]]
+id = "AT-033"
+title = "F4: a learned rule applies next month"
+path = "tests/acceptance/test_f04_categorisation.py"
+enabled = false
+milestone = "M1"
+task = "T009"
+
+[[test]]
+id = "AT-034"
+title = "F4: teaching one merchant categorises the rest of the import"
+path = "tests/acceptance/test_f04_categorisation.py"
+enabled = false
+milestone = "M1"
+task = "T009"
+
+[[test]]
+id = "AT-035"
+title = "F4: Just this once creates no rule"
+path = "tests/acceptance/test_f04_categorisation.py"
+enabled = false
+milestone = "M1"
+task = "T009"
+
+[[test]]
+id = "AT-036"
+title = "F4: a learned rule overrides a starter rule"
+path = "tests/acceptance/test_f04_categorisation.py"
+enabled = false
+milestone = "M1"
+task = "T009"
+
+[[test]]
+id = "AT-037"
+title = "F4: learned rules survive a restart"
+path = "tests/acceptance/test_f04_categorisation.py"
+enabled = false
+milestone = "M1"
+task = "T009"
+
+[[test]]
+id = "AT-038"
+title = "F4: a fresh install lists the 13 default categories"
+path = "tests/acceptance/test_f04_categorisation.py"
+enabled = false
+milestone = "M1"
+task = "T009"
+
+[[test]]
+id = "AT-039"
+title = "F4: an added category is available everywhere"
+path = "tests/acceptance/test_f04_categorisation.py"
+enabled = false
+milestone = "M1"
+task = "T011"
+
+[[test]]
+id = "AT-040"
+title = "F4: category names are unique ignoring case"
+path = "tests/acceptance/test_f04_categorisation.py"
+enabled = false
+milestone = "M1"
+task = "T011"
+
+[[test]]
+id = "AT-041"
+title = "F4: renaming a category renames it everywhere"
+path = "tests/acceptance/test_f04_categorisation.py"
+enabled = false
+milestone = "M1"
+task = "T011"
+
+[[test]]
+id = "AT-042"
+title = "F4: deleting a category moves its transactions and rules"
+path = "tests/acceptance/test_f04_categorisation.py"
+enabled = false
+milestone = "M1"
+task = "T011"
+
+[[test]]
+id = "AT-043"
+title = "F4: Other cannot be deleted or renamed"
+path = "tests/acceptance/test_f04_categorisation.py"
+enabled = false
+milestone = "M1"
+task = "T011"
+
+[[test]]
+id = "AT-044"
+title = "F6: January 2024 totals are by calendar month, repayments excluded"
+path = "tests/acceptance/test_f06_dashboard.py"
+enabled = false
+milestone = "M1"
+task = "T010"
+
+[[test]]
+id = "AT-045"
+title = "F8: editing date and amount moves spend between months"
+path = "tests/acceptance/test_f08_editing.py"
+enabled = false
+milestone = "M1"
+task = "T012"
+
+[[test]]
+id = "AT-046"
+title = "F8: re-import after editing finds duplicates and keeps edits"
+path = "tests/acceptance/test_f08_editing.py"
+enabled = false
+milestone = "M1"
+task = "T012"
+
+[[test]]
+id = "AT-047"
+title = "F8: renaming a merchant renames past and future transactions"
+path = "tests/acceptance/test_f08_editing.py"
+enabled = false
+milestone = "M1"
+task = "T012"
+
+[[test]]
+id = "AT-048"
+title = "F8: Just this transaction renames only one"
+path = "tests/acceptance/test_f08_editing.py"
+enabled = false
+milestone = "M1"
+task = "T012"
+
+[[test]]
+id = "AT-049"
+title = "F8: deleting a transaction removes it from totals"
+path = "tests/acceptance/test_f08_editing.py"
+enabled = false
+milestone = "M1"
+task = "T012"
+
+[[test]]
+id = "AT-050"
+title = "F8: deleting an import removes its transactions but keeps rules"
+path = "tests/acceptance/test_f08_editing.py"
+enabled = false
+milestone = "M1"
+task = "T013"
+
+[[test]]
+id = "AT-051"
+title = "F9: docker compose up shows the create-account page"
+path = "tests/acceptance/test_f09_docker.py"
+enabled = false
+milestone = "M1"
+task = "T014"
+
+[[test]]
+id = "AT-052"
+title = "F9: data survives docker compose down and up"
+path = "tests/acceptance/test_f09_docker.py"
+enabled = false
+milestone = "M1"
+task = "T014"
+
+[[test]]
+id = "AT-053"
+title = "F9: the app does not run as root"
+path = "tests/acceptance/test_f09_docker.py"
+enabled = false
+milestone = "M1"
+task = "T014"
+
+# ---- Milestone 2: Anomalies and insights (tasks assigned when M2 is planned) -----------------
+
+[[test]]
+id = "AT-054"
+title = "F5: an amount over 3x the category median is flagged"
+path = "tests/acceptance/test_f05_anomalies.py"
+enabled = false
+milestone = "M2"
+
+[[test]]
+id = "AT-055"
+title = "F5: a recurring payment price change is flagged"
+path = "tests/acceptance/test_f05_anomalies.py"
+enabled = false
+milestone = "M2"
+
+[[test]]
+id = "AT-056"
+title = "F5: an uncategorised transaction is flagged"
+path = "tests/acceptance/test_f05_anomalies.py"
+enabled = false
+milestone = "M2"
+
+[[test]]
+id = "AT-057"
+title = "F5: a note and Reviewed remove it from the list"
+path = "tests/acceptance/test_f05_anomalies.py"
+enabled = false
+milestone = "M2"
+
+[[test]]
+id = "AT-058"
+title = "F5: a bulk import of a past year flags only uncategorised transactions"
+path = "tests/acceptance/test_f05_anomalies.py"
+enabled = false
+milestone = "M2"
+
+[[test]]
+id = "AT-059"
+title = "F5: a new merchant over $150 is flagged once history exists"
+path = "tests/acceptance/test_f05_anomalies.py"
+enabled = false
+milestone = "M2"
+
+[[test]]
+id = "AT-060"
+title = "F5: teaching a merchant clears its flags"
+path = "tests/acceptance/test_f05_anomalies.py"
+enabled = false
+milestone = "M2"
+
+[[test]]
+id = "AT-061"
+title = "F7: category creep"
+path = "tests/acceptance/test_f07_insights.py"
+enabled = false
+milestone = "M2"
+
+[[test]]
+id = "AT-062"
+title = "F7: subscriptions audit lists recurring payments with totals"
+path = "tests/acceptance/test_f07_insights.py"
+enabled = false
+milestone = "M2"
+
+[[test]]
+id = "AT-063"
+title = "F7: several recurring payments in one category are called out"
+path = "tests/acceptance/test_f07_insights.py"
+enabled = false
+milestone = "M2"
+
+[[test]]
+id = "AT-064"
+title = "F7: price rise on a recurring payment"
+path = "tests/acceptance/test_f07_insights.py"
+enabled = false
+milestone = "M2"
+
+[[test]]
+id = "AT-065"
+title = "F7: frequent small purchases"
+path = "tests/acceptance/test_f07_insights.py"
+enabled = false
+milestone = "M2"
+
+[[test]]
+id = "AT-066"
+title = "F7: fees and interest with the pay-in-full tip"
+path = "tests/acceptance/test_f07_insights.py"
+enabled = false
+milestone = "M2"
+
+[[test]]
+id = "AT-067"
+title = "F7: under three months of data limits the recommendations"
+path = "tests/acceptance/test_f07_insights.py"
+enabled = false
+milestone = "M2"
+
+[[test]]
+id = "AT-068"
+title = "F7: an over-budget category is highlighted"
+path = "tests/acceptance/test_f07_insights.py"
+enabled = false
+milestone = "M2"
+
+[[test]]
+id = "AT-069"
+title = "F7: Suggest budgets proposes 10% below the 3-month average"
+path = "tests/acceptance/test_f07_insights.py"
+enabled = false
+milestone = "M2"
+
+[[test]]
+id = "AT-070"
+title = "F7: recommendations are ranked by annual saving with a total"
+path = "tests/acceptance/test_f07_insights.py"
+enabled = false
+milestone = "M2"
+
+[[test]]
+id = "AT-071"
+title = "F7: a dismissed subscription returns only when its price changes"
+path = "tests/acceptance/test_f07_insights.py"
+enabled = false
+milestone = "M2"
+
+[[test]]
+id = "AT-072"
+title = "F7: insights show amounts in the account currency"
+path = "tests/acceptance/test_f07_insights.py"
+enabled = false
+milestone = "M2"
+
+# ---- Milestone 3: Release it (tasks assigned when M3 is planned) -----------------------------
+
+[[test]]
+id = "AT-073"
+title = "F10: minor bump 1.2.0 to 1.3.0"
+path = "tests/acceptance/test_f10_releases.py"
+enabled = false
+milestone = "M3"
+
+[[test]]
+id = "AT-074"
+title = "F10: patch bump 1.3.0 to 1.3.1"
+path = "tests/acceptance/test_f10_releases.py"
+enabled = false
+milestone = "M3"
+
+[[test]]
+id = "AT-075"
+title = "F10: major bump 1.3.0 to 2.0.0"
+path = "tests/acceptance/test_f10_releases.py"
+enabled = false
+milestone = "M3"
+
+[[test]]
+id = "AT-076"
+title = "F10: the bump rewrites the version in pyproject.toml"
+path = "tests/acceptance/test_f10_releases.py"
+enabled = false
+milestone = "M3"
+
+[[test]]
+id = "AT-077"
+title = "F10: pushing to main does not release"
+path = "tests/acceptance/test_f10_releases.py"
+enabled = false
+milestone = "M3"
+
+[[test]]
+id = "AT-078"
+title = "F10: failing tests stop the release"
+path = "tests/acceptance/test_f10_releases.py"
+enabled = false
+milestone = "M3"
+
+[[test]]
+id = "AT-079"
+title = "F10: the release workflow tags, publishes and creates the release"
+path = "tests/acceptance/test_f10_releases.py"
+enabled = false
+milestone = "M3"
+
+[[test]]
+id = "AT-080"
+title = "F10: footer and Settings show the running version"
+path = "tests/acceptance/test_f10_releases.py"
+enabled = false
+milestone = "M3"
+
+[[test]]
+id = "AT-081"
+title = "F10: upgrading keeps all transactions"
+path = "tests/acceptance/test_f10_releases.py"
+enabled = false
+milestone = "M3"

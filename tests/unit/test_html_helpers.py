@@ -1,0 +1,16 @@
+"""The page-reading helpers the acceptance driver relies on."""
+
+from tests.support.html import money_text, visible_text
+
+
+def test_money_text_uses_the_real_minus_sign() -> None:
+    assert money_text("-$15.00") == "\u2212$15.00"
+    assert money_text("$15.00") == "$15.00"
+
+
+def test_visible_text_drops_scripts_styles_and_collapses_whitespace() -> None:
+    html = (
+        "<html><head><title>Hidden</title><style>p {}</style></head>"
+        "<body><p>Total   <b>$93.35</b></p><script>var x = 1;</script><p>Done</p></body></html>"
+    )
+    assert visible_text(html) == "Total $93.35 Done"

@@ -1,0 +1,323 @@
+"""The acceptance-test driver: Spend Tracker as the user sees it, through HTTP only.
+
+``Site`` wraps a ``TestClient`` (a browser without JavaScript). Every method sends the requests a
+person's browser would send (forms with their CSRF token, redirects, HTMX endpoints that also work
+as plain forms) and returns what the user sees, parsed into the small dataclasses below. Tests
+never touch ORM rows or services.
+
+The methods marked ``pending`` are implemented by the task that delivers the page they drive
+(the task names them). Until then they raise ``NotImplementedError``; acceptance tests that use
+them stay skipped. The contract in each docstring is fixed: a delivering task may change how a
+method works, never what it returns.
+
+Page contract the templates must keep, so this driver can read them (design standard):
+dates are rendered as ``<time datetime="YYYY-MM-DD">`` in the account's date format; each
+transaction row, preview row and review card carries ``data-testid`` attributes named in the
+dataclasses below (``description``, ``merchant``, ``amount``, ``kind``, ``category``, ...).
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from httpx import Response
+
+from tests.fakes.clock import FakeClock
+from tests.support.html import visible_text
+
+USERNAME = "owner"
+PASSWORD = "correct-horse-1234"  # noqa: S105
+NEW_PASSWORD = "new-password-123"  # noqa: S105
+
+AppFactory = Callable[..., TestClient]
+
+
+def pending(task: str) -> NotImplementedError:
+    return NotImplementedError(f"Implemented by the task that delivers {task}")
+
+
+@dataclass
+class TxRow:
+    """One transaction as listed (import preview, transactions list or review page)."""
+
+    description: str = ""
+    merchant: str = ""
+    amount: str = ""  # as displayed, e.g. "$55.35" or "\u2212$15.00"
+    kind: str = ""  # "Purchase", "Refund" or "Repayment"
+    category: str = ""
+    iso_date: str = ""  # from <time datetime="...">, unambiguous
+    date: str = ""  # as displayed, in the account's date format
+    id: str = ""  # empty for preview rows
+    edited: bool = False
+    original: str = ""  # the "original values" text shown for an edited transaction
+    note: str = ""
+    reasons: list[str] = field(default_factory=list)  # review flag reasons, as displayed
+
+
+@dataclass
+class Preview:
+    """The import preview for one upload."""
+
+    text: str = ""
+    to_import: list[TxRow] = field(default_factory=list)
+    duplicates: list[TxRow] = field(default_factory=list)
+    unreadable: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    date_column: str = ""  # which date column the reader used, as the preview words it
+    token: str = ""  # opaque handle for confirm / correction
+
+
+@dataclass
+class Dashboard:
+    text: str = ""
+    total: str = ""  # "$93.35"
+    by_category: dict[str, str] = field(default_factory=dict)
+    top_merchants: list[str] = field(default_factory=list)  # best first
+
+
+@dataclass
+class RuleRow:
+    source: str  # "Starter" or "Yours"
+    keyword: str
+    category: str
+    matches: int = 0
+
+
+@dataclass
+class CategoryControls:
+    can_rename: bool
+    can_delete: bool
+    reason: str = ""  # why a button is disabled
+
+
+@dataclass
+class ImportRecord:
+    id: str
+    files: list[str]
+    imported: int
+    duplicates: int
+    text: str = ""
+
+
+@dataclass
+class Recommendation:
+    title: str
+    text: str
+    saving: str = ""  # e.g. "$1,080/year"
+
+
+@dataclass
+class Insights:
+    text: str = ""
+    total_saving: str = ""  # e.g. "$1,764/year"
+    recommendations: list[Recommendation] = field(default_factory=list)  # as listed, top first
+
+    def find(self, snippet: str) -> Recommendation:
+        """The first recommendation whose text contains ``snippet`` (case-insensitive)."""
+        for recommendation in self.recommendations:
+            if snippet.lower() in f"{recommendation.title} {recommendation.text}".lower():
+                return recommendation
+        raise AssertionError(f"No recommendation mentions {snippet!r}")
+
+
+class Site:
+    """One browser session against one running app."""
+
+    def __init__(
+        self, client: TestClient, app_factory: AppFactory, clock: FakeClock, data_dir: Path
+    ) -> None:
+        self.client = client
+        self.app_factory = app_factory
+        self.clock = clock
+        self.data_dir = data_dir
+
+    # -- plain requests (implemented) -------------------------------------------------------
+
+    def get(self, path: str) -> Response:
+        """GET without following redirects, so tests can assert on ``Location``."""
+        response: Response = self.client.get(path, follow_redirects=False)
+        return response
+
+    def visible_text(self, path: str) -> str:
+        """The text of a page after following redirects."""
+        return visible_text(self.client.get(path, follow_redirects=True).text)
+
+    @staticmethod
+    def text(response: Response) -> str:
+        return visible_text(response.text)
+
+    # -- sessions (pending: authentication) -------------------------------------------------
+
+    def create_account(
+        self,
+        *,
+        username: str = USERNAME,
+        password: str = PASSWORD,
+        confirm: str | None = None,
+        currency: str = "AUD",
+        date_format: str | None = None,
+    ) -> Response:
+        """Submit the create-account form (``/setup``); ``confirm`` defaults to ``password``."""
+        raise pending("Feature 1, create account")
+
+    def login(self, username: str = USERNAME, password: str = PASSWORD) -> Response:
+        """Submit the login form; the response is not followed."""
+        raise pending("Feature 1, login")
+
+    def logout(self) -> Response:
+        raise pending("Feature 1, login")
+
+    def start(self, *, currency: str = "AUD", date_format: str | None = None) -> None:
+        """Create the account, then log in."""
+        self.create_account(currency=currency, date_format=date_format)
+        self.login()
+
+    def change_password(self, current: str, new: str, confirm: str | None = None) -> Response:
+        raise pending("Feature 1, change password")
+
+    def settings(self) -> dict[str, str]:
+        """The Settings form's current values: ``currency`` and ``date_format``."""
+        raise pending("Feature 1, settings")
+
+    def update_settings(
+        self, *, currency: str | None = None, date_format: str | None = None
+    ) -> Response:
+        raise pending("Feature 1, settings")
+
+    def second_session(self) -> "Site":
+        """Another browser (its own cookies) on the same running app."""
+        raise pending("Feature 1, login")
+
+    def restart(self) -> "Site":
+        """Stop and start the app on the same data directory; the browser keeps its cookies."""
+        raise pending("Feature 1, login")
+
+    def link_target(self, path: str, link_text: str) -> str | None:
+        """The ``href`` of the link with this text on a page, or None."""
+        raise pending("Feature 1, login")
+
+    # -- import (pending: Feature 2 and 3) ------------------------------------------------
+
+    def upload(self, *files: Path) -> Preview:
+        """Upload statement PDFs (one multipart request) and read the preview."""
+        raise pending("Feature 2, import preview")
+
+    def confirm(self, preview: Preview) -> str:
+        """Press the Import button; returns the text of the done page."""
+        raise pending("Feature 2, import confirm")
+
+    def swap_date_column(self, preview: Preview) -> Preview:
+        """Column check: switch to the other date column and re-read the preview."""
+        raise pending("Feature 2, column check")
+
+    def import_history(self) -> list[ImportRecord]:
+        raise pending("Feature 8, import history")
+
+    def delete_import(self, record: ImportRecord) -> str:
+        """Confirm "Delete this import"; returns the page text afterwards."""
+        raise pending("Feature 8, import history")
+
+    # -- transactions (pending: Feature 4, 6, 8) ------------------------------------------
+
+    def transactions(
+        self, month: str | None = None, *, search: str | None = None, category: str | None = None
+    ) -> list[TxRow]:
+        """The transactions list (``month`` is ``YYYY-MM``; None means every month)."""
+        raise pending("Feature 6, transactions list")
+
+    def edit_transaction(
+        self,
+        row: TxRow,
+        *,
+        category: str | None = None,
+        just_this_once: bool = False,
+        date_: date | None = None,
+        amount: str | None = None,
+        kind: str | None = None,
+        merchant: str | None = None,
+        rename_all: bool | None = None,
+        note: str | None = None,
+    ) -> str:
+        """Save the edit drawer; returns the page text. ``rename_all`` answers the merchant
+        rename question (Yes / Just this transaction) and is required with ``merchant``."""
+        raise pending("Feature 4 and 8, editing transactions")
+
+    def rename_merchant_prompt(self, row: TxRow, new_name: str) -> str:
+        """The question asked when a merchant name is changed."""
+        raise pending("Feature 8, merchant rename")
+
+    def delete_transaction(self, row: TxRow) -> str:
+        raise pending("Feature 8, deleting transactions")
+
+    def dashboard(self, month: str | None = None) -> Dashboard:
+        raise pending("Feature 6, dashboard")
+
+    # -- categories and rules (pending: Feature 4) -----------------------------------------
+
+    def categories(self) -> list[str]:
+        """Category names in their order on the Categories & Rules page."""
+        raise pending("Feature 4, categories page")
+
+    def category_options(self) -> list[str]:
+        """The names offered by the category picker in the transaction edit drawer."""
+        raise pending("Feature 4, categories page")
+
+    def category_colours(self) -> dict[str, str]:
+        raise pending("Feature 4, categories page")
+
+    def add_category(self, name: str) -> str:
+        raise pending("Feature 4, categories page")
+
+    def rename_category(self, old: str, new: str) -> str:
+        raise pending("Feature 4, categories page")
+
+    def delete_category_prompt(self, name: str) -> str:
+        """The question asked before deleting, e.g. ``Move 5 transactions and 1 rule ...``."""
+        raise pending("Feature 4, categories page")
+
+    def delete_category(self, name: str, *, move_to: str = "Other") -> str:
+        raise pending("Feature 4, categories page")
+
+    def category_controls(self, name: str) -> CategoryControls:
+        raise pending("Feature 4, categories page")
+
+    def rules(self) -> list[RuleRow]:
+        """Starter and learned rules as listed on the Categories & Rules page."""
+        raise pending("Feature 4, rules")
+
+    # -- review and insights (pending: Feature 5 and 7) -------------------------------------
+
+    def review_items(self) -> list[TxRow]:
+        """Flagged, unreviewed transactions with their reasons."""
+        raise pending("Feature 5, review page")
+
+    def review_count(self) -> int:
+        """The unreviewed count shown in the navigation."""
+        raise pending("Feature 5, review page")
+
+    def review_update(
+        self,
+        row: TxRow,
+        *,
+        category: str | None = None,
+        note: str | None = None,
+        reviewed: bool = False,
+        just_this_once: bool = False,
+    ) -> str:
+        raise pending("Feature 5, review page")
+
+    def insights(self, month: str | None = None) -> Insights:
+        raise pending("Feature 7, insights page")
+
+    def dismiss_subscription(self, merchant: str, month: str | None = None) -> str:
+        """Press "Not relevant" on a subscription in the audit."""
+        raise pending("Feature 7, dismissing recommendations")
+
+    def set_budget(self, category: str, amount: str) -> str:
+        raise pending("Feature 7, budgets")
+
+    def suggest_budgets(self, month: str | None = None) -> dict[str, str]:
+        """Press "Suggest budgets": the proposed monthly budget per category, e.g. ``$630``."""
+        raise pending("Feature 7, budgets")
