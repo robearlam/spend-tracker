@@ -4,9 +4,10 @@
     The route renders it into the empty `<div id="dialog">`; app.js opens it with showModal() and,
     when it closes, empties the container and gives focus back to the control that opened it.
     The header's close link and the caller's Cancel link go to `close_href`, so they also work
-    without JavaScript. `labelled_by` is the id of the title. -#}
-{% macro confirm_dialog(title, close_href, labelled_by="dialog-title") -%}
-<dialog data-modal aria-labelledby="{{ labelled_by }}" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg border border-ui-border bg-ui-surface p-0 text-ui-text shadow-lg backdrop:bg-ui-text/40">
+    without JavaScript. `labelled_by` is the id of the title. With `inline` the dialog carries the
+    `open` attribute, so a page without JavaScript shows it in place. -#}
+{% macro confirm_dialog(title, close_href, labelled_by="dialog-title", inline=false) -%}
+<dialog data-modal{% if inline %} open{% endif %} aria-labelledby="{{ labelled_by }}" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg border border-ui-border bg-ui-surface p-0 text-ui-text shadow-lg backdrop:bg-ui-text/40">
   <header class="flex items-start justify-between gap-3 px-6 pt-6">
     <h2 id="{{ labelled_by }}" class="text-xl font-bold leading-tight">{{ title }}</h2>
     <a href="{{ close_href }}" data-dialog-close aria-label="Close" class="grid size-8 shrink-0 place-items-center rounded-md text-ui-muted hover:bg-ui-surface-muted hover:text-ui-text max-md:size-11">{{ icon("x", 18) }}</a>

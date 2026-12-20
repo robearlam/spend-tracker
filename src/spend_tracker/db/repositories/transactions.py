@@ -37,6 +37,9 @@ class TransactionRecord:
     colour_index: int
     note: str | None
     edited: bool
+    original_date: dt.date
+    original_amount_minor: int
+    original_type: str
 
 
 def _like_pattern(term: str) -> str:
@@ -89,6 +92,9 @@ def list_page(
             Category.colour_index,
             Transaction.note,
             Transaction.edited,
+            Transaction.original_date,
+            Transaction.original_amount_minor,
+            Transaction.original_type,
         )
         .join(Category, Category.id == Transaction.category_id)
         .where(*_conditions(filters))
@@ -108,6 +114,9 @@ def list_page(
             colour_index=row[7],
             note=row[8],
             edited=row[9],
+            original_date=row[10],
+            original_amount_minor=int(row[11]),
+            original_type=row[12],
         )
         for row in rows
     ]
@@ -154,7 +163,7 @@ def _recategorise_conditions(
     if exclude_id is not None:
         conditions.append(Transaction.id != exclude_id)
     if kind == "merchant":
-        conditions.append(Transaction.merchant == value)
+        conditions.append(func.upper(Transaction.merchant) == value)
     else:
         conditions.append(
             Transaction.original_description.ilike(_like_pattern(value), escape=_LIKE_ESCAPE)
@@ -208,16 +217,18 @@ def move_category(session: Session, from_id: int, to_id: int) -> int:
     return int(cast("CursorResult[Any]", result).rowcount)
 
 
-def get_editable(session: Session, transaction_id: int) -> Transaction | None:
-    """The transaction with this id unless it is missing or a repayment (which has no edit page)."""
-    found = session.get(Transaction, transaction_id)
-    if found is None or found.type == TransactionType.REPAYMENT:
-        return None
-    return found
+def get_transaction(session: Session, transaction_id: int) -> Transaction | None:
+    """The transaction with this id (any type), or None."""
+    return session.get(Transaction, transaction_id)
+
+
+def delete_transaction(session: Session, transaction: Transaction) -> None:
+    session.delete(transaction)
+    session.flush()
 
 
 def newest_editable_id(session: Session) -> int | None:
-    """The id of the newest transaction that can be edited, or None."""
+    """The id of the newest transaction that has a category to pick (not a repayment), or None."""
     return session.scalar(
         select(Transaction.id)
         .where(Transaction.type != TransactionType.REPAYMENT)

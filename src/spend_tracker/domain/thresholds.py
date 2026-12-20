@@ -1,5 +1,7 @@
 """Every tunable constant of the product lives here, named after the PRD's wording."""
 
+from datetime import date
+
 # PRD Feature 1: minimum password length.
 MIN_PASSWORD_LENGTH = 12
 
@@ -77,3 +79,15 @@ MERCHANT_SUBURB_MIN_WORDS = 3
 
 # (assumed) A line is a table header when it holds at least this many header words.
 MIN_HEADER_WORDS = 2
+
+# (assumed) PRD F8: an edited transaction date may not be earlier than this.
+TRANSACTION_DATE_MIN = date(2000, 1, 1)
+
+# (assumed) PRD F8: an edited transaction date may be at most this many days after today.
+TRANSACTION_DATE_FUTURE_DAYS = 366
+
+# (assumed) PRD F8: an edited amount is at most 9,999,999.99, in hundredths.
+MAX_AMOUNT_MINOR = 999_999_999
+
+# (assumed) PRD F8: an edited merchant name is 1 to this many characters (the column's width).
+MERCHANT_NAME_MAX_LENGTH = 255

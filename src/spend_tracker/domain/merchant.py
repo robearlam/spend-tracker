@@ -15,7 +15,9 @@ The result is never empty for a non-empty description.
 """
 
 import re
+from collections.abc import Mapping
 
+from spend_tracker.domain.categorisation import normalise_text
 from spend_tracker.domain.thresholds import MERCHANT_SUBURB_MIN_WORDS
 
 # Payment-processor prefixes the PRD lists, written the way statements print them.
@@ -68,3 +70,14 @@ def normalise_merchant(description: str) -> str:
 
     name = " ".join(words).strip(_EDGE_PUNCTUATION)
     return name or cleaned
+
+
+def merchant_key(name: str) -> str:
+    """The form in which merchant names are compared: upper case, spaces collapsed."""
+    return normalise_text(name)
+
+
+def apply_alias(merchant: str, aliases: Mapping[str, str]) -> str:
+    """The name the user chose for this merchant (``aliases`` maps a key to its new name), or the
+    merchant unchanged. Matching ignores case and repeated spaces."""
+    return aliases.get(merchant_key(merchant), merchant)

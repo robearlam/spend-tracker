@@ -114,6 +114,17 @@ def test_starter_rule_setting_is_keyed_by_the_rule_and_its_override_is_nullable(
     engine.dispose()
 
 
+def test_merchant_alias_has_a_unique_source_key(tmp_path: Path) -> None:
+    engine = make_engine(tmp_path / "test.db")
+    upgrade_head(engine)
+    inspector = inspect(engine)
+    uniques = inspector.get_unique_constraints("merchant_alias")
+    assert {tuple(u["column_names"]) for u in uniques} == {("source_key",)}
+    columns = {c["name"]: c["nullable"] for c in inspector.get_columns("merchant_alias")}
+    assert columns == {"id": False, "source_key": False, "target_name": False, "created_at": False}
+    engine.dispose()
+
+
 def test_upgrade_head_can_run_twice(tmp_path: Path) -> None:
     engine = make_engine(tmp_path / "test.db")
     upgrade_head(engine)

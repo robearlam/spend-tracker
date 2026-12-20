@@ -187,6 +187,7 @@ def _listed_rows(html: str) -> list[TxRow]:
                 id=element.attrs.get("data-id", ""),
                 edited=any(child.testid == "edited" for child in element.nested),
                 note=element.child_text("note"),
+                original=element.child_text("original"),
             )
         )
     return rows
@@ -430,11 +431,41 @@ class Site:
         """Save the edit drawer; returns the page text. ``rename_all`` answers the merchant
         rename question (Yes / Just this transaction) and is required with ``merchant``.
 
-        The category and note are delivered (T009); the date, amount, type and merchant fields
-        arrive with the editing task (T012). The rule offer stays ticked (its keyword is the
-        merchant, as the drawer pre-fills it) unless ``just_this_once``."""
-        if any(value is not None for value in (date_, amount, kind, merchant, rename_all)):
-            raise pending("Feature 8, editing transactions (T012)")
+        Every field starts as the drawer shows it; the arguments override what they name (``date_``
+        as a date, ``amount`` as typed, ``kind`` as the type's label). The rule offer stays ticked
+        (its keyword is the merchant, as the drawer pre-fills it) unless ``just_this_once``."""
+        if merchant is not None and rename_all is None:
+            raise AssertionError("Changing the merchant needs rename_all (the question's answer)")
+        data = self.edit_form_data(
+            row,
+            category=category,
+            date_=date_,
+            amount=amount,
+            kind=kind,
+            merchant=merchant,
+            note=note,
+        )
+        if not just_this_once:
+            data["remember_rule"] = "on"
+        if merchant is not None:
+            data["rename"] = "all" if rename_all else "one"
+        response: Response = self.client.post(
+            f"/transactions/{row.id}/edit", data=data, follow_redirects=True
+        )
+        return visible_text(response.text)
+
+    def edit_form_data(
+        self,
+        row: TxRow,
+        *,
+        category: str | None = None,
+        date_: date | None = None,
+        amount: str | None = None,
+        kind: str | None = None,
+        merchant: str | None = None,
+        note: str | None = None,
+    ) -> dict[str, str]:
+        """The edit drawer's fields as a browser would post them, with the given overrides."""
         page = self.client.get(
             f"/transactions/{row.id}/edit", params={"next": EDIT_RETURN}, follow_redirects=False
         )
@@ -443,27 +474,48 @@ class Site:
         options = select_options(html, "category_id")
         by_label = {label: value for value, label, _ in options}
         current = next(value for value, _, selected in options if selected)
+        types = select_options(html, "type")
+        kind_by_label = {label: value for value, label, _ in types}
+        current_kind = next(value for value, _, selected in types if selected)
         data = {
             "csrf_token": form_value(html, "csrf_token"),
             "next": form_value(html, "next"),
+            "details_included": "1",
+            "date": date_.isoformat() if date_ else form_value(html, "date"),
+            "amount": amount if amount is not None else form_value(html, "amount"),
+            "type": kind_by_label[kind] if kind else current_kind,
+            "merchant": merchant if merchant is not None else form_value(html, "merchant"),
             "category_id": by_label[category] if category else current,
             "rule_keyword": form_value(html, "rule_keyword"),
         }
         if note is not None:
             data["note"] = note
-        if not just_this_once:
-            data["remember_rule"] = "on"
+        return data
+
+    def rename_merchant_prompt(self, row: TxRow, new_name: str) -> str:
+        """The question asked when a merchant name is changed (nothing is saved yet)."""
+        data = self.edit_form_data(row, merchant=new_name)
         response: Response = self.client.post(
             f"/transactions/{row.id}/edit", data=data, follow_redirects=True
         )
+        assert response.status_code == 200, f"Rename answered {response.status_code}"
         return visible_text(response.text)
 
-    def rename_merchant_prompt(self, row: TxRow, new_name: str) -> str:
-        """The question asked when a merchant name is changed."""
-        raise pending("Feature 8, merchant rename")
-
     def delete_transaction(self, row: TxRow) -> str:
-        raise pending("Feature 8, deleting transactions")
+        """Open the delete question and confirm it; returns the page text afterwards."""
+        page = self.client.get(
+            f"/transactions/{row.id}/delete", params={"next": EDIT_RETURN}, follow_redirects=False
+        )
+        assert page.status_code == 200, f"No delete question for transaction {row.id}"
+        response: Response = self.client.post(
+            f"/transactions/{row.id}/delete",
+            data={
+                "csrf_token": form_value(page.text, "csrf_token"),
+                "next": form_value(page.text, "next"),
+            },
+            follow_redirects=True,
+        )
+        return visible_text(response.text)
 
     def dashboard(self, month: str | None = None) -> Dashboard:
         """The dashboard for ``month`` (``YYYY-MM``; None means the latest month with data).

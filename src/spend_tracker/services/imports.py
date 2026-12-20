@@ -28,7 +28,7 @@ from spend_tracker.domain.errors import (
     TooManyFilesError,
     UnreadablePdfError,
 )
-from spend_tracker.domain.merchant import normalise_merchant
+from spend_tracker.domain.merchant import apply_alias, normalise_merchant
 from spend_tracker.domain.statement_reader import (
     DateChoice,
     ExtractedDocument,
@@ -44,7 +44,7 @@ from spend_tracker.domain.statement_reader import (
 )
 from spend_tracker.domain.thresholds import MAX_UPLOAD_FILES, PENDING_IMPORT_MINUTES
 from spend_tracker.domain.transaction_type import TransactionType
-from spend_tracker.services import rules
+from spend_tracker.services import merchants, rules
 from spend_tracker.services.ports import Clock, PdfExtractor
 
 logger = logging.getLogger(__name__)
@@ -343,16 +343,19 @@ def _classify(session: Session, files: list[PreviewFile]) -> list[PreviewFile]:
     flags = duplicate_flags([key for _, _, key in keyed], existing)
 
     categoriser = rules.load_categoriser(session)
+    aliases = merchants.load_alias_map(session)
     fresh: dict[int, list[PreviewRow]] = {}
     skipped: dict[int, list[PreviewRow]] = {}
     for (file_index, row, _), is_duplicate in zip(keyed, flags, strict=True):
         if is_duplicate:
             skipped.setdefault(file_index, []).append(row)
             continue
-        assigned = categoriser.assign(row.description, row.merchant, row.type)
+        merchant = apply_alias(row.merchant, aliases)
+        assigned = categoriser.assign(row.description, merchant, row.type)
         fresh.setdefault(file_index, []).append(
             replace(
                 row,
+                merchant=merchant,
                 category=CategoryTag(assigned.category_id, assigned.name, assigned.colour_index),
                 categorised_by=assigned.categorised_by,
             )

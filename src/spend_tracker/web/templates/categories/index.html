@@ -87,6 +87,7 @@
       </form>
     </section>
 
+    <div class="flex min-w-0 flex-col gap-6">
     <section class="rounded-lg border border-ui-border bg-ui-surface px-6 py-6 shadow-sm max-md:px-4" aria-labelledby="rules-title">
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 id="rules-title" class="text-lg font-bold leading-tight">Rules</h2>
@@ -189,6 +190,31 @@
         {% endif %}
       </nav>
     </section>
+
+    <section class="rounded-lg border border-ui-border bg-ui-surface px-6 py-6 shadow-sm max-md:px-4" aria-labelledby="aliases-title">
+      <h2 id="aliases-title" class="mb-4 text-lg font-bold leading-tight">Merchant aliases</h2>
+      {% if not aliases %}
+      <p data-testid="alias-empty" class="text-sm text-ui-muted">No merchant aliases yet. Renaming a merchant to rename future imports too creates one.</p>
+      {% else %}
+      <ul>
+        {% for alias in aliases %}
+        <li data-testid="alias-row" class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-ui-border py-2 last:border-b-0">
+          <div class="flex min-w-0 flex-1 basis-56 flex-wrap items-center gap-x-2 gap-y-1">
+            <span data-testid="alias-from" class="break-all rounded-sm bg-ui-surface-muted px-2 py-0.5 font-mono text-sm">{{ alias.source }}</span>
+            <span aria-hidden="true" class="text-ui-subtle">→</span>
+            <span data-testid="alias-to" class="break-words text-sm font-medium">{{ alias.target }}</span>
+          </div>
+          <form method="post" action="/categories/aliases/{{ alias.id }}/delete" class="contents">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ current_url }}">
+            <button type="submit" data-testid="alias-delete" aria-label="Delete alias {{ alias.source }}" class="btn btn-sm h-8 min-h-8 border-ui-border-strong bg-ui-surface px-3 text-xs font-semibold max-md:h-11 max-md:min-h-11">Delete</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+    </div>
   </div>
 </div>
 <div id="drawer"></div>

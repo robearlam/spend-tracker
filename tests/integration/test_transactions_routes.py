@@ -116,7 +116,7 @@ def test_a_refund_is_green_with_a_tag_and_a_real_minus(november: Site) -> None:
     assert "Refund" in row.text
 
 
-def test_a_repayment_is_muted_tagged_and_has_no_category_or_edit_button(november: Site) -> None:
+def test_a_repayment_is_muted_tagged_and_has_no_category_but_can_be_edited(november: Site) -> None:
     html = _page(november)
     row = next(
         r for r in elements_with_testid(html, "tx-row") if r.attrs["data-kind"] == "repayment"
@@ -125,7 +125,7 @@ def test_a_repayment_is_muted_tagged_and_has_no_category_or_edit_button(november
     assert "Repayment · not counted" in row.text
     assert row.child_text("category") == ""
     assert "\u2014" in row.text
-    assert "Edit transaction" not in row.text  # nothing to edit
+    assert f"/transactions/{row.attrs['data-id']}/edit?next=" in _page(november)
     assert row.child_text("amount") == "$500.00"
 
 
@@ -142,13 +142,8 @@ def test_each_row_has_an_iso_time_the_formatted_date_and_a_mono_description(
 
 def test_each_editable_row_links_to_its_edit_drawer(november: Site) -> None:
     html = _page(november)
-    assert html.count('aria-label="Edit transaction"') == 3  # purchases and the refund
-    links = [
-        element
-        for element in elements_with_testid(html, "tx-row")
-        if element.attrs["data-kind"] != "repayment"
-    ]
-    assert len(links) == 3
+    assert html.count('aria-label="Edit transaction"') == 4  # purchases, the refund, the repayment
+    assert len(elements_with_testid(html, "tx-row")) == 4
     assert '<div id="drawer"></div>' in html
     assert 'hx-target="#drawer"' in html
     assert "/edit?next=/transactions" in html

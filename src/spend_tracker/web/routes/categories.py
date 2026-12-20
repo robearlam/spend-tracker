@@ -11,12 +11,13 @@ from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from spend_tracker.domain.errors import (
+    AliasNotFoundError,
     CategoryNotFoundError,
     OtherProtectedError,
     SpendTrackerError,
     UnknownCategoryError,
 )
-from spend_tracker.services import categories, imports, rules
+from spend_tracker.services import categories, imports, merchants, rules
 from spend_tracker.services.session import Session
 from spend_tracker.web.dependencies import SessionDep
 from spend_tracker.web.templating import templates
@@ -100,6 +101,7 @@ def render_page(
         {
             "active": "categories",
             "category_rows": categories.list_categories(session),
+            "aliases": merchants.list_aliases(session),
             "listing": listing,
             "links": links,
             "date_format": settings.date_format,
@@ -150,6 +152,22 @@ def add_category(
             add_error=error.message,
         )
     return RedirectResponse(PAGE_PATH, status_code=303)
+
+
+# -- merchant aliases ---------------------------------------------------------------------------
+
+
+@router.post("/categories/aliases/{alias_id}/delete", response_model=None)
+def delete_alias(
+    session: SessionDep,
+    alias_id: int,
+    next_url: Annotated[str, Form(alias="next")] = "",
+) -> Response:
+    try:
+        merchants.delete_alias(session, alias_id)
+    except AliasNotFoundError as error:
+        raise HTTPException(status_code=404) from error
+    return RedirectResponse(safe_next(next_url), status_code=303)
 
 
 # -- order (declared before the ``{category_id}`` routes) ----------------------------------------

@@ -95,6 +95,7 @@
             {% if row.edited %}<span data-testid="edited" class="rounded-sm bg-ui-surface-muted px-1.5 py-px text-xs font-semibold text-ui-muted">Edited</span>{% endif %}
           </div>
           <span data-testid="merchant" class="sr-only">{{ row.merchant }}</span>
+          {% if row.original %}{% set original = row.original %}<div data-testid="original" class="mt-1 text-xs text-ui-muted">Original: {{ original.date | date(date_format) }} · {{ ((0 - original.amount_minor) if original.type == "refund" else original.amount_minor) | money(currency) }} · {{ original.type | capitalize }} · {{ original.merchant }}</div>{% endif %}
           {% if row.note %}<div class="mt-1 text-xs text-ui-muted">Note: <span data-testid="note">{{ row.note }}</span></div>{% endif %}
         </td>
         <td class="px-2 py-3 max-md:col-span-1 max-md:col-start-1 max-md:row-start-2 max-md:mt-1 max-md:p-0">
@@ -108,13 +109,11 @@
           <span data-testid="amount" class="max-md:font-semibold {{ 'text-ui-positive' if is_refund else '' }}">{{ ((0 - row.amount_minor) if is_refund else row.amount_minor) | money(currency) }}</span>
         </td>
         <td class="w-10 px-2 py-3 text-right max-md:col-start-3 max-md:row-span-2 max-md:row-start-1 max-md:p-0">
-          {% if not is_repayment %}
           {% set edit_url = "/transactions/" ~ row.id ~ "/edit?next=" ~ (current_url | urlencode) %}
           <a href="{{ edit_url }}" hx-get="{{ edit_url }}" hx-target="#drawer" hx-swap="innerHTML" data-drawer-open aria-label="Edit transaction"
              class="grid size-8 place-items-center rounded-md text-ui-muted hover:bg-ui-surface-muted hover:text-ui-text max-md:size-11 max-md:after:absolute max-md:after:inset-0">
             <span class="max-md:hidden">{{ icon("pencil", 14) }}</span><span class="md:hidden">{{ icon("chevron-right", 16) }}</span>
           </a>
-          {% endif %}
         </td>
       </tr>
       {% endfor %}
@@ -151,4 +150,5 @@
 {% endif %}
 {#- The edit drawer is loaded into this element by HTMX (app.js empties it on close). -#}
 <div id="drawer"></div>
+<div id="dialog"></div>
 {% endblock %}

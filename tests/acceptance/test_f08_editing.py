@@ -17,7 +17,6 @@ def _wine_cellars(site: Site) -> TxRow:
     return site.transactions("2026-11", search="WINE CELLARS")[0]
 
 
-@pytest.mark.skip(reason=PENDING_EDIT)
 def test_f08_editing_date_and_amount_moves_spend_between_months(site: Site, tmp_path: Path) -> None:
     """PRD F8: edit a $55.35 purchase on 01/11/2026 to $45.35 on 30/10/2026."""
     site.start()
@@ -31,7 +30,6 @@ def test_f08_editing_date_and_amount_moves_spend_between_months(site: Site, tmp_
     assert "$55.35" in edited.original
 
 
-@pytest.mark.skip(reason=PENDING_EDIT)
 def test_f08_reimport_after_editing_finds_duplicates_and_keeps_edits(
     site: Site, tmp_path: Path
 ) -> None:
@@ -48,7 +46,6 @@ def test_f08_reimport_after_editing_finds_duplicates_and_keeps_edits(
     assert kept.amount == "$45.35"
 
 
-@pytest.mark.skip(reason=PENDING_EDIT)
 def test_f08_renaming_a_merchant_renames_past_and_future_transactions(
     site: Site, tmp_path: Path, builders: Builders
 ) -> None:
@@ -69,7 +66,6 @@ def test_f08_renaming_a_merchant_renames_past_and_future_transactions(
     assert december.merchant == "Hilltop Deli"
 
 
-@pytest.mark.skip(reason=PENDING_EDIT)
 def test_f08_just_this_transaction_renames_only_one(
     site: Site, tmp_path: Path, builders: Builders
 ) -> None:
@@ -84,7 +80,6 @@ def test_f08_just_this_transaction_renames_only_one(
     assert [row.merchant for row in site.transactions("2026-12")] == ["EXAMPLE PROVIDORE"]
 
 
-@pytest.mark.skip(reason=PENDING_EDIT)
 def test_f08_deleting_a_transaction_removes_it_from_totals(site: Site, tmp_path: Path) -> None:
     """PRD F8: delete one transaction -> gone from the transactions list and monthly totals."""
     site.start()

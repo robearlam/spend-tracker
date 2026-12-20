@@ -364,7 +364,7 @@ task = "T010"
 id = "AT-045"
 title = "F8: editing date and amount moves spend between months"
 path = "tests/acceptance/test_f08_editing.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T012"
 
@@ -372,7 +372,7 @@ task = "T012"
 id = "AT-046"
 title = "F8: re-import after editing finds duplicates and keeps edits"
 path = "tests/acceptance/test_f08_editing.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T012"
 
@@ -380,7 +380,7 @@ task = "T012"
 id = "AT-047"
 title = "F8: renaming a merchant renames past and future transactions"
 path = "tests/acceptance/test_f08_editing.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T012"
 
@@ -388,7 +388,7 @@ task = "T012"
 id = "AT-048"
 title = "F8: Just this transaction renames only one"
 path = "tests/acceptance/test_f08_editing.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T012"
 
@@ -396,7 +396,7 @@ task = "T012"
 id = "AT-049"
 title = "F8: deleting a transaction removes it from totals"
 path = "tests/acceptance/test_f08_editing.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T012"
 
