@@ -48,8 +48,19 @@
 </table>
 {%- endmacro %}
 
-{% set has_lines = file.unreadable_lines | length > 0 %}
-<details data-testid="file-section" class="group overflow-hidden rounded-lg border border-ui-border bg-ui-surface shadow-sm" {% if file.unreadable or file.rows or has_lines %}open{% endif %}>
+{#- One correction button: its own POST form, so it works without JavaScript. -#}
+{% macro correction_form(correction, label) -%}
+<form method="post" action="/import/correct">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="preview_id" value="{{ view.preview_id }}">
+  <input type="hidden" name="file_index" value="{{ file_index }}">
+  <input type="hidden" name="correction" value="{{ correction }}">
+  <button type="submit" class="btn btn-sm btn-outline border-ui-border-strong max-md:h-11 max-md:min-h-11">{{ label }}</button>
+</form>
+{%- endmacro %}
+
+{% set has_lines =file.unreadable_lines | length > 0 %}
+<details id="file-{{ file_index }}"data-testid="file-section" class="group overflow-hidden rounded-lg border border-ui-border bg-ui-surface shadow-sm" {% if file.unreadable or file.rows or has_lines %}open{% endif %}>
   <summary class="flex cursor-pointer list-none items-center gap-3 px-5 py-4 max-md:flex-wrap max-md:px-4 [&::-webkit-details-marker]:hidden">
     {{ file_badge() }}
     <div class="min-w-0">
@@ -105,7 +116,28 @@
         {%- endif -%}
       </li>
     </ul>
+    {% if file.held and (reading.two_dates_seen or reading.balance_column_found) %}
+    <div class="mt-3 flex flex-wrap gap-2">
+      {% if reading.two_dates_seen %}
+      {{ correction_form("swap_date", "Use the other date column") }}
+      {% endif %}
+      {% if reading.balance_column_found %}
+      {{ correction_form("no_balance", "There is no balance column") }}
+      {% endif %}
+    </div>
+    {% endif %}
   </div>
+
+  {% if file.warnings %}
+  <div class="border-t border-ui-border px-5 py-4 max-md:px-4">
+    {% for warning in file.warnings %}
+    <div class="mb-2 flex items-start gap-3 rounded-md bg-ui-warning-soft px-4 py-3 last:mb-0">
+      <span class="mt-0.5 text-ui-warning">{{ icon("alert-circle", 18) }}</span>
+      <p data-testid="warning" class="text-sm font-semibold text-ui-warning">Extracted {{ warning.kind }} {{ warning.extracted_minor | money(currency) }} don't match the statement's {{ warning.statement_minor | money(currency) }}: some lines may have been missed</p>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
 
   {% if file.rows %}
   <div class="border-t border-ui-border px-5 py-4 max-md:px-4">

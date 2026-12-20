@@ -18,6 +18,7 @@
   </div>
 
   {% for file in view.files %}
+  {% set file_index = loop.index0 %}
   {% include "imports/_file_section.html" %}
   {% endfor %}
 </div>

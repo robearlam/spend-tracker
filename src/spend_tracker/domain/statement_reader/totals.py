@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Iterable
+from dataclasses import dataclass
 
 from spend_tracker.domain.statement_reader.amounts import own_currency_tokens
 from spend_tracker.domain.statement_reader.models import StatementTotals
@@ -24,6 +25,27 @@ def _first_amount(
             if tokens:
                 return tokens[-1].amount_minor
     return None
+
+
+@dataclass(frozen=True, slots=True)
+class TotalsMismatch:
+    """A total the statement prints that the extracted rows do not add up to."""
+
+    kind: str  # "purchases" or "credits"
+    extracted_minor: int
+    statement_minor: int
+
+
+def check_totals(
+    totals: StatementTotals, purchases_minor: int, credits_minor: int
+) -> list[TotalsMismatch]:
+    """The totals that exist on the statement and differ from the extracted sums."""
+    mismatches: list[TotalsMismatch] = []
+    if totals.purchases_minor is not None and totals.purchases_minor != purchases_minor:
+        mismatches.append(TotalsMismatch("purchases", purchases_minor, totals.purchases_minor))
+    if totals.credits_minor is not None and totals.credits_minor != credits_minor:
+        mismatches.append(TotalsMismatch("credits", credits_minor, totals.credits_minor))
+    return mismatches
 
 
 def find_totals(lines: Iterable[str], date_format: str, currency: str) -> StatementTotals:

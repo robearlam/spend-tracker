@@ -110,6 +110,17 @@ class Transaction(Base):
     import_batch_id: Mapped[int] = mapped_column(ForeignKey("import_batch.id", ondelete="CASCADE"))
 
 
+class StatementLayout(Base):
+    """What the user corrected for statements with this header row. NULL means no override."""
+
+    __tablename__ = "statement_layout"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    signature: Mapped[str] = mapped_column(String(512), unique=True)
+    date_choice: Mapped[str | None] = mapped_column(String(8))
+    has_balance_column: Mapped[bool | None] = mapped_column(Boolean)
+
+
 class PendingImport(Base):
     """A parsed preview waiting for Import or Cancel. Only parsed rows are kept, never PDFs."""
 

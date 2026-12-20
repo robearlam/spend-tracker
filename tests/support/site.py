@@ -29,6 +29,7 @@ from tests.fakes.clock import FakeClock
 from tests.support.html import (
     elements_with_testid,
     form_value,
+    form_with_field,
     link_href,
     rel_href,
     select_options,
@@ -358,7 +359,10 @@ class Site:
 
     def swap_date_column(self, preview: Preview) -> Preview:
         """Column check: switch to the other date column and re-read the preview."""
-        raise pending("Feature 2, column check")
+        page = self.client.get(f"/import/preview/{preview.token}", follow_redirects=False)
+        form = form_with_field(page.text, "correction", "swap_date")
+        response: Response = self.client.post("/import/correct", data=form, follow_redirects=True)
+        return read_preview(response.text)
 
     def import_history(self) -> list[ImportRecord]:
         raise pending("Feature 8, import history")
