@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="factory-height" content="1500">
+<title>Insights (phone) · Spend Tracker</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+  *{box-sizing:border-box}html,body{margin:0}
+  body{font-family:var(--font-sans);font-size:var(--text-base);line-height:var(--leading-normal);color:var(--color-text);background:var(--color-bg)}
+  .num{font-variant-numeric:tabular-nums}
+  .topbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:var(--space-2);height:56px;padding:0 var(--space-2) 0 var(--space-4);background:var(--color-sidebar);border-bottom:1px solid var(--color-border);font-weight:700}
+  .brand-mark{width:28px;height:28px;border-radius:var(--radius-sm);background:var(--color-accent);display:grid;place-items:center;color:var(--color-text-on-accent)}
+  .topbar .sp{flex:1}
+  .icon{position:relative;width:44px;height:44px;display:grid;place-items:center;color:var(--color-text-muted)}
+  .icon .badge-count{position:absolute;top:4px;right:2px;background:var(--color-warning);color:#fff;font-size:11px;font-weight:600;border-radius:var(--radius-full);padding:0 6px;line-height:18px}
+  main{padding:var(--space-4);display:flex;flex-direction:column;gap:var(--space-4)}
+  h1{font-size:var(--text-xl);margin:0 0 var(--space-1)}
+  h2{font-size:var(--text-md);margin:0}
+  .lead{margin:0;color:var(--color-text-muted);font-size:var(--text-sm)}
+  .month-picker{display:flex;align-items:center;justify-content:space-between;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);padding:3px}
+  .month-picker .label{font-weight:600}
+  .icon-btn{width:40px;height:36px;display:grid;place-items:center;color:var(--color-text-muted)}
+  .icon-btn.disabled{opacity:.35}
+  .card{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm);padding:var(--space-4)}
+  .card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-3)}
+  .card-head .sub,.link{font-size:var(--text-sm)}
+  .card-head .sub{color:var(--color-text-muted)}
+  .link{color:var(--color-accent-text);font-weight:600}
+  .insight{padding:var(--space-3);border-radius:var(--radius-md);background:var(--color-warning-soft);margin-bottom:var(--space-2);font-size:var(--text-sm)}
+  .insight:last-child{margin-bottom:0}
+  .insight b{display:block}
+  .insight span{color:var(--color-text-muted);font-size:var(--text-xs)}
+  .budget{margin-bottom:var(--space-4);font-size:var(--text-sm)}
+  .budget:last-child{margin-bottom:0}
+  .budget .top{display:flex;justify-content:space-between;margin-bottom:var(--space-1)}
+  .budget .sub{font-size:var(--text-xs);color:var(--color-text-muted);margin-top:var(--space-1)}
+  .over-text{color:var(--color-warning);font-weight:600}
+  .track{height:8px;border-radius:var(--radius-full);background:var(--color-surface-muted);overflow:hidden}
+  .track i{display:block;height:100%;border-radius:var(--radius-full);background:var(--color-accent)}
+  .budget.over .track i{background:var(--color-warning)}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+  .totals{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-2);margin-bottom:var(--space-3)}
+  .totals div{background:var(--color-accent-soft);border-radius:var(--radius-md);padding:var(--space-3)}
+  .totals b{display:block;font-size:var(--text-lg)}
+  .totals span{font-size:var(--text-xs);color:var(--color-text-muted)}
+  .list{list-style:none;margin:0;padding:0}
+  .list li{display:flex;align-items:center;gap:var(--space-2);padding:10px 0;border-bottom:1px solid var(--color-border);font-size:var(--text-sm)}
+  .list li:last-child{border-bottom:0}
+  .list .main{flex:1;min-width:0}
+  .list .desc{font-family:var(--font-mono);font-size:var(--text-sm)}
+  .list .meta{font-size:var(--text-xs);color:var(--color-text-muted)}
+  .list .r{text-align:right}
+  .list .r b{display:block}
+  .list .r span{font-size:var(--text-xs);color:var(--color-text-muted)}
+  .up{font-size:10px;font-weight:600;padding:1px 6px;border-radius:var(--radius-full);background:var(--color-warning-soft);color:var(--color-warning);margin-left:4px;font-family:var(--font-sans)}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <span class="brand-mark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 18V11M10 18V6M16 18v-9M22 18H2"/></svg></span>
+  Spend Tracker<span class="sp"></span>
+  <span class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V4M4 4h13l-2 4 2 4H4"/></svg><span class="badge-count">4</span></span>
+  <span class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span>
+</header>
+<main class="num">
+  <div><h1>Insights</h1><p class="lead">Where your credit card spending could come down.</p></div>
+  <div class="month-picker">
+    <span class="icon-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></span>
+    <span class="label">November 2026</span>
+    <span class="icon-btn disabled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg></span>
+  </div>
+
+  <section class="card">
+    <div class="card-head"><h2>Above your usual</h2></div>
+    <div class="insight"><b>Eating Out &amp; Takeaway is $151.05 (45%) above your 12-month average</b><span>$486.75 this month · average $335.70</span></div>
+    <div class="insight"><b>Shopping is $81.15 (25%) above your 12-month average</b><span>$401.15 this month · average $320.00</span></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Budgets</h2><span class="link">Edit</span></div>
+    <div class="budget over"><div class="top"><b><span class="dot" style="background:var(--chart-2)"></span>Eating Out &amp; Takeaway</b><span class="over-text">$86.75 over</span></div><div class="track"><i style="width:100%"></i></div><div class="sub">$486.75 of $400</div></div>
+    <div class="budget"><div class="top"><b><span class="dot" style="background:var(--chart-1)"></span>Groceries</b><span>$57.70 left</span></div><div class="track"><i style="width:94%"></i></div><div class="sub">$842.30 of $900</div></div>
+    <div class="budget"><div class="top"><b><span class="dot" style="background:var(--chart-7)"></span>Shopping</b><span>$48.85 left</span></div><div class="track"><i style="width:89%"></i></div><div class="sub">$401.15 of $450</div></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Recurring payments</h2></div>
+    <div class="totals"><div><b>$190.37</b><span>per month</span></div><div><b>$2,284.44</b><span>per year</span></div></div>
+    <ul class="list">
+      <li><div class="main"><div class="desc">HILLTOP MOBILE</div><div class="meta">Bills &amp; Utilities</div></div><div class="r"><b>$65.00</b><span>$780.00/yr</span></div></li>
+      <li><div class="main"><div class="desc">FITLIFE GYM<span class="up">▲ 9%</span></div><div class="meta">Health &amp; Personal Care</div></div><div class="r"><b>$59.90</b><span>$718.80/yr</span></div></li>
+      <li><div class="main"><div class="desc">DAILY NEWS DIGITAL</div><div class="meta">Subscriptions</div></div><div class="r"><b>$28.00</b><span>$336.00/yr</span></div></li>
+      <li><div class="main"><div class="desc">STREAMBOX.COM<span class="up">▲ 12%</span></div><div class="meta">Subscriptions</div></div><div class="r"><b>$18.99</b><span>$227.88/yr</span></div></li>
+      <li><div class="main"><div class="desc">TUNEWAVE MUSIC</div><div class="meta">Subscriptions</div></div><div class="r"><b>$13.99</b><span>$167.88/yr</span></div></li>
+      <li><div class="main"><div class="desc">CLOUDVAULT STORAGE</div><div class="meta">Subscriptions</div></div><div class="r"><b>$4.49</b><span>$53.88/yr</span></div></li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Price rises</h2><span class="sub">last 12 months</span></div>
+    <ul class="list">
+      <li><div class="main"><div class="desc">STREAMBOX.COM</div><div class="meta">November 2026 · $16.99 → $18.99</div></div><div class="r"><b>+12%</b><span>+$24.00/yr</span></div></li>
+      <li><div class="main"><div class="desc">FITLIFE GYM</div><div class="meta">July 2026 · $54.90 → $59.90</div></div><div class="r"><b>+9%</b><span>+$60.00/yr</span></div></li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

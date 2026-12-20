@@ -1,0 +1,107 @@
+#!/bin/sh
+# factory/validate — run this project's checks, as configured in factory.toml [validate].
+#
+#   factory/validate all              every configured check, in the order listed
+#   factory/validate lint test        just these checks
+#   factory/validate -v all           print each check's full output
+#
+# Agents, CI and the factory all validate through this script, so "validate
+# passed" means the same thing everywhere. A check that isn't configured, or
+# can't run, fails: it is never reported as passed.
+#
+# Self-contained on purpose: CI runs it without the factory plugin. It needs
+# Python 3.11+ (for tomllib); set FACTORY_PYTHON to choose the interpreter.
+set -u
+for py in "${FACTORY_PYTHON:-}" python3.13 python3.12 python3.11 python3; do
+    [ -n "$py" ] || continue
+    command -v "$py" >/dev/null 2>&1 || continue
+    if "$py" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+        exec "$py" - "$0" "$@" <<'PYEOF'
+import datetime, hashlib, json, subprocess, sys, time, tomllib
+from pathlib import Path
+
+script = Path(sys.argv[1]).resolve()
+root = script.parent.parent
+args = sys.argv[2:]
+verbose = "-v" in args
+args = [a for a in args if a != "-v"]
+if not args or args[0] in ("-h", "--help"):
+    print("usage: factory/validate [-v] all | NAME...", file=sys.stderr)
+    sys.exit(2)
+
+manifest = root / "factory.toml"
+raw = manifest.read_bytes()
+cfg = tomllib.loads(raw.decode("utf-8"))
+stack_file = root / "factory" / "stack.toml"  # the stack's checks, written at Architecture
+stack_raw = stack_file.read_bytes() if stack_file.exists() else b""
+stack = tomllib.loads(stack_raw.decode("utf-8")) if stack_raw else {}
+checks = {**cfg.get("validate", {}), **stack.get("validate", {})}
+app_root = root / cfg.get("app_root", ".")
+names = list(checks) if args == ["all"] else args
+
+if not names:
+    print("FAIL  no checks configured in factory.toml [validate]; a check that can't run is a failure")
+    sys.exit(1)
+missing = [n for n in names if not isinstance(checks.get(n), str) or not checks[n].strip()]
+if missing:
+    for n in missing:
+        print(f"FAIL  {n}: not configured in factory.toml [validate]")
+    sys.exit(1)
+
+results = []
+for name in names:
+    cmd = checks[name]
+    start = time.monotonic()
+    try:
+        proc = subprocess.run(cmd, shell=True, cwd=app_root, stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True)
+        code, output = proc.returncode, (proc.stdout + proc.stderr).rstrip()
+    except OSError as exc:
+        code, output = 127, str(exc)
+    seconds = round(time.monotonic() - start, 2)
+    ok = code == 0
+    results.append({"name": name, "ok": ok, "exit": code, "seconds": seconds})
+    print(f"{'PASS' if ok else 'FAIL'}  {name}: {cmd}  ({seconds:.1f}s, exit {code})")
+    lines = output.splitlines()
+    shown = lines if (verbose or not ok) else lines[-5:]  # passing: just the summary lines
+    if not ok and len(lines) > 80 and not verbose:
+        shown = ["…"] + lines[-80:]
+    for line in shown:
+        print(f"      {line}")
+
+all_ok = all(r["ok"] for r in results)
+print(f"RESULT: {'PASS' if all_ok else 'FAIL'} ({sum(r['ok'] for r in results)}/{len(results)} passed)")
+
+# Trace the result when running inside a factory project (never in CI).
+state = root / ".factory"
+if (state / "project.json").exists():
+    try:
+        project = json.loads((state / "project.json").read_text(encoding="utf-8"))
+        task = stage = run = None
+        for t in sorted((state / "tasks").glob("T*.json")) if (state / "tasks").is_dir() else []:
+            data = json.loads(t.read_text(encoding="utf-8"))
+            if data.get("status") == "active":
+                task, stage, run = data["id"], data.get("stage"), data.get("run_id")
+        if task is None and project.get("phase_run_id"):
+            stage, run = project.get("phase"), project.get("phase_run_id")
+        event = {
+            "schema": 1,
+            "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds"),
+            "event": "validate", "project": project.get("project"), "run_id": project.get("run_id"),
+            "task": task, "stage": stage, "stage_run_id": run,
+            "factory_version": {"commit": cfg.get("factory", {}).get("commit"), "dirty": None,
+                                "manifest_sha256": hashlib.sha256(raw + b"\0" + stack_raw).hexdigest()},
+            "data": {"checks": names, "results": results, "ok": all_ok},
+        }
+        (state / "traces").mkdir(parents=True, exist_ok=True)
+        with open(state / "traces" / "events.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps(event) + "\n")
+    except Exception as exc:  # tracing must never change the result
+        print(f"validate: could not record trace: {exc}", file=sys.stderr)
+
+sys.exit(0 if all_ok else 1)
+PYEOF
+    fi
+done
+echo "validate: Python 3.11 or later not found (install one, or set FACTORY_PYTHON)" >&2
+exit 127

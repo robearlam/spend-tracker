@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dashboard (no data) · Spend Tracker</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+  *{box-sizing:border-box}html,body{margin:0}
+  body{font-family:var(--font-sans);font-size:var(--text-base);line-height:var(--leading-normal);color:var(--color-text);background:var(--color-bg);display:flex;min-height:100vh}
+  .sidebar{width:var(--sidebar-width);flex:none;background:var(--color-sidebar);border-right:1px solid var(--color-border);padding:var(--space-5) var(--space-3);display:flex;flex-direction:column;height:100vh}
+  .brand{display:flex;align-items:center;gap:var(--space-2);padding:0 var(--space-3) var(--space-6);font-weight:700;font-size:var(--text-md)}
+  .brand-mark{width:28px;height:28px;border-radius:var(--radius-sm);background:var(--color-accent);display:grid;place-items:center;color:var(--color-text-on-accent)}
+  .nav{display:flex;flex-direction:column;gap:2px}
+  .nav a{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-2) var(--space-3);border-radius:var(--radius-md);color:var(--color-text-muted);text-decoration:none;font-weight:500}
+  .nav a svg{width:18px;height:18px;flex:none}
+  .nav a.active{background:var(--color-accent-soft);color:var(--color-accent-text)}
+  .sidebar-foot{margin-top:auto;border-top:1px solid var(--color-border);padding:var(--space-4) var(--space-3) 0;font-size:var(--text-sm);color:var(--color-text-muted)}
+  .sidebar-foot .user{display:flex;justify-content:space-between;margin-bottom:var(--space-2)}
+  .sidebar-foot a{color:var(--color-text-muted)}
+  .version{font-size:var(--text-xs);color:var(--color-text-subtle)}
+  main{flex:1;padding:var(--space-8) var(--space-10);min-width:0}
+  .wrap{max-width:var(--content-max);margin:0 auto;display:flex;flex-direction:column;gap:var(--space-6)}
+  h1{font-size:var(--text-2xl);line-height:var(--leading-tight);margin:0}
+  .card{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm)}
+  .empty{text-align:center;padding:var(--space-12) var(--space-6) var(--space-10)}
+  .empty .ico{width:64px;height:64px;border-radius:50%;background:var(--color-accent-soft);color:var(--color-accent);display:grid;place-items:center;margin:0 auto var(--space-4)}
+  .empty h2{font-size:var(--text-xl);margin:0 0 var(--space-2)}
+  .empty p{color:var(--color-text-muted);margin:0 auto var(--space-6);max-width:480px}
+  .btn{display:inline-flex;align-items:center;gap:var(--space-2);height:40px;padding:0 var(--space-5);border-radius:var(--radius-md);font-weight:600;text-decoration:none;background:var(--color-accent);color:var(--color-text-on-accent)}
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-4);border-top:1px solid var(--color-border);padding:var(--space-6)}
+  .step{display:flex;gap:var(--space-3)}
+  .step .n{width:28px;height:28px;flex:none;border-radius:50%;background:var(--color-surface-muted);display:grid;place-items:center;font-weight:600;font-size:var(--text-sm);color:var(--color-text-muted)}
+  .step b{display:block}
+  .step span{color:var(--color-text-muted);font-size:var(--text-sm)}
+  .ghost{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-4)}
+  .ghost div{height:110px;border-radius:var(--radius-lg);border:1px dashed var(--color-border-strong)}
+</style>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand"><span class="brand-mark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 18V11M10 18V6M16 18v-9M22 18H2"/></svg></span>Spend Tracker</div>
+  <nav class="nav">
+    <a class="active" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Dashboard</a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Transactions</a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Import</a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V4M4 4h13l-2 4 2 4H4"/></svg>Review</a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg>Insights</a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01"/></svg>Categories &amp; Rules</a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</a>
+  </nav>
+  <div class="sidebar-foot"><div class="user"><span>Signed in as <b>owner</b></span><a href="#">Log out</a></div><div class="version">Spend Tracker v0.1.0</div></div>
+</aside>
+<main>
+<div class="wrap">
+  <h1>Dashboard</h1>
+  <section class="card">
+    <div class="empty">
+      <div class="ico"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M12 18v-6M9 15l3-3 3 3"/></svg></div>
+      <h2>No spending to show yet</h2>
+      <p>Import your credit card statement PDFs to see where your money goes. You can upload a year's worth at once to build your history.</p>
+      <a class="btn" href="#">Import statements</a>
+    </div>
+    <div class="steps">
+      <div class="step"><span class="n">1</span><div><b>Import statements</b><span>Upload one or many PDFs and check the preview before saving.</span></div></div>
+      <div class="step"><span class="n">2</span><div><b>Review flagged payments</b><span>Tell us what unusual or unknown payments were.</span></div></div>
+      <div class="step"><span class="n">3</span><div><b>See where to cut back</b><span>Monthly charts, subscriptions and plain-language insights.</span></div></div>
+    </div>
+  </section>
+  <div class="ghost" aria-hidden="true"><div></div><div></div><div></div><div></div></div>
+</div>
+</main>
+</body>
+</html>

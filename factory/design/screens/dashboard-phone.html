@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="factory-height" content="2050">
+<title>Dashboard (phone) · Spend Tracker</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+  *{box-sizing:border-box}html,body{margin:0}
+  body{font-family:var(--font-sans);font-size:var(--text-base);line-height:var(--leading-normal);color:var(--color-text);background:var(--color-bg)}
+  .num{font-variant-numeric:tabular-nums}
+  .topbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:var(--space-2);height:56px;padding:0 var(--space-2) 0 var(--space-4);background:var(--color-sidebar);border-bottom:1px solid var(--color-border);font-weight:700}
+  .brand-mark{width:28px;height:28px;border-radius:var(--radius-sm);background:var(--color-accent);display:grid;place-items:center;color:var(--color-text-on-accent)}
+  .topbar .sp{flex:1}
+  .icon{position:relative;width:44px;height:44px;display:grid;place-items:center;color:var(--color-text-muted)}
+  .icon .badge-count{position:absolute;top:4px;right:2px;background:var(--color-warning);color:#fff;font-size:11px;font-weight:600;border-radius:var(--radius-full);padding:0 6px;line-height:18px}
+  main{padding:var(--space-4);display:flex;flex-direction:column;gap:var(--space-4)}
+  h1{font-size:var(--text-xl);margin:0}
+  h2{font-size:var(--text-md);margin:0}
+  .month-picker{display:flex;align-items:center;justify-content:space-between;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);padding:3px}
+  .month-picker .label{font-weight:600}
+  .icon-btn{width:40px;height:36px;display:grid;place-items:center;color:var(--color-text-muted)}
+  .icon-btn.disabled{opacity:.35}
+  .callout{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-3) var(--space-4);border-radius:var(--radius-lg);background:var(--color-warning-soft);border:1px solid color-mix(in srgb,var(--color-warning) 30%,transparent);font-size:var(--text-sm)}
+  .callout svg{color:var(--color-warning);flex:none}
+  .callout p{margin:0;flex:1}
+  .callout a{color:var(--color-warning);font-weight:600}
+  .card{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm);padding:var(--space-4)}
+  .card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-3)}
+  .card-head .sub{color:var(--color-text-muted);font-size:var(--text-sm)}
+  .total .k{color:var(--color-text-muted);font-size:var(--text-sm)}
+  .total .v{font-size:var(--text-3xl);font-weight:700;line-height:1.15;letter-spacing:-.5px}
+  .deltas{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3);margin-top:var(--space-3);padding-top:var(--space-3);border-top:1px solid var(--color-border)}
+  .deltas .k{font-size:var(--text-xs);color:var(--color-text-muted)}
+  .deltas .v2{font-weight:700;font-size:var(--text-md)}
+  .chip{display:inline-flex;font-size:var(--text-xs);font-weight:600;padding:1px 7px;border-radius:var(--radius-full);background:var(--color-warning-soft);color:var(--color-warning);margin-left:4px}
+  .donut-row{display:flex;justify-content:center;margin-bottom:var(--space-3);position:relative}
+  .donut-row .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .donut-row .center b{font-size:var(--text-md)}
+  .donut-row .center span{font-size:var(--text-xs);color:var(--color-text-muted)}
+  .list{list-style:none;margin:0;padding:0}
+  .list li{display:flex;align-items:center;gap:var(--space-2);padding:9px 0;border-bottom:1px solid var(--color-border);font-size:var(--text-sm)}
+  .list li:last-child{border-bottom:0}
+  .list .name{flex:1}
+  .list .pct{color:var(--color-text-muted);width:48px;text-align:right}
+  .list .amt{width:82px;text-align:right;font-weight:600}
+  .list li.over{background:var(--color-warning-soft);margin:0 calc(-1*var(--space-2));padding-left:var(--space-2);padding-right:var(--space-2);border-radius:var(--radius-sm)}
+  .over-text{display:block;color:var(--color-warning);font-weight:600;font-size:var(--text-xs)}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}
+  .more{display:block;text-align:center;margin-top:var(--space-2);color:var(--color-accent-text);font-weight:600;font-size:var(--text-sm)}
+  .chart{position:relative;height:150px;margin-left:34px}
+  .gridline{position:absolute;left:0;right:0;border-top:1px dashed var(--color-border)}
+  .gridline span{position:absolute;left:-34px;top:-8px;width:28px;text-align:right;font-size:10px;color:var(--color-text-subtle)}
+  .bars{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:space-between;padding:0 2px}
+  .bar-col{width:16px;display:flex;flex-direction:column-reverse;border-radius:3px 3px 0 0;overflow:hidden}
+  .bar-col i{display:block}
+  .bar-col.sel{outline:2px solid var(--color-text);outline-offset:1px}
+  .xlabels{display:flex;justify-content:space-between;margin-left:34px;padding:0 2px;margin-top:4px;font-size:10px;color:var(--color-text-muted)}
+  .xlabels span{width:16px;text-align:center}
+  .xlabels .sel{color:var(--color-text);font-weight:700}
+  .legend{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);font-size:var(--text-xs);color:var(--color-text-muted);margin-top:var(--space-3)}
+  .legend .dot{width:8px;height:8px;margin-right:4px}
+  .merch li .rank{color:var(--color-text-subtle);width:18px}
+  .tx{list-style:none;margin:0;padding:0}
+  .tx li{display:flex;gap:var(--space-3);padding:10px 0;border-bottom:1px solid var(--color-border);align-items:center}
+  .tx li:last-child{border-bottom:0}
+  .tx .main{flex:1;min-width:0}
+  .tx .desc{font-family:var(--font-mono);font-size:var(--text-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tx .meta{font-size:var(--text-xs);color:var(--color-text-muted);display:flex;align-items:center;gap:6px}
+  .tx .meta .dot{width:7px;height:7px;border-radius:50%}
+  .tx .amt{font-weight:600;font-size:var(--text-sm)}
+  .amt-refund{color:var(--color-positive)}
+  .search{height:40px;border:1px solid var(--color-border-strong);border-radius:var(--radius-md);display:flex;align-items:center;gap:var(--space-2);padding:0 var(--space-3);color:var(--color-text-subtle);margin-bottom:var(--space-2)}
+  .foot{text-align:center;font-size:var(--text-xs);color:var(--color-text-subtle);padding:var(--space-2) 0 var(--space-4)}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <span class="brand-mark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 18V11M10 18V6M16 18v-9M22 18H2"/></svg></span>
+  Spend Tracker<span class="sp"></span>
+  <span class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V4M4 4h13l-2 4 2 4H4"/></svg><span class="badge-count">4</span></span>
+  <span class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span>
+</header>
+<main class="num">
+  <h1>Dashboard</h1>
+  <div class="month-picker">
+    <span class="icon-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></span>
+    <span class="label">November 2026</span>
+    <span class="icon-btn disabled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg></span>
+  </div>
+
+  <div class="callout">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V4M4 4h13l-2 4 2 4H4"/></svg>
+    <p><b>4 transactions</b> need review</p><a href="#">Review</a>
+  </div>
+
+  <section class="card total">
+    <div class="k">Total spend</div>
+    <div class="v">$3,412.60</div>
+    <div class="k">142 purchases and refunds</div>
+    <div class="deltas">
+      <div><div class="k">vs October 2026</div><div class="v2">+$232.45<span class="chip">▲ 7.3%</span></div></div>
+      <div><div class="k">vs 12-month avg</div><div class="v2">+$162.60<span class="chip">▲ 5.0%</span></div></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Spend by category</h2></div>
+    <div class="donut-row">
+      <svg viewBox="0 0 42 42" width="170" height="170" aria-hidden="true">
+        <circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--chart-1)" stroke-width="6" stroke-dasharray="24.68 75.32" stroke-dashoffset="25"/>
+        <circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--chart-3)" stroke-width="6" stroke-dasharray="17.95 82.05" stroke-dashoffset="0.32"/>
+        <circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--chart-2)" stroke-width="6" stroke-dasharray="14.26 85.74" stroke-dashoffset="-17.63"/>
+        <circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--chart-7)" stroke-width="6" stroke-dasharray="11.75 88.25" stroke-dashoffset="-31.89"/>
+        <circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--chart-5)" stroke-width="6" stroke-dasharray="9.32 90.68" stroke-dashoffset="-43.64"/>
+        <circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--chart-6)" stroke-width="6" stroke-dasharray="8.47 91.53" stroke-dashoffset="-52.96"/>
+        <circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--chart-8)" stroke-width="6" stroke-dasharray="4.18 95.82" stroke-dashoffset="-61.43"/>
+        <circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--chart-9)" stroke-width="6" stroke-dasharray="3.47 96.53" stroke-dashoffset="-65.61"/>
+        <circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--chart-13)" stroke-width="6" stroke-dasharray="3.14 96.86" stroke-dashoffset="-69.08"/>
+        <circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--chart-4)" stroke-width="6" stroke-dasharray="2.78 97.22" stroke-dashoffset="-72.22"/>
+      </svg>
+      <div class="center"><b>$3,412.60</b><span>10 categories</span></div>
+    </div>
+    <ul class="list">
+      <li><span class="dot" style="background:var(--chart-1)"></span><span class="name">Groceries</span><span class="pct">24.7%</span><span class="amt">$842.30</span></li>
+      <li><span class="dot" style="background:var(--chart-3)"></span><span class="name">Bills &amp; Utilities</span><span class="pct">17.9%</span><span class="amt">$612.40</span></li>
+      <li class="over"><span class="dot" style="background:var(--chart-2)"></span><span class="name">Eating Out &amp; Takeaway<span class="over-text">$86.75 over budget</span></span><span class="pct">14.3%</span><span class="amt">$486.75</span></li>
+      <li><span class="dot" style="background:var(--chart-7)"></span><span class="name">Shopping</span><span class="pct">11.8%</span><span class="amt">$401.15</span></li>
+      <li><span class="dot" style="background:var(--chart-5)"></span><span class="name">Transport &amp; Fuel</span><span class="pct">9.3%</span><span class="amt">$318.20</span></li>
+    </ul>
+    <span class="more">Show all 10 categories ▾</span>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Spend over time</h2><span class="sub">12 months</span></div>
+    <div class="chart">
+      <div class="gridline" style="bottom:0"><span>$0</span></div>
+      <div class="gridline" style="bottom:35px"><span>$1k</span></div>
+      <div class="gridline" style="bottom:70px"><span>$2k</span></div>
+      <div class="gridline" style="bottom:105px"><span>$3k</span></div>
+      <div class="gridline" style="bottom:140px"><span>$4k</span></div>
+      <div class="bars">
+        <div class="bar-col"><i style="height:31.5px;background:var(--chart-1)"></i><i style="height:21px;background:var(--chart-2)"></i><i style="height:21px;background:var(--chart-3)"></i><i style="height:28px;background:var(--chart-7)"></i><i style="height:11.2px;background:var(--chart-5)"></i><i style="height:23.8px;background:var(--chart-13)"></i></div>
+        <div class="bar-col"><i style="height:28px;background:var(--chart-1)"></i><i style="height:15.4px;background:var(--chart-2)"></i><i style="height:19.6px;background:var(--chart-3)"></i><i style="height:10.5px;background:var(--chart-7)"></i><i style="height:10.5px;background:var(--chart-5)"></i><i style="height:21px;background:var(--chart-13)"></i></div>
+        <div class="bar-col"><i style="height:28.7px;background:var(--chart-1)"></i><i style="height:14px;background:var(--chart-2)"></i><i style="height:23.8px;background:var(--chart-3)"></i><i style="height:8.4px;background:var(--chart-7)"></i><i style="height:10.5px;background:var(--chart-5)"></i><i style="height:18.2px;background:var(--chart-13)"></i></div>
+        <div class="bar-col"><i style="height:29.4px;background:var(--chart-1)"></i><i style="height:14.7px;background:var(--chart-2)"></i><i style="height:19.6px;background:var(--chart-3)"></i><i style="height:12.6px;background:var(--chart-7)"></i><i style="height:11.2px;background:var(--chart-5)"></i><i style="height:19.6px;background:var(--chart-13)"></i></div>
+        <div class="bar-col"><i style="height:28px;background:var(--chart-1)"></i><i style="height:16.1px;background:var(--chart-2)"></i><i style="height:21px;background:var(--chart-3)"></i><i style="height:9.8px;background:var(--chart-7)"></i><i style="height:10.5px;background:var(--chart-5)"></i><i style="height:25.2px;background:var(--chart-13)"></i></div>
+        <div class="bar-col"><i style="height:30.1px;background:var(--chart-1)"></i><i style="height:15.4px;background:var(--chart-2)"></i><i style="height:22.4px;background:var(--chart-3)"></i><i style="height:11.2px;background:var(--chart-7)"></i><i style="height:11.2px;background:var(--chart-5)"></i><i style="height:21px;background:var(--chart-13)"></i></div>
+        <div class="bar-col"><i style="height:28.7px;background:var(--chart-1)"></i><i style="height:16.8px;background:var(--chart-2)"></i><i style="height:25.2px;background:var(--chart-3)"></i><i style="height:9.1px;background:var(--chart-7)"></i><i style="height:11.2px;background:var(--chart-5)"></i><i style="height:23.8px;background:var(--chart-13)"></i></div>
+        <div class="bar-col"><i style="height:29.4px;background:var(--chart-1)"></i><i style="height:14px;background:var(--chart-2)"></i><i style="height:24.5px;background:var(--chart-3)"></i><i style="height:15.4px;background:var(--chart-7)"></i><i style="height:10.5px;background:var(--chart-5)"></i><i style="height:36.4px;background:var(--chart-13)"></i></div>
+        <div class="bar-col"><i style="height:30.8px;background:var(--chart-1)"></i><i style="height:16.1px;background:var(--chart-2)"></i><i style="height:23.1px;background:var(--chart-3)"></i><i style="height:9.8px;background:var(--chart-7)"></i><i style="height:11.2px;background:var(--chart-5)"></i><i style="height:20.3px;background:var(--chart-13)"></i></div>
+        <div class="bar-col"><i style="height:28.7px;background:var(--chart-1)"></i><i style="height:15.4px;background:var(--chart-2)"></i><i style="height:21px;background:var(--chart-3)"></i><i style="height:11.2px;background:var(--chart-7)"></i><i style="height:10.5px;background:var(--chart-5)"></i><i style="height:23.1px;background:var(--chart-13)"></i></div>
+        <div class="bar-col"><i style="height:29.4px;background:var(--chart-1)"></i><i style="height:16.1px;background:var(--chart-2)"></i><i style="height:21px;background:var(--chart-3)"></i><i style="height:11.9px;background:var(--chart-7)"></i><i style="height:11.2px;background:var(--chart-5)"></i><i style="height:21.7px;background:var(--chart-13)"></i></div>
+        <div class="bar-col sel"><i style="height:29.5px;background:var(--chart-1)"></i><i style="height:17px;background:var(--chart-2)"></i><i style="height:21.4px;background:var(--chart-3)"></i><i style="height:14px;background:var(--chart-7)"></i><i style="height:11.1px;background:var(--chart-5)"></i><i style="height:26.3px;background:var(--chart-13)"></i></div>
+      </div>
+    </div>
+    <div class="xlabels"><span>D</span><span>J</span><span>F</span><span>M</span><span>A</span><span>M</span><span>J</span><span>J</span><span>A</span><span>S</span><span>O</span><span class="sel">N</span></div>
+    <div class="legend">
+      <span><span class="dot" style="background:var(--chart-1)"></span>Groceries</span>
+      <span><span class="dot" style="background:var(--chart-2)"></span>Eating Out</span>
+      <span><span class="dot" style="background:var(--chart-3)"></span>Bills</span>
+      <span><span class="dot" style="background:var(--chart-7)"></span>Shopping</span>
+      <span><span class="dot" style="background:var(--chart-5)"></span>Transport</span>
+      <span><span class="dot" style="background:var(--chart-13)"></span>All other</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Top merchants</h2></div>
+    <ul class="list merch">
+      <li><span class="rank">1</span><span class="name">FRESHWAY SUPERMARKET</span><span class="amt">$598.15</span></li>
+      <li><span class="rank">2</span><span class="name">METRO FUEL</span><span class="amt">$318.20</span></li>
+      <li><span class="rank">3</span><span class="name">CITY POWER &amp; GAS</span><span class="amt">$286.40</span></li>
+      <li><span class="rank">4</span><span class="name">BAYSIDE PLUMBING SUPPLIES</span><span class="amt">$264.00</span></li>
+      <li><span class="rank">5</span><span class="name">GREENLEAF FRUIT MARKET</span><span class="amt">$244.15</span></li>
+    </ul>
+    <span class="more">Show top 10 ▾</span>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Transactions</h2></div>
+    <div class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>Search descriptions</div>
+    <ul class="tx">
+      <li><div class="main"><div class="desc">FRESHWAY SUPERMARKET 3021</div><div class="meta">28/11/2026 · <span class="dot" style="background:var(--chart-1)"></span>Groceries</div></div><span class="amt">$76.40</span></li>
+      <li><div class="main"><div class="desc">LANTERN NOODLE HOUSE</div><div class="meta">27/11/2026 · <span class="dot" style="background:var(--chart-2)"></span>Eating Out</div></div><span class="amt">$38.50</span></li>
+      <li><div class="main"><div class="desc">ONLINE MARKETPLACE AU</div><div class="meta">26/11/2026 · <span class="dot" style="background:var(--chart-7)"></span>Shopping · Refund</div></div><span class="amt amt-refund">−$15.00</span></li>
+      <li><div class="main"><div class="desc">CITY POWER &amp; GAS</div><div class="meta">24/11/2026 · <span class="dot" style="background:var(--chart-3)"></span>Bills &amp; Utilities</div></div><span class="amt">$286.40</span></li>
+    </ul>
+    <span class="more">View all transactions →</span>
+  </section>
+  <div class="foot">Spend Tracker v0.1.0</div>
+</main>
+</body>
+</html>

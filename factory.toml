@@ -1,0 +1,12 @@
+project = "spend-tracker"
+
+# The factory version this project runs (D-018). Change it on purpose to upgrade.
+[factory]
+commit = "df8c74838eafa9cf7f9da1fda15692e57c6ebcfd"
+
+# The OS sandbox around every session's shell commands (D-050).
+[sandbox]
+enabled = true
+
+[checkpoints]
+after_intake = true      # pause after Intake for the human's review

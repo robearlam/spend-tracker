@@ -1,0 +1,7 @@
+# .factory/ ignores itself. Add the stack's build output and dependencies below
+# (the Skeleton phase does this).
+.DS_Store
+# Secrets never go in git (D-046); .env.example documents the variables.
+.env
+.env.*
+!.env.example
