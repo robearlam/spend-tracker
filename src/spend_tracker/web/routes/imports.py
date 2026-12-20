@@ -89,6 +89,23 @@ def preview_page(request: Request, session: SessionDep, preview_id: str) -> Resp
     )
 
 
+@router.post("/import/correct", response_model=None)
+def correct(
+    request: Request,
+    session: SessionDep,
+    preview_id: Annotated[str, Form()] = "",
+    file_index: Annotated[int, Form()] = -1,
+    correction: Annotated[str, Form()] = "",
+) -> Response:
+    try:
+        imports.correct_file(session, request.app.state.clock, preview_id, file_index, correction)
+    except SpendTrackerError as error:
+        return _render_upload(request, session, error=error.message, status_code=404)
+    except LookupError as error:
+        raise HTTPException(status_code=404) from error
+    return RedirectResponse(f"/import/preview/{preview_id}#file-{file_index}", status_code=303)
+
+
 @router.post("/import/confirm", response_model=None)
 def confirm(
     request: Request, session: SessionDep, preview_id: Annotated[str, Form()] = ""

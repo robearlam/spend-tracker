@@ -1,7 +1,7 @@
 """The import routes: upload, preview, confirm, cancel and done, through the real app."""
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -10,7 +10,7 @@ from httpx import Response
 from sqlalchemy import func, select
 
 from spend_tracker.db.engine import SessionFactory
-from spend_tracker.db.models import ImportBatch, PendingImport, Transaction
+from spend_tracker.db.models import ImportBatch, PendingImport, StatementLayout, Transaction
 from spend_tracker.domain.errors import UnreadablePdfError
 from spend_tracker.domain.statement_reader.models import ExtractedPage
 from spend_tracker.web import middleware
@@ -527,10 +527,301 @@ def test_amounts_and_dates_follow_the_account(
     assert (row.iso_date, row.date, row.amount) == ("2026-03-04", shown_date, shown_amount)
 
 
+# -- column check, stored layouts and the totals check -------------------------------------------
+
+PERIOD_LINE = "Statement period  01 Nov 2026 to 30 Nov 2026"
+SINGLE_AMOUNT_LINE = "06/11/2026  05/11/2026  0000  EXAMPLE CAFE HILLTON  $5.00"
+SWAP = "Use the other date column"
+NO_BALANCE = "There is no balance column"
+
+
+def _layout_a(*extra: str, header: str = statements.LAYOUT_A_HEADER) -> list[ExtractedPage]:
+    return [ExtractedPage(1, [PERIOD_LINE, header, *statements.LAYOUT_A_LINES, *extra])]
+
+
+def _correct(
+    site: Site, preview_id: str, file_index: int, correction: str, *, token: str | None = None
+) -> Response:
+    if token is None:
+        token = form_value(site.client.get("/import").text, "csrf_token")
+    response: Response = site.client.post(
+        "/import/correct",
+        data={
+            "csrf_token": token,
+            "preview_id": preview_id,
+            "file_index": str(file_index),
+            "correction": correction,
+        },
+        follow_redirects=False,
+    )
+    return response
+
+
+def _shown(site: Site, preview_id: str) -> Response:
+    response: Response = site.client.get(f"/import/preview/{preview_id}")
+    return response
+
+
+def _layouts(site: Site) -> list[tuple[str, str | None, bool | None]]:
+    with _session_factory(site)() as session:
+        return [
+            (row.signature, row.date_choice, row.has_balance_column)
+            for row in session.scalars(select(StatementLayout).order_by(StatementLayout.id))
+        ]
+
+
+def _expires_at(site: Site, preview_id: str) -> datetime:
+    with _session_factory(site)() as session:
+        pending = session.get(PendingImport, preview_id)
+        assert pending is not None
+        return pending.expires_at
+
+
+def _upload_one(site: Site, name: str = "november.pdf") -> str:
+    return _preview_id(_post_upload(site, [(name, PDF)]))
+
+
+def test_the_correction_buttons_show_only_when_they_apply(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = _layout_a()
+    text = visible_text(_shown(fake_site, _upload_one(fake_site)).text)
+    assert SWAP in text
+    assert NO_BALANCE in text
+
+    fake_pdf.pages = _pages(*LINES)  # one date per line, no balance column
+    text = visible_text(_shown(fake_site, _upload_one(fake_site)).text)
+    assert SWAP not in text
+    assert NO_BALANCE not in text
+
+
+def test_using_the_other_date_column_re_reads_the_held_lines_without_the_pdf(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = _layout_a()
+    preview_id = _upload_one(fake_site)
+    before = read_preview(_shown(fake_site, preview_id).text)
+    expires_at = _expires_at(fake_site, preview_id)
+    assert before.to_import[0].iso_date == "2026-11-01"
+    assert "Used the earlier date on each line" in before.date_column
+
+    response = _correct(fake_site, preview_id, 0, "swap_date")
+
+    assert (response.status_code, response.headers["location"]) == (
+        303,
+        f"/import/preview/{preview_id}#file-0",
+    )
+    after = read_preview(_shown(fake_site, preview_id).text)
+    assert after.date_column == "Used the later date on each line"
+    assert after.to_import[0].iso_date == "2026-11-03"
+    assert fake_pdf.calls == ["november.pdf"]  # read once, at upload
+    assert _expires_at(fake_site, preview_id) == expires_at
+    assert _correct(fake_site, preview_id, 0, "swap_date").status_code == 303
+    again = read_preview(_shown(fake_site, preview_id).text)
+    assert again.to_import[0].iso_date == "2026-11-01"
+
+
+def test_saying_there_is_no_balance_column_re_reads_the_lines(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = _layout_a(SINGLE_AMOUNT_LINE)
+    preview_id = _upload_one(fake_site)
+    assert "A balance column was found and ignored" in visible_text(
+        _shown(fake_site, preview_id).text
+    )
+
+    _correct(fake_site, preview_id, 0, "no_balance")
+
+    page = _shown(fake_site, preview_id)
+    text = visible_text(page.text)
+    assert "No balance column found" in text
+    assert NO_BALANCE not in text
+    assert [row.amount for row in read_preview(page.text).to_import] == ["$5.00"]
+    assert len(read_preview(page.text).unreadable) == 7  # the two-amount lines now fail
+
+
+def test_a_correction_changes_only_that_file(fake_site: Site, fake_pdf: FakePdfExtractor) -> None:
+    fake_pdf.pages_by_name = {
+        "a.pdf": _layout_a(),
+        "c.pdf": _pages(*LINES),
+    }
+    preview_id = _preview_id(_post_upload(fake_site, [("a.pdf", PDF), ("c.pdf", PDF)]))
+    before = _shown(fake_site, preview_id)
+
+    _correct(fake_site, preview_id, 0, "swap_date")
+
+    after = _shown(fake_site, preview_id)
+    first, second = read_preview(before.text).to_import, read_preview(after.text).to_import
+    assert first[0].iso_date == "2026-11-01"
+    assert second[0].iso_date == "2026-11-03"
+    assert [row.iso_date for row in first[7:]] == [row.iso_date for row in second[7:]]
+    assert len(first) == len(second) == 7 + len(LINES)
+
+
+def test_a_stored_layout_is_used_on_the_next_upload_and_matches_loosely(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = _layout_a()
+    first = _upload_one(fake_site)
+    _correct(fake_site, first, 0, "swap_date")
+    _confirm(fake_site, first)
+    assert _layouts(fake_site) == [
+        ("processed transaction card description amount balance", "later", None)
+    ]
+
+    loose = "  PROCESSED   transaction CARD   description   amount   balance "
+    fake_pdf.pages = _layout_a(header=loose)
+    page = read_preview(_shown(fake_site, _upload_one(fake_site)).text)
+    assert page.to_import[0].iso_date == "2026-11-03"  # no click needed
+
+    fake_pdf.pages = _layout_a(header="Posted  Date  Card  Details  Amount  Balance")
+    other = read_preview(_shown(fake_site, _upload_one(fake_site)).text)
+    assert other.to_import[0].iso_date == "2026-11-01"  # a different header is not matched
+
+
+def test_a_later_correction_updates_the_stored_layout_without_wiping_other_fields(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = _layout_a(SINGLE_AMOUNT_LINE)
+    first = _upload_one(fake_site)
+    _correct(fake_site, first, 0, "swap_date")
+    _confirm(fake_site, first)
+    [(signature, date_choice, balance)] = _layouts(fake_site)
+    assert (date_choice, balance) == ("later", None)
+
+    second = _upload_one(fake_site)
+    _correct(fake_site, second, 0, "no_balance")
+    _confirm(fake_site, second)
+
+    assert _layouts(fake_site) == [(signature, "later", False)]
+
+
+def test_nothing_is_stored_without_a_correction_a_header_or_a_confirm(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = _layout_a()
+    _confirm(fake_site, _upload_one(fake_site))  # confirmed with no correction
+    assert _layouts(fake_site) == []
+
+    cancelled = _upload_one(fake_site)
+    _correct(fake_site, cancelled, 0, "swap_date")
+    fake_site.client.post(
+        "/import/cancel",
+        data={
+            "csrf_token": form_value(fake_site.client.get("/import").text, "csrf_token"),
+            "preview_id": cancelled,
+        },
+    )
+    assert _layouts(fake_site) == []
+
+    headerless = [ExtractedPage(1, [PERIOD_LINE, *statements.LAYOUT_A_LINES])]
+    fake_pdf.pages = headerless  # no header row: no signature
+    no_header = _upload_one(fake_site)
+    _correct(fake_site, no_header, 0, "swap_date")
+    _confirm(fake_site, no_header)
+    assert _layouts(fake_site) == []
+    fake_pdf.pages = headerless
+    assert (
+        read_preview(_shown(fake_site, _upload_one(fake_site)).text).to_import[0].iso_date
+        == "2026-11-01"
+    )
+
+
+def test_a_totals_mismatch_warns_with_both_amounts_and_import_stays_enabled(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = [
+        ExtractedPage(
+            1,
+            [
+                "Total purchases    $1,195.20",
+                statements.LAYOUT_A_HEADER,
+                "01/11/2026  01/11/2026  0000  EXAMPLE FURNITURE OUTLET   $700.00   $700.00",
+                "02/11/2026  02/11/2026  0000  EXAMPLE ELECTRONICS        $480.20 $1,180.20",
+            ],
+        )
+    ]
+    page = _shown(fake_site, _upload_one(fake_site))
+
+    assert read_preview(page.text).warnings == [
+        "Extracted purchases $1,180.20 don't match the statement's $1,195.20: "
+        "some lines may have been missed"
+    ]
+    assert "disabled" not in page.text.split('action="/import/confirm"', 1)[1]
+
+
+def test_a_credits_total_that_differs_warns_too(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = [
+        ExtractedPage(1, ["Total credits    $600.00", statements.LAYOUT_C_HEADER, *LINES])
+    ]
+    page = _shown(fake_site, _upload_one(fake_site))
+
+    assert read_preview(page.text).warnings == [
+        "Extracted credits $515.00 don't match the statement's $600.00: "
+        "some lines may have been missed"
+    ]
+
+
+def test_no_warning_when_totals_match_or_are_not_printed(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = [
+        ExtractedPage(
+            1,
+            [
+                "Total purchases    $99.35",
+                "Total credits    $515.00",
+                statements.LAYOUT_C_HEADER,
+                *LINES,
+            ],
+        )
+    ]
+    assert read_preview(_shown(fake_site, _upload_one(fake_site)).text).warnings == []
+
+    fake_pdf.pages = _pages(*LINES)
+    assert read_preview(_shown(fake_site, _upload_one(fake_site)).text).warnings == []
+
+
+def test_a_correction_for_an_unknown_or_expired_preview_says_so(
+    fake_site: Site, fake_pdf: FakePdfExtractor, fake_clock: FakeClock
+) -> None:
+    unknown = _correct(fake_site, "not-a-real-preview", 0, "swap_date")
+    assert unknown.status_code == 404
+    assert EXPIRED in visible_text(unknown.text)
+
+    fake_pdf.pages = _layout_a()
+    preview_id = _upload_one(fake_site)
+    fake_clock.advance(timedelta(minutes=61))
+    expired = _correct(fake_site, preview_id, 0, "swap_date")
+    assert expired.status_code == 404
+    assert EXPIRED in visible_text(expired.text)
+
+
+@pytest.mark.parametrize(("index", "correction"), [(5, "swap_date"), (-1, "swap_date"), (0, "x")])
+def test_a_bad_file_index_or_correction_is_a_404(
+    fake_site: Site, fake_pdf: FakePdfExtractor, index: int, correction: str
+) -> None:
+    fake_pdf.pages = _layout_a()
+    preview_id = _upload_one(fake_site)
+
+    assert _correct(fake_site, preview_id, index, correction).status_code == 404
+
+
+def test_an_unreadable_file_cannot_be_corrected(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages_by_name = {"good.pdf": _layout_a(), "empty.pdf": _pages("Page 1 of 1")}
+    preview_id = _preview_id(_post_upload(fake_site, [("good.pdf", PDF), ("empty.pdf", PDF)]))
+
+    assert _correct(fake_site, preview_id, 1, "swap_date").status_code == 404
+
+
 # -- access control ----------------------------------------------------------------------------
 
 GET_ROUTES = ["/import", "/import/preview/anything", "/import/done/1"]
-POST_ROUTES = ["/import", "/import/confirm", "/import/cancel"]
+POST_ROUTES = ["/import", "/import/confirm", "/import/cancel", "/import/correct"]
 
 
 @pytest.mark.parametrize("path", GET_ROUTES)
@@ -554,7 +845,7 @@ def test_posts_redirect_to_login_when_logged_out(fake_site: Site, path: str) -> 
     assert (response.status_code, response.headers["location"]) == (303, "/login")
 
 
-@pytest.mark.parametrize("path", ["/import/confirm", "/import/cancel"])
+@pytest.mark.parametrize("path", ["/import/confirm", "/import/cancel", "/import/correct"])
 def test_form_posts_without_a_csrf_token_are_forbidden(fake_site: Site, path: str) -> None:
     response = fake_site.client.post(path, data={"preview_id": "x"}, follow_redirects=False)
 

@@ -2,8 +2,29 @@
 
 import pytest
 
-from tests.support.html import elements_with_testid, form_value, money_text, visible_text
+from tests.support.html import (
+    elements_with_testid,
+    form_value,
+    form_with_field,
+    money_text,
+    visible_text,
+)
 from tests.support.site import read_preview
+
+
+def test_form_with_field_picks_the_form_by_one_input_value() -> None:
+    html = (
+        '<form><input name="correction" value="swap_date">'
+        '<input name="file_index" value="0"></form>'
+        '<form><input name="correction" value="no_balance">'
+        '<input name="file_index" value="1"></form>'
+    )
+    assert form_with_field(html, "correction", "no_balance") == {
+        "correction": "no_balance",
+        "file_index": "1",
+    }
+    with pytest.raises(AssertionError, match="No form with"):
+        form_with_field(html, "correction", "other")
 
 
 def test_form_value_reads_a_hidden_input() -> None:

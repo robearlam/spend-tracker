@@ -140,3 +140,16 @@
 ## T006 QA (RUN-2026-12-20-T006-QA)
 
 - T006 (RUN-2026-12-20-T006-QA): Month arrows step by calendar month, not to the nearest month with data (correctness finding 4) — matches plan criterion 1 and 5 (in-range empty months show an empty state) and the design standard's month picker; not a defect, non-blocking spec question
+
+## T007 Plan (RUN-2026-12-20-T007-PLAN)
+
+- T007 (RUN-2026-12-20-T007-PLAN): Pending payload per file also holds extracted lines, layout signature, statement totals, effective override and user corrections — so a correction re-reads without the PDF.
+- T007 (RUN-2026-12-20-T007-PLAN): Stored layout is looked up by layout_signature before reading, applied as LayoutOverride, and upserted on confirm updating only user-corrected fields — keeps an earlier choice from being wiped.
+- T007 (RUN-2026-12-20-T007-PLAN): Layouts are persisted only for files the user corrected and that have a signature; no header row means nothing stored or matched — per intake ambiguity 4.
+- T007 (RUN-2026-12-20-T007-PLAN): Statement credits total is compared with the sum of refund and repayment rows; purchases total with purchase rows — statement credit totals normally include payments.
+- T007 (RUN-2026-12-20-T007-PLAN): Corrections are plain form POSTs to /import/correct with 303 back to the preview, swap toggles earlier/later, no-balance is one-way — works without HTMX and keeps scope small.
+- T007 (RUN-2026-12-20-T007-PLAN): Totals warning is per file, advisory, and never disables Import — PRD says the import can still be confirmed.
+
+## T007 QA (RUN-2026-12-20-T007-QA)
+
+- T007 (RUN-2026-12-20-T007-QA): Correction that leaves a file unreadable (for example no balance column on a statement that has one) is accepted as non-blocking: the plan's Risks section explicitly says the user sees it in the preview and can cancel, no extra handling. An undo or keeping the prior reading is a candidate follow-up, not a Build rework.

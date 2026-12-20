@@ -54,6 +54,39 @@ def form_value(html: str, name: str) -> str:
     return finder.value
 
 
+class _FormFinder(HTMLParser):
+    """Collects the named inputs of every form, in page order."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.forms: list[dict[str, str]] = []
+        self._open = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "form":
+            self.forms.append({})
+            self._open = True
+        elif tag == "input" and self._open:
+            attributes = dict(attrs)
+            if attributes.get("name"):
+                self.forms[-1][attributes["name"] or ""] = attributes.get("value") or ""
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "form":
+            self._open = False
+
+
+def form_with_field(html: str, name: str, value: str) -> dict[str, str]:
+    """The named inputs of the form that has ``<input name=... value=...>``, e.g. the
+    ``correction`` button's hidden fields (``csrf_token``, ``preview_id``, ``file_index``)."""
+    finder = _FormFinder()
+    finder.feed(html)
+    for form in finder.forms:
+        if form.get(name) == value:
+            return form
+    raise AssertionError(f"No form with {name}={value!r} on the page")
+
+
 class _AttributeFinder(HTMLParser):
     def __init__(self, tag: str, attribute: str) -> None:
         super().__init__(convert_charrefs=True)

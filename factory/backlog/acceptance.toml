@@ -204,7 +204,7 @@ task = "T005"
 id = "AT-025"
 title = "F2: a date-column correction is remembered for the statement layout"
 path = "tests/acceptance/test_f02_import.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T007"
 
@@ -212,7 +212,7 @@ task = "T007"
 id = "AT-026"
 title = "F2: a statement totals mismatch warns but can still be imported"
 path = "tests/acceptance/test_f02_import.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T007"
 

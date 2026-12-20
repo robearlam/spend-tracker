@@ -8,7 +8,7 @@ import datetime as dt
 import logging
 import secrets
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import Any, cast
 
@@ -16,6 +16,7 @@ from sqlalchemy import ColumnElement, CursorResult, delete, insert, select
 from sqlalchemy.orm import Session
 
 from spend_tracker.db.models import Account, Category, ImportBatch, PendingImport, Transaction
+from spend_tracker.db.repositories import layouts as layout_store
 from spend_tracker.db.repositories import transactions as transaction_queries
 from spend_tracker.domain.errors import (
     NoFilesError,
@@ -27,8 +28,16 @@ from spend_tracker.domain.errors import (
 )
 from spend_tracker.domain.merchant import normalise_merchant
 from spend_tracker.domain.statement_reader import (
+    DateChoice,
+    ExtractedDocument,
+    ExtractedPage,
+    LayoutOverride,
     ReaderOptions,
     StatementReadResult,
+    StatementTotals,
+    TotalsMismatch,
+    check_totals,
+    layout_signature,
     read_statement,
 )
 from spend_tracker.domain.thresholds import MAX_UPLOAD_FILES, PENDING_IMPORT_MINUTES
@@ -84,6 +93,19 @@ class PreviewInterpretation:
 
 
 @dataclass(frozen=True, slots=True)
+class HeldReading:
+    """What a pending import keeps of a file so it can be re-read without the PDF: its text
+    lines (no tables), layout signature, the statement's printed totals, the override used for
+    the last read and the fields the user corrected (stored as a layout on confirm)."""
+
+    pages: tuple[tuple[int, tuple[str, ...]], ...]
+    signature: str | None
+    totals: StatementTotals
+    override: LayoutOverride
+    corrections: LayoutOverride
+
+
+@dataclass(frozen=True, slots=True)
 class PreviewFile:
     name: str
     unreadable: bool
@@ -91,6 +113,8 @@ class PreviewFile:
     interpretation: PreviewInterpretation | None = None
     rows: list[PreviewRow] = field(default_factory=list)
     unreadable_lines: list[PreviewLine] = field(default_factory=list)
+    warnings: list[TotalsMismatch] = field(default_factory=list)
+    held: HeldReading | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,8 +205,19 @@ def import_category(session: Session) -> CategoryTag:
 # -- reading uploads ----------------------------------------------------------------------------
 
 
+def _stored_override(session: Session, signature: str | None) -> LayoutOverride:
+    """What the user taught us about statements with this header row (nothing without one)."""
+    layout = layout_store.find_by_signature(session, signature) if signature else None
+    if layout is None:
+        return LayoutOverride()
+    return LayoutOverride(
+        date_choice=DateChoice(layout.date_choice) if layout.date_choice else None,
+        has_balance_column=layout.has_balance_column,
+    )
+
+
 def _read_one(
-    extractor: PdfExtractor, upload: StatementUpload, options: ReaderOptions
+    session: Session, extractor: PdfExtractor, upload: StatementUpload, options: ReaderOptions
 ) -> PreviewFile:
     if not upload.content.startswith(PDF_HEADER):
         raise NotAPdfError(upload.name)
@@ -190,14 +225,57 @@ def _read_one(
         document = extractor.extract(upload.name, upload.content)
     except UnreadablePdfError:
         return PreviewFile(name=upload.name, unreadable=True)
-    result = read_statement(document, options)
+    signature = layout_signature(document, options.date_format)
+    override = _stored_override(session, signature)
+    return _read_document(upload.name, document, signature, override, LayoutOverride(), options)
+
+
+def _read_document(
+    name: str,
+    document: ExtractedDocument,
+    signature: str | None,
+    override: LayoutOverride,
+    corrections: LayoutOverride,
+    options: ReaderOptions,
+) -> PreviewFile:
+    """Read a document with an override; the file keeps its lines so it can be read again."""
+    result = read_statement(document, replace(options, layout_override=override))
     if not result.transactions:
-        return PreviewFile(name=upload.name, unreadable=True)
-    return _file_from_result(upload.name, result)
+        return PreviewFile(name=name, unreadable=True)
+    held = HeldReading(
+        pages=tuple((page.number, tuple(page.lines)) for page in document.pages),
+        signature=signature,
+        totals=result.totals,
+        override=override,
+        corrections=corrections,
+    )
+    return _file_from_result(name, result, held)
 
 
-def _file_from_result(name: str, result: StatementReadResult) -> PreviewFile:
+def _warnings(totals: StatementTotals, rows: Iterable[PreviewRow]) -> list[TotalsMismatch]:
+    """Where the extracted purchases or credits differ from the totals the statement prints."""
+    purchases = 0
+    credits = 0
+    for row in rows:
+        if row.type == TransactionType.PURCHASE:
+            purchases += row.amount_minor
+        else:
+            credits += row.amount_minor  # refunds and repayments
+    return check_totals(totals, purchases, credits)
+
+
+def _file_from_result(name: str, result: StatementReadResult, held: HeldReading) -> PreviewFile:
     interpretation = result.interpretation
+    rows = [
+        PreviewRow(
+            date=t.date,
+            description=t.description,
+            amount_minor=t.amount_minor,
+            type=t.type,
+            merchant=normalise_merchant(t.description),
+        )
+        for t in result.transactions
+    ]
     return PreviewFile(
         name=name,
         unreadable=False,
@@ -208,17 +286,10 @@ def _file_from_result(name: str, result: StatementReadResult) -> PreviewFile:
             balance_column_found=interpretation.balance_column_found,
             credit_notations=tuple(str(n) for n in interpretation.credit_notations),
         ),
-        rows=[
-            PreviewRow(
-                date=t.date,
-                description=t.description,
-                amount_minor=t.amount_minor,
-                type=t.type,
-                merchant=normalise_merchant(t.description),
-            )
-            for t in result.transactions
-        ],
+        rows=rows,
         unreadable_lines=[PreviewLine(line.page_number, line.text) for line in result.unreadable],
+        warnings=_warnings(held.totals, rows),
+        held=held,
     )
 
 
@@ -254,7 +325,7 @@ def preview_import(
     for upload in uploads:
         if len(files) >= MAX_UPLOAD_FILES:
             raise TooManyFilesError
-        files.append(_read_one(extractor, upload, options))
+        files.append(_read_one(session, extractor, upload, options))
     if not files:
         raise NoFilesError
 
@@ -315,10 +386,61 @@ def _encode(files: list[PreviewFile]) -> dict[str, object]:
                 "unreadable_lines": [
                     {"page": line.page, "text": line.text} for line in file.unreadable_lines
                 ],
+                **_encode_held(file.held),
             }
             for file in files
         ]
     }
+
+
+def _encode_override(override: LayoutOverride) -> dict[str, object]:
+    return {
+        "date_choice": str(override.date_choice) if override.date_choice else None,
+        "has_balance_column": override.has_balance_column,
+    }
+
+
+def _decode_override(raw: dict[str, Any] | None) -> LayoutOverride:
+    if not raw:
+        return LayoutOverride()
+    choice = raw.get("date_choice")
+    return LayoutOverride(
+        date_choice=DateChoice(choice) if choice else None,
+        has_balance_column=raw.get("has_balance_column"),
+    )
+
+
+def _encode_held(held: HeldReading | None) -> dict[str, object]:
+    if held is None:
+        return {}
+    return {
+        "lines": [{"number": number, "lines": list(lines)} for number, lines in held.pages],
+        "signature": held.signature,
+        "totals": {
+            "purchases_minor": held.totals.purchases_minor,
+            "credits_minor": held.totals.credits_minor,
+        },
+        "override": _encode_override(held.override),
+        "corrections": _encode_override(held.corrections),
+    }
+
+
+def _decode_held(raw: dict[str, Any]) -> HeldReading | None:
+    """The held reading, or None for a file stored without lines (it cannot be corrected)."""
+    pages = raw.get("lines")
+    if pages is None:
+        return None
+    totals = raw.get("totals") or {}
+    return HeldReading(
+        pages=tuple((page["number"], tuple(page["lines"])) for page in pages),
+        signature=raw.get("signature"),
+        totals=StatementTotals(
+            purchases_minor=totals.get("purchases_minor"),
+            credits_minor=totals.get("credits_minor"),
+        ),
+        override=_decode_override(raw.get("override")),
+        corrections=_decode_override(raw.get("corrections")),
+    )
 
 
 def _decode(payload: dict[str, object]) -> list[PreviewFile]:
@@ -326,6 +448,17 @@ def _decode(payload: dict[str, object]) -> list[PreviewFile]:
     for raw in cast("list[dict[str, Any]]", payload["files"]):  # JSON we wrote ourselves
         period = raw["period"]
         interpretation = raw["interpretation"]
+        held = _decode_held(raw)
+        rows = [
+            PreviewRow(
+                date=dt.date.fromisoformat(row["date"]),
+                description=row["description"],
+                amount_minor=row["amount_minor"],
+                type=TransactionType(row["type"]),
+                merchant=row["merchant"],
+            )
+            for row in raw["transactions"]
+        ]
         decoded.append(
             PreviewFile(
                 name=raw["name"],
@@ -345,19 +478,12 @@ def _decode(payload: dict[str, object]) -> list[PreviewFile]:
                     if interpretation
                     else None
                 ),
-                rows=[
-                    PreviewRow(
-                        date=dt.date.fromisoformat(row["date"]),
-                        description=row["description"],
-                        amount_minor=row["amount_minor"],
-                        type=TransactionType(row["type"]),
-                        merchant=row["merchant"],
-                    )
-                    for row in raw["transactions"]
-                ],
+                rows=rows,
                 unreadable_lines=[
                     PreviewLine(line["page"], line["text"]) for line in raw["unreadable_lines"]
                 ],
+                warnings=_warnings(held.totals, rows) if held else [],
+                held=held,
             )
         )
     return decoded
@@ -378,6 +504,54 @@ def _live_pending(session: Session, clock: Clock, preview_id: str) -> PendingImp
 def get_preview(session: Session, clock: Clock, preview_id: str) -> PreviewView:
     pending = _live_pending(session, clock, preview_id)
     return PreviewView(preview_id=pending.id, files=_decode(pending.payload))
+
+
+CORRECTIONS = ("swap_date", "no_balance")
+
+
+def correct_file(
+    session: Session, clock: Clock, preview_id: str, file_index: int, correction: str
+) -> None:
+    """Read one held file again with the user's correction, without the PDF.
+
+    ``correction`` is ``swap_date`` (use the other date column) or ``no_balance``. Only this
+    file changes and the preview keeps its expiry. Raises ``PreviewExpiredError`` for an unknown
+    or expired preview and ``LookupError`` for a bad index or correction, an unreadable file or
+    one held without lines.
+    """
+    pending = _live_pending(session, clock, preview_id)
+    files = _decode(pending.payload)
+    if correction not in CORRECTIONS or not 0 <= file_index < len(files):
+        raise LookupError
+    file = files[file_index]
+    held = file.held
+    if file.unreadable or held is None or file.interpretation is None:
+        raise LookupError
+
+    override, corrections = held.override, held.corrections
+    if correction == "swap_date":
+        other = (
+            DateChoice.EARLIER
+            if file.interpretation.date_column == DateChoice.LATER
+            else DateChoice.LATER
+        )
+        override = replace(override, date_choice=other)
+        corrections = replace(corrections, date_choice=other)
+    else:
+        override = replace(override, has_balance_column=False)
+        corrections = replace(corrections, has_balance_column=False)
+
+    settings = display_settings(session)
+    options = ReaderOptions(date_format=settings.date_format, currency=settings.currency)
+    document = ExtractedDocument(
+        pages=[ExtractedPage(number, list(lines)) for number, lines in held.pages]
+    )
+    files[file_index] = _read_document(
+        file.name, document, held.signature, override, corrections, options
+    )
+    pending.payload = _encode(files)
+    session.commit()
+    logger.info("Import preview corrected: %s", correction)
 
 
 def cancel_import(session: Session, preview_id: str) -> None:
@@ -434,6 +608,15 @@ def confirm_import(session: Session, clock: Clock, preview_id: str) -> int:
             for row in rows
         ],
     )
+    for file in files:
+        held = file.held
+        if held and held.signature and held.corrections != LayoutOverride():
+            layout_store.upsert(
+                session,
+                held.signature,
+                str(held.corrections.date_choice) if held.corrections.date_choice else None,
+                held.corrections.has_balance_column,
+            )
     session.commit()
     logger.info("Import confirmed: batch %d, %d transactions", batch.id, len(rows))
     return batch.id

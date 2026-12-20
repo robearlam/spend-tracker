@@ -12,8 +12,6 @@ from tests.support import statements
 from tests.support.site import Site
 
 PENDING_READER = "pending: F2 statement reader and import preview"
-PENDING_CORRECTION = "pending: F2 column check and statement layouts"
-PENDING_TOTALS = "pending: F2 statement totals check"
 UNREADABLE = "Couldn't read any transactions from this PDF"
 
 
@@ -90,7 +88,6 @@ def test_f02_numeric_dates_are_read_day_first_for_other_users(site: Site, tmp_pa
     assert [row.iso_date for row in site.upload(path).to_import] == ["2026-04-03"]
 
 
-@pytest.mark.skip(reason=PENDING_CORRECTION)
 def test_f02_date_column_correction_is_remembered_for_the_layout(
     site: Site, tmp_path: Path
 ) -> None:
@@ -113,7 +110,6 @@ def test_f02_date_column_correction_is_remembered_for_the_layout(
     assert [row.iso_date for row in second.to_import] == ["2026-12-04"]
 
 
-@pytest.mark.skip(reason=PENDING_TOTALS)
 def test_f02_totals_mismatch_warns_but_can_still_be_imported(site: Site, tmp_path: Path) -> None:
     """PRD F2: statement purchases total $1,195.20, extracted $1,180.20 -> warning; can import."""
     site.start()

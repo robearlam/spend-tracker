@@ -57,6 +57,22 @@ def test_import_tables_have_their_keys_and_indexes(tmp_path: Path) -> None:
     engine.dispose()
 
 
+def test_statement_layout_has_a_unique_signature_and_nullable_overrides(tmp_path: Path) -> None:
+    engine = make_engine(tmp_path / "test.db")
+    upgrade_head(engine)
+    inspector = inspect(engine)
+    uniques = inspector.get_unique_constraints("statement_layout")
+    assert {tuple(u["column_names"]) for u in uniques} == {("signature",)}
+    columns = {c["name"]: c["nullable"] for c in inspector.get_columns("statement_layout")}
+    assert columns == {
+        "id": False,
+        "signature": False,
+        "date_choice": True,
+        "has_balance_column": True,
+    }
+    engine.dispose()
+
+
 def test_upgrade_head_can_run_twice(tmp_path: Path) -> None:
     engine = make_engine(tmp_path / "test.db")
     upgrade_head(engine)

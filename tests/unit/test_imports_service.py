@@ -8,7 +8,13 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import func, select
 
-from spend_tracker.db.models import Category, ImportBatch, PendingImport, Transaction
+from spend_tracker.db.models import (
+    Category,
+    ImportBatch,
+    PendingImport,
+    StatementLayout,
+    Transaction,
+)
 from spend_tracker.domain.errors import (
     NoFilesError,
     NotAPdfError,
@@ -58,7 +64,9 @@ def account(db_session: Session) -> None:
     )
 
 
-def _count(session: Session, model: type[PendingImport] | type[Transaction]) -> int:
+def _count(
+    session: Session, model: type[PendingImport] | type[Transaction] | type[StatementLayout]
+) -> int:
     return session.scalar(select(func.count()).select_from(model)) or 0
 
 
@@ -472,6 +480,130 @@ def test_recent_imports_lists_the_newest_first(
     ]
     assert recent[1].imported_on == date(2026, 12, 1)
     assert imports.recent_imports(db_session, limit=1) == recent[:1]
+
+
+A_LINES = [statements.LAYOUT_A_HEADER, *statements.LAYOUT_A_LINES]
+
+
+@pytest.mark.usefixtures("account")
+def test_a_payload_stored_without_the_held_keys_still_decodes(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    file = {
+        "name": "old.pdf",
+        "unreadable": False,
+        "period": None,
+        "interpretation": None,
+        "transactions": [
+            {
+                "date": "2026-11-02",
+                "description": "EXAMPLE CAFE",
+                "amount_minor": 550,
+                "type": "purchase",
+                "merchant": "EXAMPLE CAFE",
+            }
+        ],
+        "unreadable_lines": [],
+    }
+    db_session.add(
+        PendingImport(
+            id="old",
+            created_at=fake_clock.now(),
+            expires_at=fake_clock.now() + timedelta(minutes=5),
+            payload={"files": [file]},
+        )
+    )
+    db_session.commit()
+
+    [decoded] = imports.get_preview(db_session, fake_clock, "old").files
+    assert (decoded.held, decoded.warnings) == (None, [])
+    with pytest.raises(LookupError):  # without held lines it cannot be corrected
+        imports.correct_file(db_session, fake_clock, "old", 0, "swap_date")
+    assert imports.confirm_import(db_session, fake_clock, "old")
+    assert _count(db_session, StatementLayout) == 0
+
+
+@pytest.mark.usefixtures("account")
+def test_a_correction_reads_the_held_lines_again_and_never_asks_the_extractor(
+    db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = [ExtractedPage(1, A_LINES)]
+    view = _preview(db_session, fake_clock, fake_pdf, _upload())
+    assert view.preview_id is not None
+    assert view.files[0].rows[0].date == date(2026, 11, 1)
+
+    imports.correct_file(db_session, fake_clock, view.preview_id, 0, "swap_date")
+
+    corrected = imports.get_preview(db_session, fake_clock, view.preview_id).files[0]
+    assert corrected.rows[0].date == date(2026, 11, 3)
+    assert fake_pdf.calls == ["november.pdf"]
+    assert corrected.held is not None
+    assert corrected.held.corrections.date_choice == "later"
+    assert corrected.held.signature is not None
+
+
+@pytest.mark.usefixtures("account")
+@pytest.mark.parametrize(("index", "correction"), [(1, "swap_date"), (0, "other")])
+def test_a_correction_with_a_bad_index_or_name_is_refused(
+    db_session: Session,
+    fake_clock: FakeClock,
+    fake_pdf: FakePdfExtractor,
+    index: int,
+    correction: str,
+) -> None:
+    fake_pdf.pages = [ExtractedPage(1, A_LINES)]
+    view = _preview(db_session, fake_clock, fake_pdf, _upload())
+    assert view.preview_id is not None
+
+    with pytest.raises(LookupError):
+        imports.correct_file(db_session, fake_clock, view.preview_id, index, correction)
+
+
+@pytest.mark.usefixtures("account")
+def test_a_correction_after_expiry_says_the_preview_expired(
+    db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = [ExtractedPage(1, A_LINES)]
+    view = _preview(db_session, fake_clock, fake_pdf, _upload())
+    assert view.preview_id is not None
+    fake_clock.advance(timedelta(minutes=61))
+
+    with pytest.raises(PreviewExpiredError):
+        imports.correct_file(db_session, fake_clock, view.preview_id, 0, "swap_date")
+
+
+@pytest.mark.usefixtures("account")
+def test_no_balance_on_a_statement_with_balances_leaves_the_file_unreadable(
+    db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = [ExtractedPage(1, ["Total purchases  $192.60", *A_LINES])]
+    view = _preview(db_session, fake_clock, fake_pdf, _upload())
+    assert view.preview_id is not None
+    assert view.files[0].warnings == []  # 2.00 + 55.35 + 13.00 + 38.00 + 84.25
+
+    imports.correct_file(db_session, fake_clock, view.preview_id, 0, "no_balance")
+
+    # every two-amount line is now unreadable, so nothing is left to import
+    assert imports.get_preview(db_session, fake_clock, view.preview_id).files[0].unreadable
+
+
+@pytest.mark.usefixtures("account")
+def test_confirm_stores_a_corrected_layout_once_and_the_next_upload_uses_it(
+    db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = [ExtractedPage(1, A_LINES)]
+    first = _preview(db_session, fake_clock, fake_pdf, _upload())
+    assert first.preview_id is not None
+    imports.correct_file(db_session, fake_clock, first.preview_id, 0, "swap_date")
+    imports.confirm_import(db_session, fake_clock, first.preview_id)
+
+    [layout] = db_session.scalars(select(StatementLayout)).all()
+    assert (layout.date_choice, layout.has_balance_column) == ("later", None)
+
+    second = _preview(db_session, fake_clock, fake_pdf, _upload("december.pdf"))
+    assert second.files[0].rows[0].date == date(2026, 11, 3)
+    assert second.files[0].held is not None
+    assert second.files[0].held.corrections.date_choice is None  # nothing new to store
 
 
 @pytest.mark.usefixtures("account")
