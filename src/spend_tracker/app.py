@@ -10,8 +10,9 @@ from fastapi.staticfiles import StaticFiles
 from spend_tracker.config import Settings, load_secret_key
 from spend_tracker.db.engine import SessionFactory, make_engine
 from spend_tracker.db.migrate import upgrade_head
+from spend_tracker.pdf.extractor import PdfplumberExtractor
 from spend_tracker.services.clock import SystemClock
-from spend_tracker.services.ports import Clock
+from spend_tracker.services.ports import Clock, PdfExtractor
 from spend_tracker.web.middleware import (
     CsrfMiddleware,
     SecurityHeadersMiddleware,
@@ -23,7 +24,12 @@ from spend_tracker.web.templating import STATIC_DIR
 logger = logging.getLogger(__name__)
 
 
-def create_app(settings: Settings | None = None, *, clock: Clock | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    clock: Clock | None = None,
+    pdf_extractor: PdfExtractor | None = None,
+) -> FastAPI:
     settings = settings or Settings()
     engine = make_engine(settings.database_path)
 
@@ -43,6 +49,7 @@ def create_app(settings: Settings | None = None, *, clock: Clock | None = None) 
     )
     app.state.settings = settings
     app.state.clock = clock or SystemClock()
+    app.state.pdf_extractor = pdf_extractor or PdfplumberExtractor()
     app.state.session_factory = SessionFactory(engine)
     app.state.secret_key = load_secret_key(settings)
     app.state.account_exists = False

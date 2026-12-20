@@ -29,3 +29,25 @@
 ## T001 QA (RUN-2026-12-20-T001-QA)
 
 - T001 (RUN-2026-12-20-T001-QA): web import-linter contract uses allow_indirect_imports = true: accepted as non-blocking spec question — plan decision 3 and Approach item 6 authorise it; direct web imports of db, pdf and sqlalchemy stay forbidden and lint-imports reports 4 contracts kept
+
+## T004 Plan (RUN-2026-12-20-T004-PLAN)
+
+- T004 (RUN-2026-12-20-T004-PLAN): Extraction dataclasses (ExtractedDocument, ExtractedPage) live in domain/statement_reader/models.py and services/ports.py imports them — layer order (services > pdf > domain) leaves no other legal home
+- T004 (RUN-2026-12-20-T004-PLAN): PdfExtractor.extract(file_name, content) takes the file name — the shared fake keys results by name and records calls
+- T004 (RUN-2026-12-20-T004-PLAN): UnreadablePdfError is a SpendTrackerError in domain/errors.py with message Couldn't read any transactions from this PDF — the import service can show it directly
+- T004 (RUN-2026-12-20-T004-PLAN): A PDF over 200 pages is refused with UnreadablePdfError rather than truncated — nothing is silently skipped
+- T004 (RUN-2026-12-20-T004-PLAN): If the user's numeric date order gives an impossible date, the other order is tried before the line is unreadable — avoids losing lines that are unambiguous
+- T004 (RUN-2026-12-20-T004-PLAN): Text-month dates with a printed year need a 1900-2099 year; a missing year uses the statement period; with no period the line is unreadable — card digits are never read as a year and no year is guessed
+- T004 (RUN-2026-12-20-T004-PLAN): Description is the text before the first money token, so a leading foreign amount like USD 10.00 is excluded — keeps merchant text clean for later categorisation
+- T004 (RUN-2026-12-20-T004-PLAN): Whole-number amounts count only for zero-decimal currencies and only in the trailing run of money tokens — store numbers in descriptions are never amounts
+- T004 (RUN-2026-12-20-T004-PLAN): With 3+ amounts the first is the transaction and the last the balance; with no-balance override and 2+ amounts the line is unreadable — ambiguous lines are surfaced rather than guessed
+- T004 (RUN-2026-12-20-T004-PLAN): balance_column_found is true when more than half of parsed lines had two or more amounts — simple majority rule, PRD silent
+- T004 (RUN-2026-12-20-T004-PLAN): Foreign detection uses the 30 supported ISO codes plus a short list of common others; single-letter symbols such as R are never used — avoids false positives in descriptions
+- T004 (RUN-2026-12-20-T004-PLAN): reader_report.py passes when at least one transaction is read and, if a purchases total is found, extracted purchases equal it; absent total is reported as not found — matches the PRD local-check example without failing statements with no total
+- T004 (RUN-2026-12-20-T004-PLAN): make_sample_statements.py takes an explicit output folder and adds the project root to sys.path — scripts run via uv run python scripts/x.py do not see tests/
+
+## T004 Build (RUN-2026-12-20-T004-BUILD)
+
+- T004 (RUN-2026-12-20-T004-BUILD): A whole number printed with a foreign symbol or code is kept as a money token so it is dropped as foreign and stays out of the description — otherwise a yen amount on an AUD statement would leak into the description
+- T004 (RUN-2026-12-20-T004-BUILD): A trailing currency code is read as a suffix only when no number follows it, so 10.00 AUD 15.40 does not swallow the next amount's code — the ambiguous case 10.00 USD 15.40 AUD is not supported and is left to the unreadable list
+- T004 (RUN-2026-12-20-T004-BUILD): The local reference statement run is recorded as not run — the file lies outside the project and the sandbox forbids naming or reading paths outside it, so nothing was read or named
