@@ -42,6 +42,9 @@ MAX_UPLOAD_BODY_BYTES = MAX_UPLOAD_FILES * MAX_UPLOAD_FILE_BYTES + 1024 * 1024
 # PRD Feature 2: an import preview waits this many minutes for a confirm before it expires.
 PENDING_IMPORT_MINUTES = 60
 
+# PRD Feature 6 (assumed): the transactions list shows this many rows per page.
+TRANSACTIONS_PAGE_SIZE = 50
+
 # PRD Feature 4 (assumed): a merchant name of this many words may lose its last word as a suburb.
 MERCHANT_SUBURB_MIN_WORDS = 3
 

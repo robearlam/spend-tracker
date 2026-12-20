@@ -14,7 +14,7 @@
     <div class="flex flex-1">
       <aside class="sticky top-0 hidden h-screen shrink-0 flex-col border-r border-ui-border bg-ui-sidebar px-3 py-5 md:flex md:w-16 lg:w-(--sidebar-width)">
         <div class="px-3 pb-6">{{ brand() }}</div>
-        {{ nav(active, "responsive") }}
+        {{ nav(active, "responsive", selected_month | default("")) }}
         <div class="mt-auto border-t border-ui-border pt-4 text-sm text-ui-muted lg:px-3">
           <div class="flex items-center justify-between gap-2">
             {{ signed_in_line(signed_in_username(), "sidebar") }}
@@ -35,7 +35,7 @@
     <label for="nav-drawer" aria-label="Close menu" class="drawer-overlay"></label>
     <aside class="min-h-full w-72 bg-ui-sidebar p-3">
       <div class="px-3 pb-6 pt-2">{{ brand() }}</div>
-      {{ nav(active, "always") }}
+      {{ nav(active, "always", selected_month | default("")) }}
       <div class="mt-6 border-t border-ui-border px-3 pt-4">
         {{ signed_in_line(signed_in_username(), "drawer") }}
         {{ logout_form(csrf_token(), "drawer") }}

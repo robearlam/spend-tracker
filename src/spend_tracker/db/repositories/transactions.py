@@ -1,10 +1,133 @@
 """Transaction aggregates, computed in SQL over the integer ``*_minor`` columns."""
 
-from sqlalchemy import case, func, select
+import datetime as dt
+from dataclasses import dataclass
+
+from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
-from spend_tracker.db.models import Transaction
+from spend_tracker.db.models import Category, Transaction
 from spend_tracker.domain.transaction_type import TransactionType
+
+_LIKE_ESCAPE = "\\"
+
+
+@dataclass(frozen=True, slots=True)
+class TransactionFilters:
+    """What narrows the transactions list. Every part that is set must match (AND)."""
+
+    date_range: tuple[dt.date, dt.date] | None = None  # first day, and the day after the last
+    search: str = ""
+    category_id: int | None = None
+    kind: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class TransactionRecord:
+    """One listed transaction with its category's name and colour."""
+
+    id: int
+    date: dt.date
+    description: str
+    merchant: str
+    amount_minor: int
+    type: str
+    category_name: str
+    colour_index: int
+    note: str | None
+    edited: bool
+
+
+def _like_pattern(term: str) -> str:
+    """``term`` as a contains-pattern in which ``%`` and ``_`` stand for themselves."""
+    escaped = term.replace(_LIKE_ESCAPE, _LIKE_ESCAPE * 2).replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def _conditions(filters: TransactionFilters) -> list[ColumnElement[bool]]:
+    conditions: list[ColumnElement[bool]] = []
+    if filters.date_range is not None:
+        first, after = filters.date_range
+        conditions.append(and_(Transaction.date >= first, Transaction.date < after))
+    if filters.search:
+        pattern = _like_pattern(filters.search)
+        conditions.append(
+            or_(
+                Transaction.original_description.ilike(pattern, escape=_LIKE_ESCAPE),
+                Transaction.merchant.ilike(pattern, escape=_LIKE_ESCAPE),
+            )
+        )
+    if filters.category_id is not None:
+        conditions.append(Transaction.category_id == filters.category_id)
+    if filters.kind is not None:
+        conditions.append(Transaction.type == filters.kind)
+    return conditions
+
+
+def month_range(session: Session) -> tuple[dt.date, dt.date] | None:
+    """The earliest and latest transaction dates, or None when there are no transactions."""
+    row = session.execute(select(func.min(Transaction.date), func.max(Transaction.date))).one()
+    if row[0] is None or row[1] is None:
+        return None
+    return row[0], row[1]
+
+
+def list_page(
+    session: Session, filters: TransactionFilters, limit: int, offset: int
+) -> list[TransactionRecord]:
+    """One page of the filtered transactions: newest date first, then newest id first."""
+    rows = session.execute(
+        select(
+            Transaction.id,
+            Transaction.date,
+            Transaction.original_description,
+            Transaction.merchant,
+            Transaction.amount_minor,
+            Transaction.type,
+            Category.name,
+            Category.colour_index,
+            Transaction.note,
+            Transaction.edited,
+        )
+        .join(Category, Category.id == Transaction.category_id)
+        .where(*_conditions(filters))
+        .order_by(Transaction.date.desc(), Transaction.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return [
+        TransactionRecord(
+            id=row[0],
+            date=row[1],
+            description=row[2],
+            merchant=row[3],
+            amount_minor=row[4],
+            type=row[5],
+            category_name=row[6],
+            colour_index=row[7],
+            note=row[8],
+            edited=row[9],
+        )
+        for row in rows
+    ]
+
+
+def count_and_spend(session: Session, filters: TransactionFilters) -> tuple[int, int]:
+    """How many transactions match and their spend: purchases minus refunds, no repayments."""
+    spend = func.coalesce(
+        func.sum(
+            case(
+                (Transaction.type == TransactionType.PURCHASE, Transaction.amount_minor),
+                (Transaction.type == TransactionType.REFUND, -Transaction.amount_minor),
+                else_=0,
+            )
+        ),
+        0,
+    )
+    count, total = session.execute(
+        select(func.count(Transaction.id), spend).where(*_conditions(filters))
+    ).one()
+    return int(count), int(total)
 
 
 def spend_by_month_for_batch(session: Session, batch_id: int) -> list[tuple[str, int]]:

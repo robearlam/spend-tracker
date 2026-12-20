@@ -1,0 +1,20 @@
+{% from "macros/icons.html" import icon %}
+
+{#- The month picker, "‹ November 2026 ›". `prev_href` and `next_href` are None when that arrow is
+    disabled: it is then not a link, so it can't be followed or focused. -#}
+{% macro month_picker(label, prev_href, next_href) -%}
+{% set arrow = "grid size-11 shrink-0 place-items-center md:size-9" %}
+<div class="flex h-12 items-center rounded-lg border border-ui-border bg-ui-surface shadow-sm md:h-11 md:w-57.5" data-testid="month-picker">
+  {% if prev_href -%}
+  <a href="{{ prev_href }}" data-testid="month-prev" aria-label="Previous month" class="{{ arrow }} rounded-l-lg text-ui-muted hover:bg-ui-surface-muted">{{ icon("chevron-left", 16) }}</a>
+  {%- else -%}
+  <span role="link" aria-disabled="true" data-testid="month-prev" aria-label="Previous month" class="{{ arrow }} text-ui-subtle opacity-50">{{ icon("chevron-left", 16) }}</span>
+  {%- endif %}
+  <span class="min-w-0 flex-1 truncate text-center font-semibold" data-testid="month-label">{{ label }}</span>
+  {% if next_href -%}
+  <a href="{{ next_href }}" data-testid="month-next" aria-label="Next month" class="{{ arrow }} rounded-r-lg text-ui-muted hover:bg-ui-surface-muted">{{ icon("chevron-right", 16) }}</a>
+  {%- else -%}
+  <span role="link" aria-disabled="true" data-testid="month-next" aria-label="Next month" class="{{ arrow }} text-ui-subtle opacity-50">{{ icon("chevron-right", 16) }}</span>
+  {%- endif %}
+</div>
+{%- endmacro %}

@@ -134,7 +134,6 @@ def test_f02_totals_mismatch_warns_but_can_still_be_imported(site: Site, tmp_pat
     assert len(site.transactions("2026-11")) == 2
 
 
-@pytest.mark.skip(reason=PENDING_READER)
 def test_f02_pdf_without_transaction_lines_saves_nothing(site: Site, tmp_path: Path) -> None:
     """PRD F2: a PDF with no lines that look like transactions -> `Couldn't read any ...`."""
     site.start()
@@ -144,7 +143,6 @@ def test_f02_pdf_without_transaction_lines_saves_nothing(site: Site, tmp_path: P
     assert site.transactions() == []
 
 
-@pytest.mark.skip(reason=PENDING_READER)
 def test_f02_image_only_pdf_saves_nothing(site: Site, tmp_path: Path) -> None:
     """PRD F2: an image-only PDF -> `Couldn't read any transactions from this PDF`."""
     site.start()
@@ -154,7 +152,6 @@ def test_f02_image_only_pdf_saves_nothing(site: Site, tmp_path: Path) -> None:
     assert site.transactions() == []
 
 
-@pytest.mark.skip(reason=PENDING_READER)
 def test_f02_twelve_statements_are_previewed_and_imported_together(
     site: Site, tmp_path: Path
 ) -> None:

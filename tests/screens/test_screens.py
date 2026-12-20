@@ -35,6 +35,8 @@ DELIVERED = {
     "import-error": "/import",  # a scanned PDF that could not be read
     "import-done": "/import",  # the preview confirmed
     "settings": "/settings",  # after the mockups' fictional history is imported
+    "transactions": "/transactions",  # the latest month of the fictional history
+    "transactions-phone": "/transactions",  # the same, as a list of cards under day headings
 }
 
 # Screens that need a logged-in session first.
@@ -44,15 +46,13 @@ NEEDS_LOGIN = {"dashboard-empty"}
 NEEDS_SEED = {"import-upload", "import-preview", "import-error", "import-done"}
 
 # Screens that need the history imported, then are simply opened by their path.
-NEEDS_HISTORY = {"settings"}
+NEEDS_HISTORY = {"settings", "transactions", "transactions-phone"}
 
 # Screens still to build: mockup name -> the feature that delivers it.
 PENDING = {
     "dashboard": "F6 dashboard",
     "dashboard-phone": "F6 dashboard",
-    "transactions": "F4 transactions",
     "transaction-edit": "F4 transactions",
-    "transactions-phone": "F4 transactions",
     "review": "F5 review",
     "review-empty": "F5 review",
     "review-phone": "F5 review",

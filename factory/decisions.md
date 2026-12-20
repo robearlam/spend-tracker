@@ -121,3 +121,22 @@
 ## T003 QA (RUN-2026-12-20-T003-QA)
 
 - T003 (RUN-2026-12-20-T003-QA): Wrong current password on Settings stays outside the login lockout; no attempt limit added — PRD F1 lockout text covers login attempts only, the caller is already authenticated, and the plan recorded this decision. Revisit as a hardening follow-up if wanted.
+
+## T006 Plan (RUN-2026-12-20-T006-PLAN)
+
+- T006 (RUN-2026-12-20-T006-PLAN): Omitting the month parameter shows the latest month with data in the browser, while the Site driver passes month=all for 'every month' — the task says both, so an explicit month=all value separates them
+- T006 (RUN-2026-12-20-T006-PLAN): A month is unknown (falls back to latest) when malformed or outside the first-to-last month with data; an in-range month with no rows renders the empty state — keeps picker arrows and fallback consistent
+- T006 (RUN-2026-12-20-T006-PLAN): Search matches description and merchant name, case-insensitive, with LIKE wildcards escaped — merchant rename in T012 should stay searchable
+- T006 (RUN-2026-12-20-T006-PLAN): The phone 'To review' filter chip is omitted until flags exist (T-review work); phone filters are the same category and type selects styled as chips — no flag data exists to filter on
+- T006 (RUN-2026-12-20-T006-PLAN): Rows expose id, kind, edited and note to the driver via data-id and data-kind attributes plus data-testid elements for edited and note (absent until T009/T012); purchases show no tag — avoids hidden text just for tests
+- T006 (RUN-2026-12-20-T006-PLAN): The selected month is carried by a selected_month template variable that makes the nav's Dashboard, Transactions and Insights links add ?month=; only Transactions sets it now — Dashboard and Insights tasks pass it on their pages
+- T006 (RUN-2026-12-20-T006-PLAN): Page size 50 as TRANSACTIONS_PAGE_SIZE in domain/thresholds.py; an out-of-range page clamps to the last page; the previous-month arrow is disabled before the earliest month with data — mirrors the next-arrow rule
+
+## T006 Build (RUN-2026-12-20-T006-BUILD)
+
+- T006 (RUN-2026-12-20-T006-BUILD): The merchant name in each transactions row is rendered visually hidden (sr-only) with data-testid=merchant — the mockups show only the printed description and the driver needs the merchant text; screen readers still get it
+- T006 (RUN-2026-12-20-T006-BUILD): The filter form's hidden month input always carries the resolved month, including all — dropping it would silently jump an All months view back to the latest month on the next filter change
+
+## T006 QA (RUN-2026-12-20-T006-QA)
+
+- T006 (RUN-2026-12-20-T006-QA): Month arrows step by calendar month, not to the nearest month with data (correctness finding 4) — matches plan criterion 1 and 5 (in-range empty months show an empty state) and the design standard's month picker; not a defect, non-blocking spec question

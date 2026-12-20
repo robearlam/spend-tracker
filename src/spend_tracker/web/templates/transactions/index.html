@@ -1,0 +1,150 @@
+{% extends "frame.html" %}
+{% from "macros/icons.html" import icon %}
+{% from "macros/field.html" import control_class %}
+{% from "macros/tags.html" import category_tag, refund_tag, repayment_tag %}
+{% from "macros/month_picker.html" import month_picker %}
+{% from "macros/empty_state.html" import empty_state %}
+{% block title %}Transactions{% endblock %}
+
+{#- `listing` (a TransactionList), `links` (the page's URLs), `currency` and `date_format` come
+    from the route. The same markup is the desktop table and the phone's list of cards. -#}
+{% block content %}
+{% set pager = listing.pagination %}
+{% set picker = listing.picker %}
+{% set chip = "max-md:w-auto max-md:rounded-full max-md:pl-4" %}
+{% set chip_on = "max-md:border-ui-accent max-md:bg-ui-accent-soft max-md:text-ui-accent-text" %}
+<div class="flex items-start justify-between gap-4 max-md:flex-col max-md:items-stretch">
+  <h1 class="text-2xl font-bold leading-tight">Transactions</h1>
+  {% if picker %}
+  {% if picker.month %}
+  {{ month_picker(picker.month | month_label, links.month(picker.previous) if picker.previous else none, links.month(picker.next) if picker.next else none) }}
+  {% else %}
+  {{ month_picker("All months", none, none) }}
+  {% endif %}
+  {% endif %}
+</div>
+
+{% if not listing.has_any_transactions %}
+<section class="rounded-lg border border-ui-border bg-ui-surface shadow-sm">
+  {{ empty_state("list", "No transactions yet", "Import your credit card statement PDFs and every payment will be listed here, a month at a time.", "Import statements", "/import") }}
+</section>
+{% else %}
+
+<form method="get" action="/transactions" class="flex flex-wrap items-center gap-3" role="search">
+  <input type="hidden" name="month" value="{{ listing.month or 'all' }}">
+  <div class="relative w-80 max-md:w-full">
+    <input type="search" name="q" value="{{ listing.search }}" placeholder="Search descriptions" aria-label="Search descriptions" autocomplete="off"
+           class="input {{ control_class }} pl-10">
+    <span class="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ui-subtle">{{ icon("search", 16) }}</span>
+  </div>
+  <select name="category" aria-label="Category" data-autosubmit
+          class="select {{ control_class }} {{ chip }} md:w-52 {{ chip_on if listing.category_id is not none else '' }}">
+    <option value="">All categories</option>
+    {% for option in listing.categories %}
+    <option value="{{ option.id }}"{% if option.id == listing.category_id %} selected{% endif %}>{{ option.name }}</option>
+    {% endfor %}
+  </select>
+  <select name="type" aria-label="Type" data-autosubmit
+          class="select {{ control_class }} {{ chip }} md:w-44 {{ chip_on if listing.kind else '' }}">
+    {% for value, label in [("", "All types"), ("purchase", "Purchases"), ("refund", "Refunds"), ("repayment", "Repayments")] %}
+    <option value="{{ value }}"{% if value == (listing.kind or "") %} selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit" class="sr-only">Search</button>
+  <p class="ml-auto text-sm tabular-nums text-ui-muted max-md:ml-0 max-md:w-full" data-testid="summary"><b class="font-semibold text-ui-text">{{ "{:,}".format(pager.total) }}</b> transaction{{ "" if pager.total == 1 else "s" }} · spend <b class="font-semibold text-ui-text">{{ listing.spend_minor | money(currency) }}</b></p>
+</form>
+
+<section class="md:overflow-hidden md:rounded-lg md:border md:border-ui-border md:bg-ui-surface md:shadow-sm" aria-label="Transactions">
+  {% if not listing.rows %}
+  <div class="rounded-lg border border-ui-border bg-ui-surface px-6 py-12 text-center md:rounded-none md:border-0">
+    {% if listing.filtered %}
+    <h2 class="mb-2 text-xl font-bold">No transactions match</h2>
+    <p class="mb-6 text-ui-muted">Nothing in this view fits your search and filters.</p>
+    <a href="{{ links.cleared() }}" class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10">Clear filters</a>
+    {% else %}
+    <h2 class="mb-2 text-xl font-bold">No transactions in {{ listing.month | month_label }}</h2>
+    <p class="text-ui-muted">Pick another month to see its payments.</p>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="md:px-6 md:pb-2 md:pt-2">
+  <table class="w-full border-collapse text-sm tabular-nums">
+    <thead class="max-md:hidden">
+      <tr class="border-b border-ui-border text-left text-xs uppercase tracking-[.04em] text-ui-muted">
+        <th class="w-32 px-2 pb-3 pt-4 font-semibold">Date</th>
+        <th class="px-2 pb-3 pt-4 font-semibold">Description</th>
+        <th class="w-72 px-2 pb-3 pt-4 font-semibold">Category</th>
+        <th class="w-32 px-2 pb-3 pt-4 text-right font-semibold">Amount</th>
+        <th class="w-10 px-2 pb-3 pt-4"><span class="sr-only">Edit</span></th>
+      </tr>
+    </thead>
+    <tbody class="max-md:block">
+      {% for day, day_rows in listing.days %}
+      <tr class="md:hidden max-md:block"><th colspan="5" class="block px-1 pb-2 pt-5 text-left text-xs font-semibold uppercase tracking-[.04em] text-ui-muted">{{ day | day_heading }}</th></tr>
+      {% for row in day_rows %}
+      {% set is_repayment = row.type == "repayment" %}
+      {% set is_refund = row.type == "refund" %}
+      <tr data-testid="tx-row" data-id="{{ row.id }}" data-kind="{{ row.type }}"
+          class="group border-b border-ui-border last:border-b-0 hover:bg-ui-surface-muted max-md:mb-2 max-md:grid max-md:grid-cols-[1fr_auto_auto] max-md:items-center max-md:gap-x-3 max-md:rounded-lg max-md:border max-md:bg-ui-surface max-md:px-4 max-md:py-3 max-md:shadow-sm {{ 'text-ui-subtle' if is_repayment else '' }}">
+        <td class="w-32 whitespace-nowrap px-2 py-3 max-md:hidden"><time datetime="{{ row.date.isoformat() }}">{{ row.date | date(date_format) }}</time></td>
+        <td class="px-2 py-3 max-md:col-start-1 max-md:row-start-1 max-md:p-0">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span data-testid="description" class="break-words font-mono">{{ row.description }}</span>
+            {% if is_refund %}<span class="max-md:hidden">{{ refund_tag() }}</span>{% endif %}
+            {% if is_repayment %}<span class="max-md:hidden">{{ repayment_tag() }}</span>{% endif %}
+            {% if row.edited %}<span data-testid="edited" class="rounded-sm bg-ui-surface-muted px-1.5 py-px text-xs font-semibold text-ui-muted">Edited</span>{% endif %}
+          </div>
+          <span data-testid="merchant" class="sr-only">{{ row.merchant }}</span>
+          {% if row.note %}<div class="mt-1 text-xs text-ui-muted">Note: <span data-testid="note">{{ row.note }}</span></div>{% endif %}
+        </td>
+        <td class="px-2 py-3 max-md:col-span-1 max-md:col-start-1 max-md:row-start-2 max-md:mt-1 max-md:p-0">
+          {% if is_repayment %}
+          <span class="max-md:hidden">—</span><span class="md:hidden">{{ repayment_tag() }}</span>
+          {% else %}
+          <span class="inline-flex flex-wrap items-center gap-x-2 gap-y-1">{{ category_tag(row.category_name, row.colour_index, true) }}{% if is_refund %}<span class="md:hidden">{{ refund_tag() }}</span>{% endif %}</span>
+          {% endif %}
+        </td>
+        <td class="whitespace-nowrap px-2 py-3 text-right max-md:col-start-2 max-md:row-start-1 max-md:p-0">
+          <span data-testid="amount" class="max-md:font-semibold {{ 'text-ui-positive' if is_refund else '' }}">{{ ((0 - row.amount_minor) if is_refund else row.amount_minor) | money(currency) }}</span>
+        </td>
+        <td class="w-10 px-2 py-3 text-right max-md:col-start-3 max-md:row-span-2 max-md:row-start-1 max-md:p-0">
+          {% if not is_repayment %}
+          <button type="button" disabled aria-label="Edit transaction" class="grid size-8 cursor-default place-items-center rounded-md text-ui-subtle max-md:size-11">
+            <span class="max-md:hidden">{{ icon("pencil", 14) }}</span><span class="md:hidden">{{ icon("chevron-right", 16) }}</span>
+          </button>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  <nav class="flex items-center justify-between gap-3 px-6 py-4 text-sm text-ui-muted max-md:flex-col max-md:px-0" aria-label="Pages">
+    <span class="tabular-nums" data-testid="range">{{ pager.first }}–{{ pager.last }} of {{ "{:,}".format(pager.total) }}</span>
+    {% if pager.page_count > 1 %}
+    {% set step = "grid h-8 min-w-8 place-items-center rounded-md border px-2 font-semibold tabular-nums max-md:h-11 max-md:min-w-11" %}
+    <ul class="flex flex-wrap items-center gap-1.5">
+      {% if pager.page > 1 %}
+      <li><a href="{{ links.page(pager.page - 1) }}" rel="prev" aria-label="Previous page" class="{{ step }} border-ui-border bg-ui-surface text-ui-text hover:bg-ui-surface-muted">‹</a></li>
+      {% endif %}
+      {% for number in pager.pages %}
+      {% if number is none %}
+      <li><span class="{{ step }} border-ui-border text-ui-subtle" aria-hidden="true">…</span></li>
+      {% elif number == pager.page %}
+      <li><a href="{{ links.page(number) }}" aria-current="page" aria-label="Page {{ number }}" class="{{ step }} border-ui-accent bg-ui-accent text-ui-on-accent">{{ number }}</a></li>
+      {% else %}
+      <li><a href="{{ links.page(number) }}" aria-label="Page {{ number }}" class="{{ step }} border-ui-border bg-ui-surface text-ui-text hover:bg-ui-surface-muted">{{ number }}</a></li>
+      {% endif %}
+      {% endfor %}
+      {% if pager.page < pager.page_count %}
+      <li><a href="{{ links.page(pager.page + 1) }}" rel="next" aria-label="Next page" class="{{ step }} border-ui-border bg-ui-surface text-ui-text hover:bg-ui-surface-muted">›</a></li>
+      {% endif %}
+    </ul>
+    {% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

@@ -26,6 +26,22 @@ _MONTH_NAMES = (
 )
 
 
+_DAY_NAMES = (
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+)
+
+
+def day_heading(day: dt.date) -> str:
+    """``2026-11-28`` as ``Saturday 28 November`` (English names, whatever the locale)."""
+    return f"{_DAY_NAMES[day.weekday()]} {day.day} {_MONTH_NAMES[day.month - 1]}"
+
+
 def money(amount_minor: int, currency_code: str) -> str:
     """``5500`` in AUD is ``$55.00``; the amount is hundredths, whatever the currency."""
     return format_money(amount_minor, get_currency(currency_code))
