@@ -252,3 +252,7 @@
 ## T012 Build (RUN-2026-12-21-T012-BUILD)
 
 - T012 (RUN-2026-12-21-T012-BUILD): Rename answer is re-asked for an unknown rename value; Enter in the edit form saves because a hidden default submit button precedes Revert; a rule keyword left at the old merchant name is treated as the merchant once renamed — keeps the pre-filled offer meaning the new name
+
+## T012 QA (RUN-2026-12-21-T012-QA)
+
+- T012 (RUN-2026-12-21-T012-QA): Edited badge stays after an edit that restores the original values — the recorded decision sets edited when a save changes date, amount, type or merchant and only Revert clears it; the user can press Revert to original, so no change requested
