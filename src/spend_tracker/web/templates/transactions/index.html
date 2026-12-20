@@ -85,7 +85,7 @@
       {% set is_repayment = row.type == "repayment" %}
       {% set is_refund = row.type == "refund" %}
       <tr data-testid="tx-row" data-id="{{ row.id }}" data-kind="{{ row.type }}"
-          class="group border-b border-ui-border last:border-b-0 hover:bg-ui-surface-muted max-md:mb-2 max-md:grid max-md:grid-cols-[1fr_auto_auto] max-md:items-center max-md:gap-x-3 max-md:rounded-lg max-md:border max-md:bg-ui-surface max-md:px-4 max-md:py-3 max-md:shadow-sm {{ 'text-ui-subtle' if is_repayment else '' }}">
+          class="group border-b max-md:relative border-ui-border last:border-b-0 hover:bg-ui-surface-muted max-md:mb-2 max-md:grid max-md:grid-cols-[1fr_auto_auto] max-md:items-center max-md:gap-x-3 max-md:rounded-lg max-md:border max-md:bg-ui-surface max-md:px-4 max-md:py-3 max-md:shadow-sm {{ 'text-ui-subtle' if is_repayment else '' }}">
         <td class="w-32 whitespace-nowrap px-2 py-3 max-md:hidden"><time datetime="{{ row.date.isoformat() }}">{{ row.date | date(date_format) }}</time></td>
         <td class="px-2 py-3 max-md:col-start-1 max-md:row-start-1 max-md:p-0">
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -109,9 +109,11 @@
         </td>
         <td class="w-10 px-2 py-3 text-right max-md:col-start-3 max-md:row-span-2 max-md:row-start-1 max-md:p-0">
           {% if not is_repayment %}
-          <button type="button" disabled aria-label="Edit transaction" class="grid size-8 cursor-default place-items-center rounded-md text-ui-subtle max-md:size-11">
+          {% set edit_url = "/transactions/" ~ row.id ~ "/edit?next=" ~ (current_url | urlencode) %}
+          <a href="{{ edit_url }}" hx-get="{{ edit_url }}" hx-target="#drawer" hx-swap="innerHTML" data-drawer-open aria-label="Edit transaction"
+             class="grid size-8 place-items-center rounded-md text-ui-muted hover:bg-ui-surface-muted hover:text-ui-text max-md:size-11 max-md:after:absolute max-md:after:inset-0">
             <span class="max-md:hidden">{{ icon("pencil", 14) }}</span><span class="md:hidden">{{ icon("chevron-right", 16) }}</span>
-          </button>
+          </a>
           {% endif %}
         </td>
       </tr>
@@ -147,4 +149,6 @@
   {% endif %}
 </section>
 {% endif %}
+{#- The edit drawer is loaded into this element by HTMX (app.js empties it on close). -#}
+<div id="drawer"></div>
 {% endblock %}

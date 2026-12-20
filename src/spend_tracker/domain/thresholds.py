@@ -45,6 +45,9 @@ PENDING_IMPORT_MINUTES = 60
 # PRD Feature 6 (assumed): the transactions list shows this many rows per page.
 TRANSACTIONS_PAGE_SIZE = 50
 
+# (assumed) PRD F4: the Categories & Rules page lists this many rules per page.
+RULES_PAGE_SIZE = 10
+
 # PRD Feature 4 (assumed): a merchant name of this many words may lose its last word as a suburb.
 MERCHANT_SUBURB_MIN_WORDS = 3
 

@@ -1,5 +1,6 @@
 {#- One statement of the import preview. Included once per file with `file` (a PreviewFile) set;
-    `category`, `currency`, `date_format` and `unreadable_message` come from the page. -#}
+    `currency`, `date_format` and `unreadable_message` come from the page; each row carries its
+    predicted `category`. -#}
 {% from "macros/icons.html" import icon %}
 {% from "macros/tags.html" import category_tag, file_badge, pill, tx_type_tag %}
 
@@ -37,7 +38,7 @@
         <span data-testid="merchant" class="block text-xs text-ui-muted">{{ row.merchant }}</span>
       </td>
       <td class="px-2 py-2 max-md:order-4 max-md:p-0">{{ tx_type_tag(row.type) }}</td>
-      <td class="px-2 py-2 max-md:order-5 max-md:p-0">{{ category_tag(category.name, category.colour_index) }}</td>
+      <td class="px-2 py-2 max-md:order-5 max-md:p-0">{{ category_tag(row.category.name, row.category.colour_index) }}</td>
       <td class="px-2 py-2 text-right max-md:order-2 max-md:p-0">
         <span data-testid="amount" class="{{ 'text-ui-positive' if row.type == 'refund' else '' }}">{{ row.amount_minor | money(currency) }}</span>
         {%- if is_credit %} <span class="text-xs font-semibold {{ 'text-ui-positive' if row.type == 'refund' else '' }}">CR</span>{% endif %}

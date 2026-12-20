@@ -29,7 +29,6 @@ DEFAULT_CATEGORIES = [
 ]
 
 
-@pytest.mark.skip(reason=PENDING_RULES)
 def test_f04_starter_rule_categorises_a_known_merchant(site: Site, builders: Builders) -> None:
     """PRD F4: import `WOOLWORTHS 1234 SYDNEY, 54.20` -> merchant WOOLWORTHS, Groceries."""
     site.start()
@@ -39,7 +38,6 @@ def test_f04_starter_rule_categorises_a_known_merchant(site: Site, builders: Bui
     assert row.category == "Groceries"
 
 
-@pytest.mark.skip(reason=PENDING_RULES)
 def test_f04_learned_rule_applies_next_month(site: Site, builders: Builders) -> None:
     """PRD F4: `SQ *JOES BARBERS HILLTON` -> Other; set Health & Personal Care -> learned rule;
     next month `SQ *JOES BARBERS NORTHTOWN` -> Health & Personal Care, no question asked."""
@@ -57,7 +55,6 @@ def test_f04_learned_rule_applies_next_month(site: Site, builders: Builders) -> 
     assert november.category == "Health & Personal Care"
 
 
-@pytest.mark.skip(reason=PENDING_RULES)
 def test_f04_teaching_one_merchant_categorises_the_rest_of_the_import(
     site: Site, builders: Builders
 ) -> None:
@@ -76,7 +73,6 @@ def test_f04_teaching_one_merchant_categorises_the_rest_of_the_import(
     assert {row.category for row in site.transactions("2026-11")} == {"Eating Out & Takeaway"}
 
 
-@pytest.mark.skip(reason=PENDING_RULES)
 def test_f04_just_this_once_creates_no_rule(site: Site, builders: Builders) -> None:
     """PRD F4: a BUNNINGS purchase set to Gifts & Charity with "Just this once" -> only that one."""
     site.start()
@@ -91,7 +87,6 @@ def test_f04_just_this_once_creates_no_rule(site: Site, builders: Builders) -> N
     assert categories == {"2026-11-02": "Gifts & Charity", "2026-11-20": "Home & Maintenance"}
 
 
-@pytest.mark.skip(reason=PENDING_RULES)
 def test_f04_learned_rule_overrides_the_starter_rule(site: Site, builders: Builders) -> None:
     """PRD F4: a NETFLIX transaction set to Fun & Entertainment -> future Netflix follows."""
     site.start()
@@ -103,7 +98,6 @@ def test_f04_learned_rule_overrides_the_starter_rule(site: Site, builders: Build
     assert [r.category for r in site.transactions("2026-11")] == ["Fun & Entertainment"]
 
 
-@pytest.mark.skip(reason=PENDING_RULES)
 def test_f04_learned_rules_survive_a_restart(site: Site, builders: Builders) -> None:
     """PRD F4: restart the app -> learned rules are still there and still applied."""
     site.start()
@@ -118,7 +112,6 @@ def test_f04_learned_rules_survive_a_restart(site: Site, builders: Builders) -> 
     assert [r.category for r in restarted.transactions("2026-11")] == ["Health & Personal Care"]
 
 
-@pytest.mark.skip(reason=PENDING_CATEGORIES)
 def test_f04_fresh_install_lists_the_thirteen_default_categories(site: Site) -> None:
     """PRD F4: Fresh install -> Categories & Rules lists the 13 default categories."""
     site.start()

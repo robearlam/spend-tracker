@@ -27,6 +27,8 @@ src/spend_tracker/web/static/vendor/
 
 # Local data and maintainer-only files
 data/
+# ...but the domain's shipped data files (the starter rules) are source.
+!src/spend_tracker/domain/data/
 *.db
 *.db-shm
 *.db-wal

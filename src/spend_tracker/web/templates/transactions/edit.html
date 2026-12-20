@@ -1,0 +1,13 @@
+{% extends "frame.html" %}
+{% block title %}Edit transaction{% endblock %}
+
+{#- The edit form as a page, for browsers without JavaScript and for direct links. The same form
+    fills the drawer when the list loads it with HTMX. -#}
+{% block content %}
+<div class="mx-auto flex w-full max-w-120 flex-col gap-4">
+  <h1 class="text-2xl font-bold leading-tight">Edit transaction</h1>
+  <section class="flex flex-col overflow-hidden rounded-lg border border-ui-border bg-ui-surface shadow-sm">
+    {% include "transactions/_edit_form.html" %}
+  </section>
+</div>
+{% endblock %}

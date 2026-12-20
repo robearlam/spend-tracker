@@ -1,6 +1,7 @@
-"""The transactions list: one calendar month at a time, filtered and paged. Read-only."""
+"""The transactions list (one calendar month at a time, filtered and paged) and the edit drawer."""
 
 import datetime as dt
+import logging
 import math
 from dataclasses import dataclass
 
@@ -10,9 +11,17 @@ from sqlalchemy.orm import Session
 from spend_tracker.db.models import Category
 from spend_tracker.db.repositories import transactions as queries
 from spend_tracker.db.repositories.transactions import TransactionFilters
+from spend_tracker.domain.categorisation import CategorisedBy
+from spend_tracker.domain.errors import TransactionNotFoundError, UnknownCategoryError
 from spend_tracker.domain.months import day_groups, month_bounds, month_of, parse_month, shift_month
 from spend_tracker.domain.thresholds import TRANSACTIONS_PAGE_SIZE
 from spend_tracker.domain.transaction_type import TransactionType
+from spend_tracker.services import rules
+from spend_tracker.services.categories import CategoryChoice, category_choices
+from spend_tracker.services.paging import Pagination, build_pagination, empty_pagination
+from spend_tracker.services.ports import Clock
+
+logger = logging.getLogger(__name__)
 
 ALL_MONTHS = "all"
 
@@ -45,16 +54,6 @@ class MonthPicker:
     month: str | None
     previous: str | None
     next: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class Pagination:
-    page: int
-    page_count: int
-    first: int  # position of the first row shown (0 when there are none)
-    last: int
-    total: int
-    pages: tuple[int | None, ...]  # the numbered window; None is an ellipsis
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,28 +92,6 @@ def _resolve_month(requested: str | None, first: dt.date, last: dt.date) -> str 
     return month
 
 
-def _window(page: int, page_count: int) -> tuple[int | None, ...]:
-    shown = {1, page_count, page - 1, page, page + 1}
-    if page < 3:
-        shown |= {1, 2, 3}
-    numbers = sorted(number for number in shown if 1 <= number <= page_count)
-    window: list[int | None] = []
-    previous = 0
-    for number in numbers:
-        if previous:
-            if number - previous == 2:
-                window.append(number - 1)  # a single missing page is shown, not elided
-            elif number - previous > 2:
-                window.append(None)
-        window.append(number)
-        previous = number
-    return tuple(window)
-
-
-def _empty_pagination() -> Pagination:
-    return Pagination(page=1, page_count=1, first=0, last=0, total=0, pages=(1,))
-
-
 def list_transactions(
     session: Session,
     *,
@@ -150,7 +127,7 @@ def list_transactions(
             category_id=resolved_category,
             kind=resolved_kind,
             categories=categories,
-            pagination=_empty_pagination(),
+            pagination=empty_pagination(),
             spend_minor=0,
             has_any_transactions=False,
         )
@@ -165,8 +142,8 @@ def list_transactions(
     )
     total, spend_minor = queries.count_and_spend(session, filters)
     page_count = max(1, math.ceil(total / TRANSACTIONS_PAGE_SIZE))
-    current = min(max(page, 1), page_count)
-    offset = (current - 1) * TRANSACTIONS_PAGE_SIZE
+    pagination = build_pagination(page, page_count, total, TRANSACTIONS_PAGE_SIZE)
+    offset = (pagination.page - 1) * TRANSACTIONS_PAGE_SIZE
     records = queries.list_page(session, filters, TRANSACTIONS_PAGE_SIZE, offset)
 
     picker = (
@@ -201,14 +178,116 @@ def list_transactions(
         category_id=resolved_category,
         kind=resolved_kind,
         categories=categories,
-        pagination=Pagination(
-            page=current,
-            page_count=page_count,
-            first=offset + 1 if records else 0,
-            last=offset + len(records),
-            total=total,
-            pages=_window(current, page_count),
-        ),
+        pagination=pagination,
         spend_minor=spend_minor,
         has_any_transactions=True,
     )
+
+
+# -- the edit drawer ----------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class EditView:
+    """What the edit drawer shows for one transaction."""
+
+    id: int
+    description: str  # as printed on the statement
+    merchant: str
+    date: dt.date
+    amount_minor: int
+    type: str
+    category_id: int
+    category_name: str
+    colour_index: int
+    note: str
+    categories: list[CategoryChoice]
+
+
+@dataclass(frozen=True, slots=True)
+class SaveResult:
+    category_changed: bool
+    rule_created: bool
+    recategorised: int  # other transactions moved by the rule
+
+
+def get_edit_view(session: Session, transaction_id: int) -> EditView:
+    """The drawer's content. Raises ``TransactionNotFoundError`` for a missing id or a repayment."""
+    found = queries.get_editable(session, transaction_id)
+    if found is None:
+        raise TransactionNotFoundError
+    choices = category_choices(session)
+    current = next(choice for choice in choices if choice.id == found.category_id)
+    return EditView(
+        id=found.id,
+        description=found.original_description,
+        merchant=found.merchant,
+        date=found.date,
+        amount_minor=found.amount_minor,
+        type=found.type,
+        category_id=current.id,
+        category_name=current.name,
+        colour_index=current.colour_index,
+        note=found.note or "",
+        categories=choices,
+    )
+
+
+def newest_editable_id(session: Session) -> int | None:
+    """The newest transaction that has an edit drawer, or None when there is none."""
+    return queries.newest_editable_id(session)
+
+
+def save_edit(
+    session: Session,
+    clock: Clock,
+    transaction_id: int,
+    *,
+    category_id: int,
+    note: str | None,
+    remember_rule: bool,
+    rule_keyword: str,
+) -> SaveResult:
+    """Save the drawer: the category and the note.
+
+    ``note`` of None keeps the note, an empty one clears it. A changed category is the user's own
+    choice (``categorised_by = user``); unless ``remember_rule`` is off it also becomes a learned
+    rule (``rule_keyword`` is its text; blank means the merchant) and the other transactions the
+    rule matches are moved. An unchanged category never makes a rule. One commit.
+
+    Raises ``TransactionNotFoundError`` and ``UnknownCategoryError`` and then changes nothing.
+    """
+    found = queries.get_editable(session, transaction_id)
+    if found is None:
+        raise TransactionNotFoundError
+    if session.get(Category, category_id) is None:
+        raise UnknownCategoryError
+
+    if note is not None:
+        found.note = note.strip() or None
+    changed = found.category_id != category_id
+    created = False
+    moved = 0
+    if changed:
+        found.category_id = category_id
+        found.categorised_by = str(CategorisedBy.USER)
+        session.flush()
+        if remember_rule:
+            learned = rules.learn_rule(
+                session,
+                clock,
+                merchant=found.merchant,
+                keyword=rule_keyword,
+                category_id=category_id,
+            )
+            created = learned.created
+            moved = rules.recategorise_matching(
+                session,
+                kind=learned.kind,
+                value=learned.value,
+                category_id=category_id,
+                exclude_id=found.id,
+            )
+            logger.info("Rule learned: id %d, %d transactions moved", learned.id, moved)
+    session.commit()
+    return SaveResult(category_changed=changed, rule_created=created, recategorised=moved)

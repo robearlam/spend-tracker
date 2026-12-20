@@ -37,6 +37,8 @@ DELIVERED = {
     "settings": "/settings",  # after the mockups' fictional history is imported
     "transactions": "/transactions",  # the latest month of the fictional history
     "transactions-phone": "/transactions",  # the same, as a list of cards under day headings
+    "transaction-edit": "/transactions?month=2026-11",  # the drawer open, category changed
+    "categories": "/categories",  # history imported and two merchants taught
 }
 
 # Screens that need a logged-in session first.
@@ -48,17 +50,18 @@ NEEDS_SEED = {"import-upload", "import-preview", "import-error", "import-done"}
 # Screens that need the history imported, then are simply opened by their path.
 NEEDS_HISTORY = {"settings", "transactions", "transactions-phone"}
 
+# Screens that also need the barber the mockups show (taught to the app for "categories").
+NEEDS_BARBER = {"transaction-edit", "categories"}
+
 # Screens still to build: mockup name -> the feature that delivers it.
 PENDING = {
     "dashboard": "F6 dashboard",
     "dashboard-phone": "F6 dashboard",
-    "transaction-edit": "F4 transactions",
     "review": "F5 review",
     "review-empty": "F5 review",
     "review-phone": "F5 review",
     "insights": "F7 insights",
     "insights-phone": "F7 insights",
-    "categories": "F4 categories",
 }
 
 SCREENS = [
@@ -91,6 +94,34 @@ def _seed(live_app: FastAPI, tmp_path: Path) -> DesignStatements:
     directory = tmp_path / "seed"
     directory.mkdir()
     return Builders(site, directory).seed_design_dataset()
+
+
+def _seed_with_barber(live_app: FastAPI, tmp_path: Path, *, teach: bool) -> None:
+    """The history, plus the barber the mockup shows. With ``teach`` the user has also taught two
+    merchants, so the rules list has "Yours" rows."""
+    site = Site(TestClient(live_app), _no_app_factory, FakeClock(), tmp_path / "data")
+    directory = tmp_path / "seed"
+    directory.mkdir()
+    builders = Builders(site, directory)
+    builders.seed_design_dataset()
+    builders.import_rows([("2026-11-25", "CLIPPERS BARBER CO", "18.00")])
+    if teach:
+        barber = site.transactions(search="CLIPPERS BARBER")[0]
+        site.edit_transaction(barber, category="Health & Personal Care")
+        bakery = site.transactions(search="CORNER BAKERY")[0]
+        site.edit_transaction(bakery, category="Eating Out & Takeaway")
+
+
+def _drive_edit_screen(page: Page) -> None:
+    """Open the drawer of the barber's transaction and pick a category, so the offer shows."""
+    page.goto("/transactions?month=2026-11")
+    page.get_by_role("row").filter(has_text="CLIPPERS BARBER CO").get_by_role(
+        "link", name="Edit transaction"
+    ).click()
+    dialog = page.get_by_role("dialog")
+    dialog.wait_for()
+    dialog.get_by_label("Category").select_option(label="Health & Personal Care")
+    page.get_by_text("Was: Other").wait_for()
 
 
 def _choose_and_read(page: Page, files: list[Path]) -> None:
@@ -126,6 +157,13 @@ def test_screen(name: str, page: Page, live_app: FastAPI, tmp_path: Path) -> Non
         _fail_a_login(page)  # leaves the page on /login with the error showing
     elif name in NEEDS_SEED:
         _drive_import_screen(name, page, _seed(live_app, tmp_path))
+    elif name in NEEDS_BARBER:
+        _seed_with_barber(live_app, tmp_path, teach=name == "categories")
+        log_in_existing(page)
+        if name == "transaction-edit":
+            _drive_edit_screen(page)
+        else:
+            page.goto(DELIVERED[name])
     elif name in NEEDS_HISTORY:
         _seed(live_app, tmp_path)
         log_in_existing(page)

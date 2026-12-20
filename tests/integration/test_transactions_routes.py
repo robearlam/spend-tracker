@@ -140,11 +140,18 @@ def test_each_row_has_an_iso_time_the_formatted_date_and_a_mono_description(
     assert row.child_text("category") == "Other"
 
 
-def test_the_edit_affordance_is_inert_for_now(november: Site) -> None:
+def test_each_editable_row_links_to_its_edit_drawer(november: Site) -> None:
     html = _page(november)
     assert html.count('aria-label="Edit transaction"') == 3  # purchases and the refund
-    assert 'aria-label="Edit transaction" class' in html
-    assert "disabled" in html
+    links = [
+        element
+        for element in elements_with_testid(html, "tx-row")
+        if element.attrs["data-kind"] != "repayment"
+    ]
+    assert len(links) == 3
+    assert '<div id="drawer"></div>' in html
+    assert 'hx-target="#drawer"' in html
+    assert "/edit?next=/transactions" in html
 
 
 def test_the_header_counts_and_sums_spend_without_repayments(november: Site) -> None:

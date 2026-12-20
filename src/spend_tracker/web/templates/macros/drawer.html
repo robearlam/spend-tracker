@@ -1,0 +1,18 @@
+{% from "macros/icons.html" import icon %}
+
+{#- The right-hand drawer shell (design standard): a dialog with a scrim, a 480 px panel (the whole
+    screen on a phone), a header with a close button, and the caller's content below it. The close
+    button and the scrim are links to `close_href`, so they work without JavaScript; app.js turns
+    them into "empty the drawer and give focus back". `labelled_by` is the id of the title. -#}
+{% macro drawer(title, close_href, labelled_by="drawer-title") -%}
+<div role="dialog" aria-modal="true" aria-labelledby="{{ labelled_by }}" data-drawer class="fixed inset-0 z-30 flex justify-end">
+  <a href="{{ close_href }}" data-drawer-close tabindex="-1" aria-hidden="true" class="absolute inset-0 bg-ui-text/40"></a>
+  <div class="drawer-panel relative flex h-full w-full max-w-[480px] flex-col bg-ui-surface shadow-lg max-md:max-w-none">
+    <header class="flex shrink-0 items-center justify-between gap-3 border-b border-ui-border px-6 py-5">
+      <h2 id="{{ labelled_by }}" class="text-xl font-bold leading-tight">{{ title }}</h2>
+      <a href="{{ close_href }}" data-drawer-close aria-label="Close" class="grid size-8 place-items-center rounded-md text-ui-muted hover:bg-ui-surface-muted hover:text-ui-text max-md:size-11">{{ icon("x", 18) }}</a>
+    </header>
+    {{ caller() }}
+  </div>
+</div>
+{%- endmacro %}

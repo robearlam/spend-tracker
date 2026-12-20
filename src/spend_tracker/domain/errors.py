@@ -91,6 +91,18 @@ class IncorrectPasswordError(SpendTrackerError):
         super().__init__("Current password is incorrect")
 
 
+class TransactionNotFoundError(SpendTrackerError):
+    """No such transaction, or one that cannot be edited (a repayment)."""
+
+    def __init__(self) -> None:
+        super().__init__("That transaction doesn't exist")
+
+
+class UnknownCategoryError(SpendTrackerError):
+    def __init__(self) -> None:
+        super().__init__("Choose a category")
+
+
 class NoAccountError(SpendTrackerError):
     def __init__(self) -> None:
         super().__init__("No account exists yet. Open the app in a browser to create one.")

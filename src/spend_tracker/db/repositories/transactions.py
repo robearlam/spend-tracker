@@ -2,8 +2,9 @@
 
 import datetime as dt
 from dataclasses import dataclass
+from typing import Any, cast
 
-from sqlalchemy import ColumnElement, and_, case, func, or_, select
+from sqlalchemy import ColumnElement, CursorResult, and_, case, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from spend_tracker.db.models import Category, Transaction
@@ -128,6 +129,70 @@ def count_and_spend(session: Session, filters: TransactionFilters) -> tuple[int,
         select(func.count(Transaction.id), spend).where(*_conditions(filters))
     ).one()
     return int(count), int(total)
+
+
+def category_counts(session: Session) -> dict[int, int]:
+    """How many transactions each category holds (repayments are never categorised: not counted)."""
+    rows = session.execute(
+        select(Transaction.category_id, func.count(Transaction.id))
+        .where(Transaction.type != TransactionType.REPAYMENT)
+        .group_by(Transaction.category_id)
+    )
+    return {int(row[0]): int(row[1]) for row in rows}
+
+
+def recategorise(
+    session: Session,
+    *,
+    kind: str,
+    value: str,
+    category_id: int,
+    other_id: int,
+    exclude_id: int | None,
+) -> int:
+    """Move the transactions a learned rule matches into ``category_id``; how many moved.
+
+    Never touches the excluded id, a repayment, or a transaction the user categorised by hand.
+    Only transactions still unreviewed or in Other move. ``kind`` is ``merchant`` (the merchant
+    equals ``value``) or ``keyword`` (the printed description contains it, ignoring case).
+    """
+    conditions: list[ColumnElement[bool]] = [
+        Transaction.type != TransactionType.REPAYMENT,
+        Transaction.categorised_by != "user",
+        or_(Transaction.reviewed.is_(False), Transaction.category_id == other_id),
+    ]
+    if exclude_id is not None:
+        conditions.append(Transaction.id != exclude_id)
+    if kind == "merchant":
+        conditions.append(Transaction.merchant == value)
+    else:
+        conditions.append(
+            Transaction.original_description.ilike(_like_pattern(value), escape=_LIKE_ESCAPE)
+        )
+    result = session.execute(
+        update(Transaction)
+        .where(*conditions)
+        .values(category_id=category_id, categorised_by="learned")
+    )
+    return int(cast("CursorResult[Any]", result).rowcount)
+
+
+def get_editable(session: Session, transaction_id: int) -> Transaction | None:
+    """The transaction with this id unless it is missing or a repayment (which has no edit page)."""
+    found = session.get(Transaction, transaction_id)
+    if found is None or found.type == TransactionType.REPAYMENT:
+        return None
+    return found
+
+
+def newest_editable_id(session: Session) -> int | None:
+    """The id of the newest transaction that can be edited, or None."""
+    return session.scalar(
+        select(Transaction.id)
+        .where(Transaction.type != TransactionType.REPAYMENT)
+        .order_by(Transaction.date.desc(), Transaction.id.desc())
+        .limit(1)
+    )
 
 
 def original_row_counts(
