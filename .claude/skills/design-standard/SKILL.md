@@ -1,0 +1,113 @@
+---
+name: design-standard
+description: Spend Tracker's UI (the binding design in factory/design/, tokens, daisyUI/Tailwind usage, components, layout, states), HTTP route and form conventions, data model and CLI surface; use when building or changing any page, template, route, table or command.
+---
+
+# Design standard: Spend Tracker
+
+Decisions: ADR-005 (styling, binding design), ADR-006 (CSP), ADR-004 (data model). Visual target: the PNGs in `factory/design/screens/` (desktop 1440 px, phone 390 px). Read the PNG for the screen you are building before you start, and compare your result with `factory/validate screens` output in `factory/screens/`.
+
+This project has four design kinds: **UI** (main), **HTTP routes and forms**, **data model**, **CLI**.
+
+## 1. UI
+
+### Styling layer
+
+- Tailwind 4 utilities + daisyUI 5 components, compiled from `frontend/app.css`. Colours, type sizes, radii, shadows and spacing come **only** from `frontend/tokens.css` (verbatim copy of `factory/design/tokens.css`) through the `spendtracker` daisyUI theme and `@theme inline` aliases. No hex values, no Tailwind palette colours (`bg-teal-700`, `text-gray-500`) in templates.
+- Use daisyUI components for structure (`btn`, `card`, `table`, `badge`, `input`, `select`, `textarea`, `checkbox`, `modal`/`<dialog>`, `drawer`, `alert`, `toast`, `menu`, `tabs`, `progress`, `join`) and adjust them with token-backed utilities until they match the mockup. Repeated combinations become a Jinja macro in `templates/macros/` (`button`, `card`, `stat_card`, `category_tag`, `tag`, `reason_chip`, `field`, `select_category`, `empty_state`, `month_picker`, `drawer`, `confirm_dialog`, `money`), not copied class strings.
+- Mapping of tokens to roles: primary = `--color-accent` (teal); base-100 = `--color-surface`; base-200 = `--color-bg`; base-300 = `--color-border`; success = `--color-positive`; warning = `--color-warning`; error = `--color-danger`; info = `--color-info`.
+- Category colours: classes `.cat-1` ... `.cat-13` from `--chart-1` ... `--chart-13`; default categories take indexes 1 to 13 in PRD order (Other = 13). A new category is pre-assigned the first unused index, else cycles. Always show a category with its colour dot/pill, everywhere (tables, selects, charts, legends).
+- **Dark mode** follows the system only (`prefers-color-scheme`), through the token swap; no toggle. Never hard-code a colour (exception: white text on the amber nav badge).
+- Fonts: system stack `--font-sans`; descriptions exactly as printed in `--font-mono`. Numbers use `tabular-nums`.
+- CSP: no inline `<script>`, no `style=` attributes, no `hx-on`. Dynamic widths (progress bars, merchant bars) are set by `static/js/app.js` from `data-percent`. Charts are built by `static/js/charts.js` from a `data-chart` JSON attribute and read colours from computed `--chart-N` values.
+
+### Shared frame (all logged-in pages)
+
+- Left sidebar `--sidebar-width` (232 px): brand (teal square icon + "Spend Tracker"), nav: Dashboard, Transactions, Import, Review (+ amber count badge, hidden at 0, `aria-label="Review, 4 to review"`), Insights, Categories & Rules, Settings; active item = accent-soft background + accent text. Footer: "Signed in as **owner**", Log out (POST form with CSRF), `Spend Tracker vX.Y.Z`.
+- 768 to 1023 px: sidebar collapses to 64 px icons only; two-column grids become one column.
+- Under 768 px: sticky 56 px top bar (brand, Review icon with badge, menu button opening the nav as a drawer); single column; tables become lists; version at the bottom of the page; touch targets at least 44 x 44 px.
+- Page header: title (`--text-2xl`, bold) with a one-line muted subtitle where the mockup has one; month picker on the right for Dashboard, Transactions, Insights.
+- Content max widths: 1200 px (Dashboard, Transactions, Insights, Categories & Rules), 960 px (Review, Import), 760 px (Settings), auth cards 400 to 440 px centred. Page padding 32 x 40 px desktop, 16 px phone. Card gaps 24 px desktop, 16 px phone. Spacing on the 4 px scale only.
+
+### Components (from `factory/design/design.md`)
+
+- **Buttons**: primary (teal fill, one per view), secondary (outline: alternatives and Cancel), ghost (text links like "View all transactions ->"). 36 px high on desktop; 40 to 44 px on phones and auth pages. Destructive actions are a secondary button with danger text inside a confirm dialog. HTMX requests show a small spinner in the triggering button and disable it (`hx-indicator`, `hx-disabled-elt="this"`).
+- **Card**: surface, 1 px border, `--radius-lg`, `--shadow-sm`, padding 20 to 24 px; head = title left, context (month, link) right.
+- **Stat card**: label, big number (`--text-3xl` total, `--text-2xl` others), delta chip: spend up = amber chip with ▲, spend down = green chip with ▼.
+- **Table**: uppercase 12 px headers, 1 px row dividers, amounts right-aligned with tabular figures. Repayment rows muted, tagged "Repayment · not counted". Over-budget rows have an amber-soft background.
+- **Category tag**: pill with the category colour dot. **Tags** (small, square): Refund (green), To review (amber), Repayment (grey), Edited (info).
+- **Reason chip**: amber pill with icon, one per flag reason, PRD wording (`Couldn't categorise`, `3× your usual Groceries spend`, `Recurring payment increased 12%`, `First payment to this merchant, over $150`).
+- **Form field**: label above, 36 to 44 px input, 1 px `--color-border-strong`, focus = accent border + `--focus-ring`; hint 12 px below; error hint in `--color-danger`, PRD wording. Selects use the same box with a chevron; category selects show the colour dot.
+- **Rule offer**: accent-soft panel with a checked checkbox and the merchant name/keyword in mono; appears only after the category is changed (see conflicts below for wording).
+- **Alerts**: error (danger-soft, failures only), warning callout (amber, "needs review"), success hero/toast (green). Toasts sit at the top of the content, fade after 8 s, and have Undo where the action can be undone.
+- **Empty state**: centred icon in a soft circle, title, one sentence, one button.
+- **Month picker**: `‹ Month YYYY ›` segmented control; next disabled on the latest month with data; the selected month carries between Dashboard, Transactions and Insights (`?month=2026-11`).
+- **Progress bar** (budgets): 8 px track; teal under budget, amber over (capped at 100 % width) with the words "over budget".
+- **Drawer**: right side, 480 px, scrim; full screen on phones; header with close, sticky footer Cancel / Save. Esc closes; focus returns to the row that opened it.
+- **Charts** (Chart.js): doughnut with total and "N categories" in the centre (negative category totals are excluded from the doughnut and shown in the table); 12-month stacked bars by category with the selected month outlined; legend shows the top 5 categories + "All other categories". Each chart has the category table or a visually hidden table as its text equivalent; a muted skeleton shows until drawn; "No spending in this month" when empty.
+
+### Formatting
+
+- Amounts through the `money` filter only: the user's currency symbol and position, English separators, currency decimals (`$1,234.56`, `€1,234.56`, `¥1,235`). Negatives use the real minus sign: `−$15.00`. Refunds are green with a minus sign and a Refund tag; credits in the import preview show `CR`.
+- Dates through the `date` filter only, in the user's date format.
+- Percentages: one decimal in the category table (`24.7%`), whole numbers in insights and reasons (`12%`).
+
+### Screens and their mockups
+
+| Screen | Route | Mockup |
+|---|---|---|
+| Create account | `/setup` | `screens/create-account.png` |
+| Log in | `/login` | `screens/login.png` |
+| Forgot password help | `/login/forgot` | (no mockup: auth card like login, the command in a mono code block) |
+| Dashboard | `/dashboard` | `screens/dashboard.png`, `screens/dashboard-empty.png`, `screens/dashboard-phone.png` |
+| Transactions | `/transactions` | `screens/transactions.png`, `screens/transactions-phone.png` |
+| Edit transaction drawer | `/transactions/{id}/edit` (HTMX) | `screens/transaction-edit.png` |
+| Import: upload | `/import` | `screens/import-upload.png` |
+| Import: preview | `/import/preview/{id}` | `screens/import-preview.png` |
+| Import: error | `/import` (after upload) | `screens/import-error.png` |
+| Import: done | `/import/done/{batch_id}` | `screens/import-done.png` |
+| Import history | `/import/history` | (no mockup: Transactions table style) |
+| Review | `/review` | `screens/review.png`, `screens/review-empty.png`, `screens/review-phone.png` |
+| Insights | `/insights` | `screens/insights.png`, `screens/insights-phone.png` |
+| Categories & Rules | `/categories` | `screens/categories.png` |
+| Settings | `/settings` | `screens/settings.png` |
+
+States per screen are listed in `factory/design/design.md` ("State shown / other states"); build every listed state.
+
+### Where the PRD and the mockups differ (PRD wins on behaviour and words; keep the mockup's look)
+
+- **Create account and Settings** lack the PRD's Currency (`AUD - Australian dollar`, AUD pre-selected) and Date format fields: add them as form fields in the same style (Create account: after Confirm password; Settings: a "Display" card above Export with a Save button). Prefill rule lives in `static/js/app.js`.
+- **Rule offer wording**: the PRD creates a learned rule from the **merchant name** automatically with a "Just this once" opt-out. Render the panel as: checked checkbox "Always categorise `<MERCHANT NAME>` as **Category**" with the merchant name pre-filled in an editable mono input; unchecking it means "Just this once". Unchanged value = merchant rule; edited value = keyword rule.
+- **Categories & Rules**: rules column header "Merchant or keyword"; also list merchant aliases and allow turning starter rules off; rename/colour edit and drag-and-drop reorder as in the PRD. Delete uses the PRD dialog: `Move 42 transactions and 3 rules from "Fun & Entertainment" to: [Other ▾]`. Other's disabled delete/rename buttons show `Other is used for transactions that don't match a rule`.
+- **Insights**: add the PRD's ranked recommendation list (each with what was found, linked transactions, estimated annual saving, "Not relevant") with the total potential saving at the top, above the mockup's sections; "Suggest budgets" button on the Budgets card. Under 3 months of data show `Import at least 3 months of statements for recommendations`.
+- **Import preview**: add the column-check panel (date column used, balance column found, credit notation; "Use the other date column", "There is no balance column") and the totals mismatch warning (amber callout) inside each file section.
+- **Transaction edit**: date, amount, type, merchant name, category, note are editable; description read-only; `Edited` marker with original values and "Revert to original"; merchant rename asks the PRD's Yes / Just this transaction question in a confirm dialog; Delete with confirmation.
+- **Milestone 1**: the dashboard's review callout, Review nav badge, budgets stat card and top-3 recommendations appear with Features 5 and 7 (milestone 2). Until then the Budgets stat slot shows "Transactions" count.
+
+### Accessibility and motion
+
+- Every interactive element shows `--focus-ring` on `:focus-visible`; everything is reachable by Tab; Esc closes drawers and dialogs.
+- Colour is never the only signal (over budget says "over budget", refunds have a tag and minus sign, flags have text reasons). Text contrast at least 4.5:1 in both themes.
+- Motion: 150 ms ease-out hovers, 200 ms drawer slide, none under `prefers-reduced-motion`. HTMX swaps don't animate.
+
+## 2. HTTP routes and forms
+
+- Server-rendered pages; HTMX for partial updates (drawers, row updates, inline budget save on blur, review cards). Partials return `_<thing>.html` fragments when `HX-Request` is set, full pages otherwise, so every action also works as a plain form post.
+- Pages GET; changes POST with CSRF (`csrf_token` hidden field, `X-CSRF-Token` header for HTMX). Successful form posts redirect (303) to a GET page (post/redirect/get); HTMX posts return the updated fragment and may set `HX-Trigger` for toasts and badge counts.
+- JSON endpoints only where JS needs them (none required now: chart data is embedded in `data-chart`). Health check `GET /healthz` (unauthenticated, returns `ok`, no data).
+- Query parameters: `month=YYYY-MM`, `category=<id>`, `type=purchase|refund|repayment`, `q=<search>`, `page=<n>` (50 per page).
+- Downloads: `GET /settings/export.csv` with `Content-Disposition: attachment; filename="spend-tracker-transactions.csv"`.
+
+## 3. Data model
+
+- Tables and columns per ADR-004. Original vs effective transaction columns; integer `*_minor` money; `DATE` dates; UTC timestamps.
+- Names: singular snake_case tables (`transaction`, `learned_rule`), `id` integer primary keys, `<table>_id` foreign keys with explicit `ondelete`.
+- Every change is an Alembic revision with a descriptive message; data migrations are written by hand inside the revision and are reversible where possible.
+
+## 4. CLI
+
+- One console script `spend-tracker` with subcommands:
+  - `serve [--host 127.0.0.1] [--port 8000]`: run migrations, start uvicorn.
+  - `migrate`: run migrations only.
+  - `reset-password [--username]`: prompt twice with `getpass` (not echoed), validate (PRD messages), set the hash, clear lockout, delete all sessions, print `Password reset. All sessions have been logged out.`; with `--username`, first print `Username: <name>`. Exit code 0 on success, 1 on validation error, 2 on usage error. No account: `No account exists yet. Open the app in a browser to create one.` exit 1.
+- Messages go to stdout, errors to stderr; never print transaction data.
