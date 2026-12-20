@@ -218,6 +218,140 @@ document.addEventListener("submit", (event) => {
   zone?.classList.add("pointer-events-none", "opacity-60");
 });
 
+// Drawers (transaction edit). A page holds an empty <div id="drawer">; a link with data-drawer-open
+// loads the drawer into it with HTMX. Without JavaScript the same link opens a plain page.
+//   [data-drawer]          the dialog the server rendered     [data-drawer-close]  close (a link)
+//   [data-drawer-open]     the control that opened it: it gets focus back when the drawer closes
+// Closing empties #drawer, so nothing is left behind and the page underneath never reloads.
+let drawerOpener = null;
+
+function drawerRoot() {
+  return document.getElementById("drawer");
+}
+
+function openDrawerElement() {
+  return drawerRoot()?.querySelector("[data-drawer]") ?? null;
+}
+
+function closeDrawer() {
+  const root = drawerRoot();
+  if (!root || !openDrawerElement()) {
+    return;
+  }
+  root.replaceChildren();
+  if (drawerOpener instanceof HTMLElement && drawerOpener.isConnected) {
+    drawerOpener.focus();
+  }
+  drawerOpener = null;
+}
+
+document.addEventListener("htmx:beforeRequest", (event) => {
+  const source = event.detail?.elt;
+  if (source instanceof Element && source.matches("[data-drawer-open]")) {
+    drawerOpener = source;
+  }
+});
+
+document.addEventListener("click", (event) => {
+  const target = event.target;
+  const close = target instanceof Element ? target.closest("[data-drawer-close]") : null;
+  if (close && close.closest("#drawer")) {
+    event.preventDefault();
+    closeDrawer();
+  }
+});
+
+function focusable(container) {
+  return Array.from(
+    container.querySelectorAll(
+      "a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled])",
+    ),
+  ).filter((element) => element instanceof HTMLElement && element.offsetParent !== null);
+}
+
+document.addEventListener("keydown", (event) => {
+  const dialog = openDrawerElement();
+  if (!dialog) {
+    return;
+  }
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeDrawer();
+    return;
+  }
+  if (event.key === "Tab") {
+    const items = focusable(dialog);
+    if (items.length === 0) {
+      return;
+    }
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+});
+
+// The edit form: the category picker's dot follows the choice, and once the category differs from
+// the saved one the form shows "Was: <old>" and the rule offer. Without JavaScript the offer is
+// always shown (the server ignores it while the category is unchanged).
+//   [data-category-select]  the <select> (data-original-value / data-original-name)
+//   [data-category-dot]     its colour dot      [data-category-was]  the "Was: ..." line
+//   [data-rule-offer]       the rule panel      [data-offer-category]  the category named in it
+function syncEditForm(form) {
+  const select = form.querySelector("[data-category-select]");
+  if (!(select instanceof HTMLSelectElement)) {
+    return;
+  }
+  const option = select.selectedOptions[0];
+  const dot = form.querySelector("[data-category-dot]");
+  if (dot && option?.dataset.colour) {
+    dot.className = dot.className.replace(/\bcat-\d+\b/, `cat-${option.dataset.colour}`);
+  }
+  const changed = select.value !== select.dataset.originalValue;
+  const was = form.querySelector("[data-category-was]");
+  if (was instanceof HTMLElement) {
+    was.hidden = !changed;
+  }
+  const offer = form.querySelector("[data-rule-offer]");
+  if (offer instanceof HTMLElement) {
+    offer.hidden = !changed;
+    const name = offer.querySelector("[data-offer-category]");
+    if (name && option) {
+      name.textContent = option.textContent;
+    }
+  }
+}
+
+function initEditForms(root) {
+  root.querySelectorAll("[data-edit-form]").forEach(syncEditForm);
+  const dialog = root.querySelector("[data-drawer]");
+  const select = dialog?.querySelector("[data-category-select]");
+  if (select instanceof HTMLElement) {
+    select.focus();
+  }
+}
+
+document.addEventListener("change", (event) => {
+  const target = event.target;
+  if (target instanceof HTMLSelectElement && target.matches("[data-category-select]") && target.form) {
+    syncEditForm(target.form);
+  }
+});
+
+document.addEventListener("htmx:afterSettle", (event) => {
+  const target = event.target;
+  if (target instanceof Element) {
+    initEditForms(target);
+  }
+});
+
+document.querySelectorAll("[data-edit-form]").forEach(syncEditForm);
+
 // Password hint: "At least 12 characters" turns into "16 characters (at least 12)" with a tick
 // while the password is long enough. [data-password-input] is the field; [data-password-hint]
 // the hint, holding [data-hint-icon] and [data-hint-text] and the data-default-text to restore.

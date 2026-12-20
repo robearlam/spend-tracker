@@ -3,7 +3,7 @@
 import datetime as dt
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, Date, ForeignKey, Index, String, Text
+from sqlalchemy import JSON, Boolean, Date, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from spend_tracker.db.types import UtcDateTime
@@ -108,6 +108,32 @@ class Transaction(Base):
     categorised_by: Mapped[str] = mapped_column(String(16), default="none")
     reviewed: Mapped[bool] = mapped_column(Boolean, default=False)
     import_batch_id: Mapped[int] = mapped_column(ForeignKey("import_batch.id", ondelete="CASCADE"))
+
+
+class LearnedRule(Base):
+    """A rule the user taught: a merchant name (exact) or a keyword (contained in the description).
+    ``value`` is upper case and single-spaced."""
+
+    __tablename__ = "learned_rule"
+    __table_args__ = (UniqueConstraint("kind", "value"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    value: Mapped[str] = mapped_column(String(255))
+    category_id: Mapped[int] = mapped_column(ForeignKey("category.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class StarterRuleSetting(Base):
+    """What the user changed about a shipped starter rule. No row: enabled, default category."""
+
+    __tablename__ = "starter_rule_setting"
+
+    rule_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    category_id: Mapped[int | None] = mapped_column(
+        ForeignKey("category.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class StatementLayout(Base):

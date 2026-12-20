@@ -25,7 +25,7 @@ from spend_tracker.domain.errors import (
 )
 from spend_tracker.domain.statement_reader.models import ExtractedPage
 from spend_tracker.domain.transaction_type import TransactionType
-from spend_tracker.services import auth, imports
+from spend_tracker.services import auth, imports, rules
 from spend_tracker.services.imports import StatementUpload
 from spend_tracker.services.session import Session
 from tests.fakes.clock import FakeClock
@@ -755,3 +755,78 @@ def test_a_totals_warning_counts_the_duplicate_rows_too(
 @pytest.mark.usefixtures("account")
 def test_display_settings_come_from_the_account(db_session: Session) -> None:
     assert imports.display_settings(db_session) == imports.DisplaySettings("AUD", "DD/MM/YYYY")
+
+
+# -- categorising on import ---------------------------------------------------------------------
+
+CATEGORISED = [
+    "2026-11-02  WOOLWORTHS 1234 SYDNEY  54.20",
+    "2026-11-03  NETFLIX.COM  16.99",
+    "2026-11-04  EXAMPLE CAFE HILLTON  5.50",
+    "2026-11-10  PAYMENT - THANK YOU  -500.00",
+]
+
+
+def _by_description(session: Session) -> dict[str, tuple[str, str]]:
+    rows = session.execute(
+        select(
+            Transaction.original_description,
+            Category.name,
+            Transaction.categorised_by,
+        ).join(Category, Category.id == Transaction.category_id)
+    )
+    return {description: (name, by) for description, name, by in rows}
+
+
+@pytest.mark.usefixtures("account")
+def test_the_preview_shows_each_rows_predicted_category(
+    db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = _pages(*CATEGORISED)
+
+    view = _preview(db_session, fake_clock, fake_pdf, _upload())
+
+    [file] = view.files
+    assert [(r.category.name if r.category else None, r.categorised_by) for r in file.rows] == [
+        ("Groceries", "starter"),
+        ("Subscriptions", "starter"),
+        ("Other", "none"),
+        ("Other", "none"),
+    ]
+
+
+@pytest.mark.usefixtures("account")
+def test_confirmed_rows_carry_starter_and_none_categories(
+    db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = _pages(*CATEGORISED)
+    view = _preview(db_session, fake_clock, fake_pdf, _upload())
+    assert view.preview_id is not None
+
+    imports.confirm_import(db_session, fake_clock, view.preview_id)
+
+    assert _by_description(db_session) == {
+        "WOOLWORTHS 1234 SYDNEY": ("Groceries", "starter"),
+        "NETFLIX.COM": ("Subscriptions", "starter"),
+        "EXAMPLE CAFE HILLTON": ("Other", "none"),
+        "PAYMENT - THANK YOU": ("Other", "none"),
+    }
+
+
+@pytest.mark.usefixtures("account")
+def test_a_rule_learned_between_preview_and_confirm_applies(
+    db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = _pages(*CATEGORISED)
+    view = _preview(db_session, fake_clock, fake_pdf, _upload())
+    assert view.preview_id is not None
+    fun = db_session.scalars(select(Category).where(Category.name == "Fun & Entertainment")).one()
+    rules.learn_rule(db_session, fake_clock, merchant="NETFLIX.COM", keyword="", category_id=fun.id)
+    db_session.commit()
+
+    refreshed = imports.get_preview(db_session, fake_clock, view.preview_id)
+    imports.confirm_import(db_session, fake_clock, view.preview_id)
+
+    names = [r.category.name for r in refreshed.files[0].rows if r.category]
+    assert names[1] == "Fun & Entertainment"
+    assert _by_description(db_session)["NETFLIX.COM"] == ("Fun & Entertainment", "learned")

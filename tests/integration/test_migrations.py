@@ -73,6 +73,47 @@ def test_statement_layout_has_a_unique_signature_and_nullable_overrides(tmp_path
     engine.dispose()
 
 
+def test_learned_rule_has_a_unique_kind_and_value_and_restricts_category_deletes(
+    tmp_path: Path,
+) -> None:
+    engine = make_engine(tmp_path / "test.db")
+    upgrade_head(engine)
+    inspector = inspect(engine)
+    uniques = inspector.get_unique_constraints("learned_rule")
+    assert {tuple(u["column_names"]) for u in uniques} == {("kind", "value")}
+    keys = inspector.get_foreign_keys("learned_rule")
+    assert [(k["referred_table"], k["options"].get("ondelete")) for k in keys] == [
+        ("category", "RESTRICT")
+    ]
+    columns = {c["name"]: c["nullable"] for c in inspector.get_columns("learned_rule")}
+    assert columns == {
+        "id": False,
+        "kind": False,
+        "value": False,
+        "category_id": False,
+        "created_at": False,
+    }
+    engine.dispose()
+
+
+def test_starter_rule_setting_is_keyed_by_the_rule_and_its_override_is_nullable(
+    tmp_path: Path,
+) -> None:
+    engine = make_engine(tmp_path / "test.db")
+    upgrade_head(engine)
+    inspector = inspect(engine)
+    assert inspector.get_pk_constraint("starter_rule_setting")["constrained_columns"] == [
+        "rule_key"
+    ]
+    columns = {c["name"]: c["nullable"] for c in inspector.get_columns("starter_rule_setting")}
+    assert columns == {"rule_key": False, "enabled": False, "category_id": True}
+    keys = inspector.get_foreign_keys("starter_rule_setting")
+    assert [(k["referred_table"], k["options"].get("ondelete")) for k in keys] == [
+        ("category", "SET NULL")
+    ]
+    engine.dispose()
+
+
 def test_upgrade_head_can_run_twice(tmp_path: Path) -> None:
     engine = make_engine(tmp_path / "test.db")
     upgrade_head(engine)

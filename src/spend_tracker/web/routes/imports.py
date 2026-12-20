@@ -81,7 +81,6 @@ def preview_page(request: Request, session: SessionDep, preview_id: str) -> Resp
         {
             "active": "import",
             "view": view,
-            "category": imports.import_category(session),
             "unreadable_message": UnreadablePdfError().message,
             "currency": settings.currency,
             "date_format": settings.date_format,

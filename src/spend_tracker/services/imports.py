@@ -15,9 +15,10 @@ from typing import Any, cast
 from sqlalchemy import ColumnElement, CursorResult, delete, insert, select
 from sqlalchemy.orm import Session
 
-from spend_tracker.db.models import Account, Category, ImportBatch, PendingImport, Transaction
+from spend_tracker.db.models import Account, ImportBatch, PendingImport, Transaction
 from spend_tracker.db.repositories import layouts as layout_store
 from spend_tracker.db.repositories import transactions as transaction_queries
+from spend_tracker.domain.categorisation import CategorisedBy
 from spend_tracker.domain.duplicates import RowKey, duplicate_flags, row_key
 from spend_tracker.domain.errors import (
     NoFilesError,
@@ -43,12 +44,12 @@ from spend_tracker.domain.statement_reader import (
 )
 from spend_tracker.domain.thresholds import MAX_UPLOAD_FILES, PENDING_IMPORT_MINUTES
 from spend_tracker.domain.transaction_type import TransactionType
+from spend_tracker.services import rules
 from spend_tracker.services.ports import Clock, PdfExtractor
 
 logger = logging.getLogger(__name__)
 
 PDF_HEADER = b"%PDF-"
-CATEGORISED_BY_NONE = "none"
 _PREVIEW_ID_BYTES = 18  # token_urlsafe(18) is 24 characters, inside the 32 of the column
 
 
@@ -67,12 +68,26 @@ class DisplaySettings:
 
 
 @dataclass(frozen=True, slots=True)
+class CategoryTag:
+    """A category as a tag shows it: its name and the palette index of its colour."""
+
+    id: int
+    name: str
+    colour_index: int
+
+
+@dataclass(frozen=True, slots=True)
 class PreviewRow:
+    """A row to import. ``category`` is the one the rules give it now; it is worked out when the
+    preview is shown and again at confirm, never stored in the pending import."""
+
     date: dt.date
     description: str
     amount_minor: int
     type: TransactionType
     merchant: str
+    category: CategoryTag | None = None
+    categorised_by: CategorisedBy = CategorisedBy.NONE
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,24 +203,10 @@ class RecentImport:
     imported_count: int
 
 
-@dataclass(frozen=True, slots=True)
-class CategoryTag:
-    """A category as a tag shows it: its name and the palette index of its colour."""
-
-    name: str
-    colour_index: int
-
-
 def display_settings(session: Session) -> DisplaySettings:
     """The account's currency and date format (the account exists: pages are behind login)."""
     account = session.scalars(select(Account).limit(1)).one()
     return DisplaySettings(currency=account.currency, date_format=account.date_format)
-
-
-def import_category(session: Session) -> CategoryTag:
-    """The category every imported transaction starts in: the one marked ``is_other``."""
-    other = session.scalars(select(Category).where(Category.is_other)).one()
-    return CategoryTag(name=other.name, colour_index=other.colour_index)
 
 
 # -- reading uploads ----------------------------------------------------------------------------
@@ -299,6 +300,13 @@ def _file_from_result(name: str, result: StatementReadResult, held: HeldReading)
     )
 
 
+def _tag(row: PreviewRow) -> CategoryTag:
+    """The category of a row that has been through ``_classify``."""
+    if row.category is None:
+        raise ValueError("A row must be classified before it is saved")
+    return row.category
+
+
 def _delete_pending(session: Session, *conditions: ColumnElement[bool]) -> int:
     """Delete the pending imports matching ``conditions``; how many rows went."""
     result = cast("CursorResult[Any]", session.execute(delete(PendingImport).where(*conditions)))
@@ -334,10 +342,21 @@ def _classify(session: Session, files: list[PreviewFile]) -> list[PreviewFile]:
         existing[key] = existing.get(key, 0) + count
     flags = duplicate_flags([key for _, _, key in keyed], existing)
 
+    categoriser = rules.load_categoriser(session)
     fresh: dict[int, list[PreviewRow]] = {}
     skipped: dict[int, list[PreviewRow]] = {}
     for (file_index, row, _), is_duplicate in zip(keyed, flags, strict=True):
-        (skipped if is_duplicate else fresh).setdefault(file_index, []).append(row)
+        if is_duplicate:
+            skipped.setdefault(file_index, []).append(row)
+            continue
+        assigned = categoriser.assign(row.description, row.merchant, row.type)
+        fresh.setdefault(file_index, []).append(
+            replace(
+                row,
+                category=CategoryTag(assigned.category_id, assigned.name, assigned.colour_index),
+                categorised_by=assigned.categorised_by,
+            )
+        )
     return [
         file
         if file.unreadable
@@ -617,7 +636,6 @@ def confirm_import(session: Session, clock: Clock, preview_id: str) -> int:
     if _delete_pending(session, PendingImport.id == preview_id) != 1:
         raise PreviewExpiredError  # someone confirmed it a moment ago
 
-    other_id = session.scalars(select(Category.id).where(Category.is_other)).one()
     periods = [file.period for file in files if file.period]
     batch = ImportBatch(
         created_at=clock.now(),
@@ -641,10 +659,10 @@ def confirm_import(session: Session, clock: Clock, preview_id: str) -> int:
                 "amount_minor": row.amount_minor,
                 "type": str(row.type),
                 "merchant": row.merchant,
-                "category_id": other_id,
+                "category_id": _tag(row).id,
                 "note": None,
                 "edited": False,
-                "categorised_by": CATEGORISED_BY_NONE,
+                "categorised_by": str(row.categorised_by),
                 "reviewed": False,
                 "import_batch_id": batch.id,
             }

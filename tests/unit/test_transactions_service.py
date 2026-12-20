@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from spend_tracker.db.models import Category, ImportBatch, Transaction
 from spend_tracker.domain.thresholds import TRANSACTIONS_PAGE_SIZE
-from spend_tracker.services import auth, transactions
+from spend_tracker.services import auth, paging, transactions
 from spend_tracker.services.session import Session
 from spend_tracker.services.transactions import TransactionList
 
@@ -291,7 +291,7 @@ def test_the_footer_counts_read_as_first_to_last_of_total(seeded: Session) -> No
 def test_the_page_window_elides_gaps(
     page: int, page_count: int, window: tuple[int | None, ...]
 ) -> None:
-    assert transactions._window(page, page_count) == window
+    assert paging.window(page, page_count) == window
 
 
 def test_rows_carry_the_category_and_the_printed_description(seeded: Session) -> None:

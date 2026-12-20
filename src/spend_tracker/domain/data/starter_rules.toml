@@ -1,0 +1,420 @@
+# Starter rules: well-known global brands and nationally known Australian merchants, each mapped to
+# a default category. Keywords are matched as whole words, ignoring case. The longest matching
+# keyword wins, so "UBER EATS" beats "UBER". The user's own (learned) rules are always checked first.
+#
+# Keep this list free of bank, card issuer, local and personal names. `key` is stable: user
+# settings refer to it, so never reuse or rename one.
+
+# -- Groceries ---------------------------------------------------------------------------------
+
+[[rule]]
+key = "woolworths"
+keyword = "WOOLWORTHS"
+category = "groceries"
+
+[[rule]]
+key = "coles"
+keyword = "COLES"
+category = "groceries"
+
+[[rule]]
+key = "aldi"
+keyword = "ALDI"
+category = "groceries"
+
+[[rule]]
+key = "iga"
+keyword = "IGA"
+category = "groceries"
+
+# -- Eating out & takeaway ---------------------------------------------------------------------
+
+[[rule]]
+key = "mcdonalds_apostrophe"
+keyword = "MCDONALD'S"
+category = "eating_out"
+
+[[rule]]
+key = "mcdonalds"
+keyword = "MCDONALDS"
+category = "eating_out"
+
+[[rule]]
+key = "kfc"
+keyword = "KFC"
+category = "eating_out"
+
+[[rule]]
+key = "dominos_apostrophe"
+keyword = "DOMINO'S"
+category = "eating_out"
+
+[[rule]]
+key = "dominos"
+keyword = "DOMINOS"
+category = "eating_out"
+
+[[rule]]
+key = "uber_eats"
+keyword = "UBER EATS"
+category = "eating_out"
+
+[[rule]]
+key = "doordash"
+keyword = "DOORDASH"
+category = "eating_out"
+
+[[rule]]
+key = "menulog"
+keyword = "MENULOG"
+category = "eating_out"
+
+[[rule]]
+key = "hungry_jacks_apostrophe"
+keyword = "HUNGRY JACK'S"
+category = "eating_out"
+
+[[rule]]
+key = "hungry_jacks"
+keyword = "HUNGRY JACKS"
+category = "eating_out"
+
+[[rule]]
+key = "subway"
+keyword = "SUBWAY"
+category = "eating_out"
+
+[[rule]]
+key = "starbucks"
+keyword = "STARBUCKS"
+category = "eating_out"
+
+[[rule]]
+key = "red_rooster"
+keyword = "RED ROOSTER"
+category = "eating_out"
+
+[[rule]]
+key = "guzman_y_gomez"
+keyword = "GUZMAN Y GOMEZ"
+category = "eating_out"
+
+# -- Bills & utilities -------------------------------------------------------------------------
+
+[[rule]]
+key = "telstra"
+keyword = "TELSTRA"
+category = "bills_utilities"
+
+[[rule]]
+key = "optus"
+keyword = "OPTUS"
+category = "bills_utilities"
+
+[[rule]]
+key = "vodafone"
+keyword = "VODAFONE"
+category = "bills_utilities"
+
+[[rule]]
+key = "tpg"
+keyword = "TPG"
+category = "bills_utilities"
+
+[[rule]]
+key = "origin_energy"
+keyword = "ORIGIN ENERGY"
+category = "bills_utilities"
+
+[[rule]]
+key = "agl"
+keyword = "AGL"
+category = "bills_utilities"
+
+# -- Subscriptions -----------------------------------------------------------------------------
+
+[[rule]]
+key = "netflix"
+keyword = "NETFLIX"
+category = "subscriptions"
+
+[[rule]]
+key = "spotify"
+keyword = "SPOTIFY"
+category = "subscriptions"
+
+[[rule]]
+key = "stan"
+keyword = "STAN"
+category = "subscriptions"
+
+[[rule]]
+key = "disney_plus"
+keyword = "DISNEY+"
+category = "subscriptions"
+
+[[rule]]
+key = "binge"
+keyword = "BINGE"
+category = "subscriptions"
+
+[[rule]]
+key = "kayo"
+keyword = "KAYO"
+category = "subscriptions"
+
+[[rule]]
+key = "amazon_prime"
+keyword = "AMAZON PRIME"
+category = "subscriptions"
+
+[[rule]]
+key = "youtube"
+keyword = "YOUTUBE"
+category = "subscriptions"
+
+[[rule]]
+key = "apple"
+keyword = "APPLE"
+category = "subscriptions"
+
+[[rule]]
+key = "google"
+keyword = "GOOGLE"
+category = "subscriptions"
+
+[[rule]]
+key = "microsoft"
+keyword = "MICROSOFT"
+category = "subscriptions"
+
+[[rule]]
+key = "adobe"
+keyword = "ADOBE"
+category = "subscriptions"
+
+[[rule]]
+key = "dropbox"
+keyword = "DROPBOX"
+category = "subscriptions"
+
+# -- Transport & fuel --------------------------------------------------------------------------
+
+[[rule]]
+key = "ampol"
+keyword = "AMPOL"
+category = "transport_fuel"
+
+[[rule]]
+key = "bp"
+keyword = "BP"
+category = "transport_fuel"
+
+[[rule]]
+key = "shell"
+keyword = "SHELL"
+category = "transport_fuel"
+
+[[rule]]
+key = "caltex"
+keyword = "CALTEX"
+category = "transport_fuel"
+
+[[rule]]
+key = "united_petroleum"
+keyword = "UNITED PETROLEUM"
+category = "transport_fuel"
+
+[[rule]]
+key = "uber"
+keyword = "UBER"
+category = "transport_fuel"
+
+[[rule]]
+key = "didi"
+keyword = "DIDI"
+category = "transport_fuel"
+
+[[rule]]
+key = "linkt"
+keyword = "LINKT"
+category = "transport_fuel"
+
+# -- Home & maintenance ------------------------------------------------------------------------
+
+[[rule]]
+key = "bunnings"
+keyword = "BUNNINGS"
+category = "home_maintenance"
+
+[[rule]]
+key = "mitre_10"
+keyword = "MITRE 10"
+category = "home_maintenance"
+
+[[rule]]
+key = "ikea"
+keyword = "IKEA"
+category = "home_maintenance"
+
+# -- Shopping ----------------------------------------------------------------------------------
+
+[[rule]]
+key = "amazon"
+keyword = "AMAZON"
+category = "shopping"
+
+[[rule]]
+key = "kmart"
+keyword = "KMART"
+category = "shopping"
+
+[[rule]]
+key = "officeworks"
+keyword = "OFFICEWORKS"
+category = "shopping"
+
+[[rule]]
+key = "target"
+keyword = "TARGET"
+category = "shopping"
+
+[[rule]]
+key = "big_w"
+keyword = "BIG W"
+category = "shopping"
+
+[[rule]]
+key = "myer"
+keyword = "MYER"
+category = "shopping"
+
+[[rule]]
+key = "ebay"
+keyword = "EBAY"
+category = "shopping"
+
+[[rule]]
+key = "jb_hi_fi"
+keyword = "JB HI-FI"
+category = "shopping"
+
+# -- Fun & entertainment -----------------------------------------------------------------------
+
+[[rule]]
+key = "hoyts"
+keyword = "HOYTS"
+category = "fun_entertainment"
+
+[[rule]]
+key = "event_cinemas"
+keyword = "EVENT CINEMAS"
+category = "fun_entertainment"
+
+[[rule]]
+key = "ticketek"
+keyword = "TICKETEK"
+category = "fun_entertainment"
+
+[[rule]]
+key = "playstation"
+keyword = "PLAYSTATION"
+category = "fun_entertainment"
+
+[[rule]]
+key = "nintendo"
+keyword = "NINTENDO"
+category = "fun_entertainment"
+
+# -- Health & personal care --------------------------------------------------------------------
+
+[[rule]]
+key = "chemist_warehouse"
+keyword = "CHEMIST WAREHOUSE"
+category = "health_personal_care"
+
+[[rule]]
+key = "priceline"
+keyword = "PRICELINE"
+category = "health_personal_care"
+
+# -- Travel & holidays -------------------------------------------------------------------------
+
+[[rule]]
+key = "airbnb"
+keyword = "AIRBNB"
+category = "travel_holidays"
+
+[[rule]]
+key = "qantas"
+keyword = "QANTAS"
+category = "travel_holidays"
+
+[[rule]]
+key = "jetstar"
+keyword = "JETSTAR"
+category = "travel_holidays"
+
+[[rule]]
+key = "virgin_australia"
+keyword = "VIRGIN AUSTRALIA"
+category = "travel_holidays"
+
+[[rule]]
+key = "booking_com"
+keyword = "BOOKING.COM"
+category = "travel_holidays"
+
+[[rule]]
+key = "expedia"
+keyword = "EXPEDIA"
+category = "travel_holidays"
+
+# -- Gifts & charity ---------------------------------------------------------------------------
+
+[[rule]]
+key = "red_cross"
+keyword = "RED CROSS"
+category = "gifts_charity"
+
+[[rule]]
+key = "salvation_army"
+keyword = "SALVATION ARMY"
+category = "gifts_charity"
+
+[[rule]]
+key = "unicef"
+keyword = "UNICEF"
+category = "gifts_charity"
+
+[[rule]]
+key = "oxfam"
+keyword = "OXFAM"
+category = "gifts_charity"
+
+# -- Fees & interest ---------------------------------------------------------------------------
+
+[[rule]]
+key = "annual_fee"
+keyword = "ANNUAL FEE"
+category = "fees_interest"
+
+[[rule]]
+key = "late_payment_fee"
+keyword = "LATE PAYMENT FEE"
+category = "fees_interest"
+
+[[rule]]
+key = "interest_charge"
+keyword = "INTEREST CHARGE"
+category = "fees_interest"
+
+[[rule]]
+key = "interest_charges"
+keyword = "INTEREST CHARGES"
+category = "fees_interest"
+
+[[rule]]
+key = "overseas_transaction_fee"
+keyword = "OVERSEAS TRANSACTION FEE"
+category = "fees_interest"

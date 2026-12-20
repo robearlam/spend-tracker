@@ -87,6 +87,41 @@ def form_with_field(html: str, name: str, value: str) -> dict[str, str]:
     raise AssertionError(f"No form with {name}={value!r} on the page")
 
 
+class _TextareaFinder(HTMLParser):
+    def __init__(self, name: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self._name = name
+        self._inside = False
+        self._parts: list[str] = []
+        self.found = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "textarea" and not self.found and dict(attrs).get("name") == self._name:
+            self._inside = True
+            self.found = True
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "textarea":
+            self._inside = False
+
+    def handle_data(self, data: str) -> None:
+        if self._inside:
+            self._parts.append(data)
+
+    @property
+    def value(self) -> str:
+        return "".join(self._parts)
+
+
+def textarea_value(html: str, name: str) -> str:
+    """The text inside the ``<textarea name=...>`` on a page (e.g. the edit drawer's note)."""
+    finder = _TextareaFinder(name)
+    finder.feed(html)
+    if not finder.found:
+        raise AssertionError(f"No textarea named {name!r} on the page")
+    return finder.value
+
+
 class _AttributeFinder(HTMLParser):
     def __init__(self, tag: str, attribute: str) -> None:
         super().__init__(convert_charrefs=True)

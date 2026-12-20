@@ -40,6 +40,9 @@ USERNAME = "owner"
 PASSWORD = "correct-horse-1234"  # noqa: S105
 NEW_PASSWORD = "new-password-123"  # noqa: S105
 
+# Where the edit drawer returns to after a save: every month, so the driver reads every row.
+EDIT_RETURN = "/transactions?month=all"
+
 AppFactory = Callable[..., TestClient]
 
 
@@ -424,8 +427,35 @@ class Site:
         note: str | None = None,
     ) -> str:
         """Save the edit drawer; returns the page text. ``rename_all`` answers the merchant
-        rename question (Yes / Just this transaction) and is required with ``merchant``."""
-        raise pending("Feature 4 and 8, editing transactions")
+        rename question (Yes / Just this transaction) and is required with ``merchant``.
+
+        The category and note are delivered (T009); the date, amount, type and merchant fields
+        arrive with the editing task (T012). The rule offer stays ticked (its keyword is the
+        merchant, as the drawer pre-fills it) unless ``just_this_once``."""
+        if any(value is not None for value in (date_, amount, kind, merchant, rename_all)):
+            raise pending("Feature 8, editing transactions (T012)")
+        page = self.client.get(
+            f"/transactions/{row.id}/edit", params={"next": EDIT_RETURN}, follow_redirects=False
+        )
+        assert page.status_code == 200, f"No edit drawer for transaction {row.id}"
+        html = page.text
+        options = select_options(html, "category_id")
+        by_label = {label: value for value, label, _ in options}
+        current = next(value for value, _, selected in options if selected)
+        data = {
+            "csrf_token": form_value(html, "csrf_token"),
+            "next": form_value(html, "next"),
+            "category_id": by_label[category] if category else current,
+            "rule_keyword": form_value(html, "rule_keyword"),
+        }
+        if note is not None:
+            data["note"] = note
+        if not just_this_once:
+            data["remember_rule"] = "on"
+        response: Response = self.client.post(
+            f"/transactions/{row.id}/edit", data=data, follow_redirects=True
+        )
+        return visible_text(response.text)
 
     def rename_merchant_prompt(self, row: TxRow, new_name: str) -> str:
         """The question asked when a merchant name is changed."""
@@ -441,11 +471,18 @@ class Site:
 
     def categories(self) -> list[str]:
         """Category names in their order on the Categories & Rules page."""
-        raise pending("Feature 4, categories page")
+        html = self.client.get("/categories", follow_redirects=False).text
+        return [element.text for element in elements_with_testid(html, "category-name")]
 
     def category_options(self) -> list[str]:
-        """The names offered by the category picker in the transaction edit drawer."""
-        raise pending("Feature 4, categories page")
+        """The names offered by the category picker in the transaction edit drawer.
+
+        The drawer belongs to a transaction, so this opens the newest one that can be edited
+        (a test that calls it must have imported something first)."""
+        rows = [row for row in self.transactions() if row.kind != "Repayment"]
+        assert rows, "category_options() needs at least one editable transaction"
+        page = self.client.get(f"/transactions/{rows[0].id}/edit", follow_redirects=False)
+        return [label for _, label, _ in select_options(page.text, "category_id")]
 
     def category_colours(self) -> dict[str, str]:
         raise pending("Feature 4, categories page")
@@ -468,7 +505,23 @@ class Site:
 
     def rules(self) -> list[RuleRow]:
         """Starter and learned rules as listed on the Categories & Rules page."""
-        raise pending("Feature 4, rules")
+        rows: list[RuleRow] = []
+        response = self.client.get("/categories?source=all", follow_redirects=False)
+        while True:
+            for element in elements_with_testid(response.text, "rule-row"):
+                matches = element.child_text("rule-matches")
+                rows.append(
+                    RuleRow(
+                        source=element.child_text("rule-source"),
+                        keyword=element.child_text("rule-keyword"),
+                        category=element.child_text("rule-category"),
+                        matches=int(matches.replace(",", "")) if matches else 0,
+                    )
+                )
+            next_page = rel_href(response.text, "next")
+            if next_page is None:
+                return rows
+            response = self.client.get(next_page, follow_redirects=False)
 
     # -- review and insights (pending: Feature 5 and 7) -------------------------------------
 

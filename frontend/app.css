@@ -113,6 +113,20 @@
 .cat-12 { --cat-color: var(--chart-12); }
 .cat-13 { --cat-color: var(--chart-13); }
 
+/* The drawer slides in from the right in 200 ms; people who ask for less motion get none. */
+@keyframes drawer-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+.drawer-panel {
+  animation: drawer-in 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer-panel { animation: none; }
+}
+
 .cat-dot {
   display: inline-block;
   width: 10px;

@@ -1,0 +1,6 @@
+{#- The edit drawer, swapped into `<div id="drawer">` of the transactions list. The route sets
+    `in_drawer` so the form posts with HTMX and its Cancel link closes the drawer. -#}
+{% from "macros/drawer.html" import drawer %}
+{% call drawer("Edit transaction", next_url) %}
+{% include "transactions/_edit_form.html" %}
+{% endcall %}
