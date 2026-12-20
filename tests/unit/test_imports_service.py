@@ -600,6 +600,7 @@ def test_confirm_stores_a_corrected_layout_once_and_the_next_upload_uses_it(
     [layout] = db_session.scalars(select(StatementLayout)).all()
     assert (layout.date_choice, layout.has_balance_column) == ("later", None)
 
+    fake_pdf.pages = [ExtractedPage(1, [line.replace("EXAMPLE", "SAMPLE") for line in A_LINES])]
     second = _preview(db_session, fake_clock, fake_pdf, _upload("december.pdf"))
     assert second.files[0].rows[0].date == date(2026, 11, 3)
     assert second.files[0].held is not None
@@ -625,6 +626,130 @@ def test_the_import_path_logs_counts_only(
     assert "Import confirmed: batch 1, 4 transactions" in text
     for secret in ("secret-name", "PROVIDORE", "84.25", "8425", "%PDF"):
         assert secret not in text
+
+
+CAFE = "2026-12-05  EXAMPLE CAFE HILLTON  5.50"
+
+
+def _import_cafes(
+    session: Session, clock: FakeClock, fake_pdf: FakePdfExtractor, count: int
+) -> None:
+    fake_pdf.pages = _pages(*[CAFE] * count)
+    view = _preview(session, clock, fake_pdf, _upload())
+    assert view.preview_id is not None
+    imports.confirm_import(session, clock, view.preview_id)
+
+
+@pytest.mark.usefixtures("account")
+def test_a_second_preview_of_the_same_file_is_all_duplicates_and_cannot_be_confirmed(
+    db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = _pages(PERIOD, *NOVEMBER)
+    first = _preview(db_session, fake_clock, fake_pdf, _upload())
+    assert first.preview_id is not None
+    imports.confirm_import(db_session, fake_clock, first.preview_id)
+
+    second = _preview(db_session, fake_clock, fake_pdf, _upload())
+
+    assert second.to_import_count == 0
+    assert second.duplicate_count == 4
+    assert second.files[0].rows == []
+    assert len(second.files[0].duplicates) == 4
+    assert second.preview_id is not None
+    with pytest.raises(NothingToImportError):
+        imports.confirm_import(db_session, fake_clock, second.preview_id)
+    assert _count(db_session, Transaction) == 4
+
+
+@pytest.mark.usefixtures("account")
+@pytest.mark.parametrize(
+    ("stored", "uploaded", "imported", "skipped"),
+    [(1, 2, 1, 1), (2, 1, 0, 1), (2, 2, 0, 2), (0, 2, 2, 0)],
+)
+def test_identical_rows_are_matched_by_count(
+    db_session: Session,
+    fake_clock: FakeClock,
+    fake_pdf: FakePdfExtractor,
+    stored: int,
+    uploaded: int,
+    imported: int,
+    skipped: int,
+) -> None:
+    if stored:
+        _import_cafes(db_session, fake_clock, fake_pdf, stored)
+    fake_pdf.pages = _pages(*[CAFE] * uploaded)
+
+    view = _preview(db_session, fake_clock, fake_pdf, _upload())
+
+    assert (view.to_import_count, view.duplicate_count) == (imported, skipped)
+
+
+@pytest.mark.usefixtures("account")
+def test_identical_rows_in_two_files_count_together(
+    db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = _pages(CAFE)
+    both = _preview(db_session, fake_clock, fake_pdf, _upload("a.pdf"), _upload("b.pdf"))
+    assert (both.to_import_count, both.duplicate_count) == (2, 0)  # nothing stored yet
+
+    _import_cafes(db_session, fake_clock, fake_pdf, 1)
+    again = _preview(db_session, fake_clock, fake_pdf, _upload("a.pdf"), _upload("b.pdf"))
+
+    assert [(len(f.rows), len(f.duplicates)) for f in again.files] == [(0, 1), (1, 0)]
+
+
+@pytest.mark.usefixtures("account")
+def test_confirm_stores_both_counts_and_the_payload_keeps_every_row(
+    db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor
+) -> None:
+    _import_cafes(db_session, fake_clock, fake_pdf, 1)
+    fake_pdf.pages = _pages(CAFE, CAFE, "2026-12-06  EXAMPLE CAFE HILLTON  6.50")
+    view = _preview(db_session, fake_clock, fake_pdf, _upload("december.pdf"))
+    assert view.preview_id is not None
+    pending = db_session.get(PendingImport, view.preview_id)
+    assert pending is not None
+    assert len(pending.payload["files"][0]["transactions"]) == 3  # type: ignore[index]  # JSON
+
+    batch_id = imports.confirm_import(db_session, fake_clock, view.preview_id)
+
+    batch = db_session.get(ImportBatch, batch_id)
+    assert batch is not None
+    assert (batch.imported_count, batch.duplicate_count) == (2, 1)
+    assert _count(db_session, Transaction) == 3
+
+
+@pytest.mark.usefixtures("account")
+def test_corrections_still_work_on_a_preview_that_has_duplicates(
+    db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = [ExtractedPage(1, A_LINES)]
+    first = _preview(db_session, fake_clock, fake_pdf, _upload())
+    assert first.preview_id is not None
+    imports.confirm_import(db_session, fake_clock, first.preview_id)
+    second = _preview(db_session, fake_clock, fake_pdf, _upload())
+    assert second.preview_id is not None
+    assert second.to_import_count == 0
+
+    imports.correct_file(db_session, fake_clock, second.preview_id, 0, "swap_date")
+
+    view = imports.get_preview(db_session, fake_clock, second.preview_id)
+    # later dates are new, except the one line whose two dates are the same
+    assert (view.to_import_count, view.duplicate_count) == (6, 1)
+
+
+@pytest.mark.usefixtures("account")
+def test_a_totals_warning_counts_the_duplicate_rows_too(
+    db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = _pages("Total purchases  $5.50", CAFE)
+    first = _preview(db_session, fake_clock, fake_pdf, _upload())
+    assert first.preview_id is not None
+    imports.confirm_import(db_session, fake_clock, first.preview_id)
+
+    second = _preview(db_session, fake_clock, fake_pdf, _upload())
+
+    assert second.to_import_count == 0
+    assert second.files[0].warnings == []  # 5.50 extracted equals the printed 5.50
 
 
 @pytest.mark.usefixtures("account")

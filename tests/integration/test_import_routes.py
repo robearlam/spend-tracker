@@ -535,8 +535,12 @@ SWAP = "Use the other date column"
 NO_BALANCE = "There is no balance column"
 
 
-def _layout_a(*extra: str, header: str = statements.LAYOUT_A_HEADER) -> list[ExtractedPage]:
-    return [ExtractedPage(1, [PERIOD_LINE, header, *statements.LAYOUT_A_LINES, *extra])]
+def _layout_a(
+    *extra: str, header: str = statements.LAYOUT_A_HEADER, merchant: str = "EXAMPLE"
+) -> list[ExtractedPage]:
+    """Layout A; a different ``merchant`` word gives rows that are not duplicates of the first."""
+    lines = [line.replace("EXAMPLE", merchant) for line in statements.LAYOUT_A_LINES]
+    return [ExtractedPage(1, [PERIOD_LINE, header, *lines, *extra])]
 
 
 def _correct(
@@ -670,11 +674,13 @@ def test_a_stored_layout_is_used_on_the_next_upload_and_matches_loosely(
     ]
 
     loose = "  PROCESSED   transaction CARD   description   amount   balance "
-    fake_pdf.pages = _layout_a(header=loose)
+    fake_pdf.pages = _layout_a(header=loose, merchant="SAMPLE")
     page = read_preview(_shown(fake_site, _upload_one(fake_site)).text)
     assert page.to_import[0].iso_date == "2026-11-03"  # no click needed
 
-    fake_pdf.pages = _layout_a(header="Posted  Date  Card  Details  Amount  Balance")
+    fake_pdf.pages = _layout_a(
+        header="Posted  Date  Card  Details  Amount  Balance", merchant="SAMPLE"
+    )
     other = read_preview(_shown(fake_site, _upload_one(fake_site)).text)
     assert other.to_import[0].iso_date == "2026-11-01"  # a different header is not matched
 
@@ -689,6 +695,7 @@ def test_a_later_correction_updates_the_stored_layout_without_wiping_other_field
     [(signature, date_choice, balance)] = _layouts(fake_site)
     assert (date_choice, balance) == ("later", None)
 
+    fake_pdf.pages = _layout_a(SINGLE_AMOUNT_LINE.replace("EXAMPLE", "SAMPLE"), merchant="SAMPLE")
     second = _upload_one(fake_site)
     _correct(fake_site, second, 0, "no_balance")
     _confirm(fake_site, second)
@@ -714,13 +721,13 @@ def test_nothing_is_stored_without_a_correction_a_header_or_a_confirm(
     )
     assert _layouts(fake_site) == []
 
-    headerless = [ExtractedPage(1, [PERIOD_LINE, *statements.LAYOUT_A_LINES])]
+    headerless = [ExtractedPage(1, [PERIOD_LINE, *_layout_a()[0].lines[2:]])]
     fake_pdf.pages = headerless  # no header row: no signature
     no_header = _upload_one(fake_site)
     _correct(fake_site, no_header, 0, "swap_date")
     _confirm(fake_site, no_header)
     assert _layouts(fake_site) == []
-    fake_pdf.pages = headerless
+    fake_pdf.pages = [ExtractedPage(1, [PERIOD_LINE, *_layout_a(merchant="SAMPLE")[0].lines[2:]])]
     assert (
         read_preview(_shown(fake_site, _upload_one(fake_site)).text).to_import[0].iso_date
         == "2026-11-01"
@@ -936,6 +943,95 @@ def test_the_import_path_logs_no_names_descriptions_or_amounts(
         "%PDF",
     ):
         assert secret not in text, secret
+
+
+# -- duplicates -----------------------------------------------------------------------------------
+
+CAFE = "2026-11-05  EXAMPLE CAFE HILLTON  5.50"
+BAKERY = "2026-11-06  EXAMPLE BAKERY HILLTON  7.25"
+
+
+def _import_lines(site: Site, fake_pdf: FakePdfExtractor, *lines: str) -> None:
+    fake_pdf.pages = _pages(*lines)
+    _confirm(site, _upload_one(site))
+
+
+def test_a_repeat_upload_lists_the_duplicates_and_disables_the_button(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    _import_lines(fake_site, fake_pdf, CAFE, BAKERY)
+
+    page = _shown(fake_site, _upload_one(fake_site))
+
+    text = visible_text(page.text)
+    assert "Duplicates skipped · 2" in text
+    assert "2 duplicates" in text
+    assert "0 to import" in text
+    assert "Already imported" in text
+    assert "duplicates skipped" in text  # the stat card
+    assert [row.amount for row in read_preview(page.text).duplicates] == ["$5.50", "$7.25"]
+    section = elements_with_testid(page.text, "file-section")[0]
+    assert "open" not in section.attrs
+    button = page.text.split("Nothing to import")[0].rsplit("<button", 1)[1]
+    assert "disabled" in button
+
+
+def test_one_duplicate_is_singular_and_a_partly_new_file_shows_both_blocks(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    _import_lines(fake_site, fake_pdf, CAFE)
+    fake_pdf.pages = _pages(CAFE, BAKERY)
+
+    page = _shown(fake_site, _upload_one(fake_site))
+
+    text = visible_text(page.text)
+    assert "1 duplicate" in text
+    assert "1 duplicates" not in text
+    assert "Duplicates skipped · 1" in text
+    assert "To import · 1" in text
+    assert "Import 1 transaction" in text
+    preview = read_preview(page.text)
+    assert [row.amount for row in preview.to_import] == ["$7.25"]
+    assert [row.amount for row in preview.duplicates] == ["$5.50"]
+    section = elements_with_testid(page.text, "file-section")[0]
+    assert "open" in section.attrs
+
+
+def test_duplicates_match_on_original_values_even_after_the_row_was_changed(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    _import_lines(fake_site, fake_pdf, CAFE)
+    with _session_factory(fake_site)() as session:
+        stored = session.scalars(select(Transaction)).one()
+        stored.date = stored.date.replace(day=20)
+        stored.amount_minor = 999
+        stored.type = "refund"
+        stored.merchant = "Renamed"
+        session.commit()
+
+    again = read_preview(_shown(fake_site, _upload_one(fake_site)).text)
+    assert (len(again.to_import), len(again.duplicates)) == (0, 1)
+
+    # A transaction whose changed values equal the upload is not matched: originals differ.
+    fake_pdf.pages = _pages("2026-11-20  EXAMPLE CAFE HILLTON  9.99")
+    other = read_preview(_shown(fake_site, _upload_one(fake_site)).text)
+    assert (len(other.to_import), len(other.duplicates)) == (1, 0)
+
+
+def test_a_preview_that_became_all_duplicates_cannot_be_confirmed(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = _pages(CAFE)
+    first = _upload_one(fake_site)
+    second = _upload_one(fake_site)
+    _confirm(fake_site, first)
+    assert _count(fake_site, Transaction) == 1
+
+    response = _confirm(fake_site, second)
+
+    assert response.status_code != 303 or "/import/done" not in response.headers["location"]
+    assert _count(fake_site, Transaction) == 1
+    assert _count(fake_site, ImportBatch) == 1
 
 
 def test_reading_an_unreadable_pdf_logs_no_file_name(

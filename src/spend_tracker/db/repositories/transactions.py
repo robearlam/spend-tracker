@@ -130,6 +130,30 @@ def count_and_spend(session: Session, filters: TransactionFilters) -> tuple[int,
     return int(count), int(total)
 
 
+def original_row_counts(
+    session: Session, first: dt.date, last: dt.date
+) -> list[tuple[dt.date, int, str, int]]:
+    """``(date, amount, description, how many)`` of stored transactions by their original values.
+
+    Only the ``original_*`` columns are read, so edits never hide a duplicate.
+    """
+    rows = session.execute(
+        select(
+            Transaction.original_date,
+            Transaction.original_amount_minor,
+            Transaction.original_description,
+            func.count(Transaction.id),
+        )
+        .where(Transaction.original_date >= first, Transaction.original_date <= last)
+        .group_by(
+            Transaction.original_date,
+            Transaction.original_amount_minor,
+            Transaction.original_description,
+        )
+    )
+    return [(row[0], int(row[1]), str(row[2]), int(row[3])) for row in rows]
+
+
 def spend_by_month_for_batch(session: Session, batch_id: int) -> list[tuple[str, int]]:
     """``(YYYY-MM, spend)`` for one import, oldest month first.
 
