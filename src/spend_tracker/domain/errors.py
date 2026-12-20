@@ -1,6 +1,7 @@
 """Errors with user-facing messages. The wording is the PRD's, character for character."""
 
 from spend_tracker.domain.thresholds import (
+    CATEGORY_NAME_MAX_LENGTH,
     LOGIN_LOCKOUT_MINUTES,
     MAX_UPLOAD_FILE_BYTES,
     MAX_UPLOAD_FILES,
@@ -101,6 +102,48 @@ class TransactionNotFoundError(SpendTrackerError):
 class UnknownCategoryError(SpendTrackerError):
     def __init__(self) -> None:
         super().__init__("Choose a category")
+
+
+class CategoryNameError(SpendTrackerError):
+    def __init__(self) -> None:
+        super().__init__(f"Category name must be 1 to {CATEGORY_NAME_MAX_LENGTH} characters")
+
+
+class CategoryNotFoundError(SpendTrackerError):
+    def __init__(self) -> None:
+        super().__init__("That category doesn't exist")
+
+
+class InvalidColourError(SpendTrackerError):
+    def __init__(self) -> None:
+        super().__init__("Choose a colour")
+
+
+class DuplicateCategoryError(SpendTrackerError):
+    def __init__(self, existing_name: str) -> None:
+        super().__init__(f'A category called "{existing_name}" already exists')
+
+
+class OtherProtectedError(SpendTrackerError):
+    """Other is the fallback category: it cannot be renamed, recoloured, moved or deleted."""
+
+    def __init__(self) -> None:
+        super().__init__("Other is used for transactions that don't match a rule")
+
+
+class RuleNotFoundError(SpendTrackerError):
+    def __init__(self) -> None:
+        super().__init__("That rule doesn't exist")
+
+
+class RuleValueError(SpendTrackerError):
+    def __init__(self) -> None:
+        super().__init__("Enter a merchant name or keyword")
+
+
+class DuplicateRuleError(SpendTrackerError):
+    def __init__(self, value: str) -> None:
+        super().__init__(f'A rule for "{value}" already exists')
 
 
 class NoAccountError(SpendTrackerError):

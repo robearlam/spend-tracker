@@ -1,0 +1,16 @@
+{#- The delete question. Shared by the dialog and the full page. From the route: `prompt` (a
+    DeletePrompt), `selected` (the chosen target id), `error`, `next_url`. The sentence is the
+    select's label, as the PRD words it. -#}
+{% from "macros/category_select.html" import category_select %}
+{% set n = prompt.transaction_count %}
+{% set m = prompt.rule_count %}
+{% set sentence = "Move " ~ ("{:,}".format(n)) ~ (" transaction" if n == 1 else " transactions") ~ " and " ~ ("{:,}".format(m)) ~ (" rule" if m == 1 else " rules") ~ ' from "' ~ prompt.name ~ '" to:' %}
+<form method="post" action="/categories/{{ prompt.category_id }}/delete" class="px-6 pb-6 pt-4">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="next" value="{{ next_url }}">
+  {{ category_select("move_to", sentence, prompt.targets, selected, error=error) }}
+  <div class="mt-6 flex items-center justify-end gap-3">
+    <a href="{{ next_url }}" data-dialog-close class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10">Cancel</a>
+    <button type="submit" class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold text-ui-danger md:h-10 md:min-h-10">Delete</button>
+  </div>
+</form>

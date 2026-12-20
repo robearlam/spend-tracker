@@ -316,7 +316,7 @@ task = "T009"
 id = "AT-039"
 title = "F4: an added category is available everywhere"
 path = "tests/acceptance/test_f04_categorisation.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T011"
 
@@ -324,7 +324,7 @@ task = "T011"
 id = "AT-040"
 title = "F4: category names are unique ignoring case"
 path = "tests/acceptance/test_f04_categorisation.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T011"
 
@@ -332,7 +332,7 @@ task = "T011"
 id = "AT-041"
 title = "F4: renaming a category renames it everywhere"
 path = "tests/acceptance/test_f04_categorisation.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T011"
 
@@ -340,7 +340,7 @@ task = "T011"
 id = "AT-042"
 title = "F4: deleting a category moves its transactions and rules"
 path = "tests/acceptance/test_f04_categorisation.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T011"
 
@@ -348,7 +348,7 @@ task = "T011"
 id = "AT-043"
 title = "F4: Other cannot be deleted or renamed"
 path = "tests/acceptance/test_f04_categorisation.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T011"
 

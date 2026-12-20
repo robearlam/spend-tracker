@@ -1,0 +1,11 @@
+{#- The rule delete question. Shared by the dialog and the full page. From the route: `rule` (a
+    LearnedRuleDetail) and `next_url`. -#}
+<form method="post" action="/categories/rules/{{ rule.id }}/delete" class="px-6 pb-6 pt-4">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="next" value="{{ next_url }}">
+  <p>Delete the rule for "{{ rule.value }}"? Transactions already categorised keep their category.</p>
+  <div class="mt-6 flex items-center justify-end gap-3">
+    <a href="{{ next_url }}" data-dialog-close class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10">Cancel</a>
+    <button type="submit" class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold text-ui-danger md:h-10 md:min-h-10">Delete</button>
+  </div>
+</form>

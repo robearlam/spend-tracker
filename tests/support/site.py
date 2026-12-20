@@ -27,6 +27,7 @@ from httpx import Response
 from spend_tracker.domain.currencies import default_date_format
 from tests.fakes.clock import FakeClock
 from tests.support.html import (
+    PageElement,
     elements_with_testid,
     form_value,
     form_with_field,
@@ -487,7 +488,7 @@ class Site:
             ],
         )
 
-    # -- categories and rules (pending: Feature 4) -----------------------------------------
+    # -- categories and rules (Feature 4; delivered by T009 and T011) ------------------------
 
     def categories(self) -> list[str]:
         """Category names in their order on the Categories & Rules page."""
@@ -497,31 +498,100 @@ class Site:
     def category_options(self) -> list[str]:
         """The names offered by the category picker in the transaction edit drawer.
 
-        The drawer belongs to a transaction, so this opens the newest one that can be edited
-        (a test that calls it must have imported something first)."""
+        The drawer belongs to a transaction, so this opens the newest one that can be edited.
+        With nothing imported yet there is no drawer, so it reads the other picker that offers
+        every category: the delete question's "move to" list, which leaves out only the category
+        being deleted (put back here, in page order)."""
         rows = [row for row in self.transactions() if row.kind != "Repayment"]
-        assert rows, "category_options() needs at least one editable transaction"
-        page = self.client.get(f"/transactions/{rows[0].id}/edit", follow_redirects=False)
-        return [label for _, label, _ in select_options(page.text, "category_id")]
+        if rows:
+            page = self.client.get(f"/transactions/{rows[0].id}/edit", follow_redirects=False)
+            return [label for _, label, _ in select_options(page.text, "category_id")]
+        order = self.categories()
+        probe = order[0]
+        question = self.client.get(
+            f"/categories/{self._category_row(probe).attrs['data-category-id']}/delete",
+            follow_redirects=False,
+        )
+        offered = {label for _, label, _ in select_options(question.text, "move_to")} | {probe}
+        return [name for name in order if name in offered]
+
+    def _categories_page(self) -> str:
+        response = self.client.get("/categories", follow_redirects=False)
+        assert response.status_code == 200, f"Categories page answered {response.status_code}"
+        return str(response.text)
+
+    def _category_row(self, name: str) -> PageElement:
+        for row in elements_with_testid(self._categories_page(), "category-row"):
+            if row.child_text("category-name") == name:
+                return row
+        raise AssertionError(f"No category called {name!r} on the page")
 
     def category_colours(self) -> dict[str, str]:
-        raise pending("Feature 4, categories page")
+        """Each category's colour class (``cat-N``) as the Categories & Rules page shows it."""
+        return {
+            row.child_text("category-name"): row.attrs["data-colour"]
+            for row in elements_with_testid(self._categories_page(), "category-row")
+        }
 
     def add_category(self, name: str) -> str:
-        raise pending("Feature 4, categories page")
+        """Type a name in the new-category field and press Add; returns the page text afterwards
+        (on a refusal it carries the message). The colour is left to the pre-chosen one."""
+        token = form_value(self._categories_page(), "csrf_token")
+        response: Response = self.client.post(
+            "/categories", data={"csrf_token": token, "name": name}, follow_redirects=True
+        )
+        return visible_text(response.text)
 
     def rename_category(self, old: str, new: str) -> str:
-        raise pending("Feature 4, categories page")
+        """Open Edit for a category, type the new name (keeping its colour) and Save; returns
+        the page text afterwards."""
+        category_id = self._category_row(old).attrs["data-category-id"]
+        page = self.client.get(f"/categories/{category_id}/edit", follow_redirects=False)
+        assert page.status_code == 200, f"No edit page for {old!r}"
+        colour = self.category_colours()[old].removeprefix("cat-")
+        response: Response = self.client.post(
+            f"/categories/{category_id}/edit",
+            data={
+                "csrf_token": form_value(page.text, "csrf_token"),
+                "next": form_value(page.text, "next"),
+                "name": new,
+                "colour_index": colour,
+            },
+            follow_redirects=True,
+        )
+        return visible_text(response.text)
 
     def delete_category_prompt(self, name: str) -> str:
         """The question asked before deleting, e.g. ``Move 5 transactions and 1 rule ...``."""
-        raise pending("Feature 4, categories page")
+        category_id = self._category_row(name).attrs["data-category-id"]
+        return self.visible_text(f"/categories/{category_id}/delete")
 
     def delete_category(self, name: str, *, move_to: str = "Other") -> str:
-        raise pending("Feature 4, categories page")
+        """Confirm the delete question, choosing where everything moves; returns the page text."""
+        category_id = self._category_row(name).attrs["data-category-id"]
+        page = self.client.get(f"/categories/{category_id}/delete", follow_redirects=False)
+        assert page.status_code == 200, f"No delete question for {name!r}"
+        targets = {label: value for value, label, _ in select_options(page.text, "move_to")}
+        response: Response = self.client.post(
+            f"/categories/{category_id}/delete",
+            data={
+                "csrf_token": form_value(page.text, "csrf_token"),
+                "next": form_value(page.text, "next"),
+                "move_to": targets[move_to],
+            },
+            follow_redirects=True,
+        )
+        return visible_text(response.text)
 
     def category_controls(self, name: str) -> CategoryControls:
-        raise pending("Feature 4, categories page")
+        """Whether the category's Edit and Delete controls work, and the reason shown if not."""
+        row = self._category_row(name)
+        controls = {child.testid: child for child in row.nested}
+        return CategoryControls(
+            can_rename="disabled" not in controls["category-edit"].attrs,
+            can_delete="disabled" not in controls["category-delete"].attrs,
+            reason=row.child_text("category-reason"),
+        )
 
     def rules(self) -> list[RuleRow]:
         """Starter and learned rules as listed on the Categories & Rules page."""

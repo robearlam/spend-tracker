@@ -270,6 +270,10 @@ function focusable(container) {
 }
 
 document.addEventListener("keydown", (event) => {
+  // A modal dialog above the drawer owns Escape and Tab: the browser closes it and traps focus.
+  if (document.querySelector("dialog[data-modal][open]")) {
+    return;
+  }
   const dialog = openDrawerElement();
   if (!dialog) {
     return;
@@ -294,6 +298,156 @@ document.addEventListener("keydown", (event) => {
       first.focus();
     }
   }
+});
+
+// Confirmation dialogs (delete a category, delete a rule). A page holds an empty <div id="dialog">;
+// a link with data-dialog-open loads a native <dialog data-modal> into it with HTMX, and it is then
+// opened with showModal(), so the browser gives Escape, the focus trap and the backdrop. Without
+// JavaScript the same link opens a plain page.
+//   [data-modal]         the <dialog> the server rendered
+//   [data-dialog-open]   the control that opened it: it gets focus back when the dialog closes
+//   [data-dialog-close]  Cancel and the close button (links): they close it instead of navigating
+// However it closes (Escape, Cancel, the backdrop), #dialog is emptied and the opener is focused.
+let dialogOpener = null;
+
+document.addEventListener("htmx:beforeRequest", (event) => {
+  const source = event.detail?.elt;
+  if (source instanceof Element && source.matches("[data-dialog-open]")) {
+    dialogOpener = source;
+  }
+});
+
+document.addEventListener("htmx:afterSettle", (event) => {
+  const target = event.target;
+  if (!(target instanceof Element) || target.id !== "dialog") {
+    return;
+  }
+  const modal = target.querySelector("dialog[data-modal]");
+  if (modal instanceof HTMLDialogElement && !modal.open) {
+    modal.showModal();
+  }
+});
+
+document.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) {
+    return;
+  }
+  const modal = target.closest("dialog[data-modal]");
+  if (!(modal instanceof HTMLDialogElement)) {
+    return;
+  }
+  // A click on the backdrop lands on the <dialog> itself; its content fills the rest of the box.
+  if (target === modal || target.closest("[data-dialog-close]")) {
+    event.preventDefault();
+    modal.close();
+  }
+});
+
+// The close event does not bubble, so it is caught on the way down.
+document.addEventListener(
+  "close",
+  (event) => {
+    const modal = event.target;
+    if (!(modal instanceof HTMLDialogElement) || !modal.matches("[data-modal]")) {
+      return;
+    }
+    document.getElementById("dialog")?.replaceChildren();
+    if (dialogOpener instanceof HTMLElement && dialogOpener.isConnected) {
+      dialogOpener.focus();
+    }
+    dialogOpener = null;
+  },
+  true,
+);
+
+// Reordering categories by drag and drop. Dragging a row moves it in the list as you go; dropping
+// it sends the new order (one hidden category_id per row) in the page's reorder form, and the
+// server redirects back. Other is last and cannot be dragged or passed. Touch and keyboard users
+// have the Move up / Move down buttons, which are plain forms.
+//   [data-reorder-list]  the <ul>; its <li draggable="true"> rows can be moved (data-category-id)
+//   [data-reorder-form]  the form that carries the order and the CSRF token
+let dragged = null;
+let draggedHome = null;
+let dropped = false;
+
+function reorderRow(element) {
+  const row = element instanceof Element ? element.closest("[data-reorder-list] > li") : null;
+  return row instanceof HTMLElement ? row : null;
+}
+
+document.addEventListener("dragstart", (event) => {
+  const row = reorderRow(event.target);
+  if (!row || row.getAttribute("draggable") !== "true") {
+    return;
+  }
+  dragged = row;
+  draggedHome = row.nextElementSibling;
+  dropped = false;
+  event.dataTransfer?.setData("text/plain", row.dataset.categoryId ?? "");
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = "move";
+  }
+  row.setAttribute("data-dragging", "");
+});
+
+document.addEventListener("dragover", (event) => {
+  if (!dragged) {
+    return;
+  }
+  const over = reorderRow(event.target);
+  if (!over || over.parentElement !== dragged.parentElement) {
+    return;
+  }
+  event.preventDefault();
+  if (over === dragged) {
+    return;
+  }
+  const list = dragged.parentElement;
+  let before = over;
+  if (over.getAttribute("draggable") === "true") {
+    const box = over.getBoundingClientRect();
+    before = event.clientY > box.top + box.height / 2 ? over.nextElementSibling : over;
+  }
+  // Rows that cannot be dragged (Other) stay last: nothing is ever dropped below them.
+  if (before !== dragged && dragged.nextElementSibling !== before) {
+    list?.insertBefore(dragged, before);
+  }
+});
+
+document.addEventListener("drop", (event) => {
+  if (!dragged) {
+    return;
+  }
+  const list = dragged.parentElement;
+  const form = document.querySelector("[data-reorder-form]");
+  if (!list || !(form instanceof HTMLFormElement) || !reorderRow(event.target)) {
+    return;
+  }
+  event.preventDefault();
+  dropped = true;
+  form.querySelectorAll("input[name=category_id]").forEach((input) => input.remove());
+  list.querySelectorAll(":scope > li[data-category-id]").forEach((row) => {
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = "category_id";
+    input.value = row instanceof HTMLElement ? (row.dataset.categoryId ?? "") : "";
+    form.append(input);
+  });
+  form.requestSubmit();
+});
+
+document.addEventListener("dragend", () => {
+  if (!dragged) {
+    return;
+  }
+  dragged.removeAttribute("data-dragging");
+  if (!dropped) {
+    // Dropped outside the list or cancelled with Escape: put the row back where it was.
+    dragged.parentElement?.insertBefore(dragged, draggedHome);
+  }
+  dragged = null;
+  draggedHome = null;
 });
 
 // The edit form: the category picker's dot follows the choice, and once the category differs from

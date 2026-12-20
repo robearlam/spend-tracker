@@ -1,5 +1,7 @@
 """The auth gate fails closed: every route needs a session unless it is on the public list."""
 
+import re
+
 from fastapi import FastAPI
 from fastapi.routing import APIRoute, iter_route_contexts
 from fastapi.testclient import TestClient
@@ -38,10 +40,12 @@ def test_the_walk_finds_the_known_routes(site: Site, client: TestClient) -> None
 def test_every_unlisted_route_refuses_a_logged_out_visitor(site: Site, client: TestClient) -> None:
     site.create_account()
     token = form_value(client.get("/login").text, "csrf_token")  # a valid pre-login token
-    for method, path in _protected_routes(client):
+    for method, template in _protected_routes(client):
+        # An ``{id:int}`` path only matches digits, so such a parameter is filled in with one.
+        path = re.sub(r"\{\w+:int\}", "1", template)
         response = client.request(method, path, data={"csrf_token": token}, follow_redirects=False)
-        assert response.status_code == 303, (method, path)
-        assert response.headers["location"] == "/login", (method, path)
+        assert response.status_code == 303, (method, template)
+        assert response.headers["location"] == "/login", (method, template)
 
 
 def test_a_router_added_later_is_protected_without_doing_anything(

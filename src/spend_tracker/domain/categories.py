@@ -1,6 +1,11 @@
 """The 13 default categories (ADR-004: defaults are code, referenced by stable keys)."""
 
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
+
+from spend_tracker.domain.errors import CategoryNameError
+from spend_tracker.domain.thresholds import CATEGORY_COLOUR_COUNT, CATEGORY_NAME_MAX_LENGTH
 
 OTHER_KEY = "other"
 
@@ -27,3 +32,19 @@ DEFAULT_CATEGORIES: tuple[DefaultCategory, ...] = (
     DefaultCategory("fees_interest", "Fees & Interest"),
     DefaultCategory(OTHER_KEY, "Other"),
 )
+
+
+def clean_category_name(text: str) -> str:
+    """The name trimmed; ``CategoryNameError`` unless it is 1 to 40 characters."""
+    name = text.strip()
+    if not name or len(name) > CATEGORY_NAME_MAX_LENGTH:
+        raise CategoryNameError
+    return name
+
+
+def choose_colour_index(used: Sequence[int]) -> int:
+    """The palette index (1 to 13) for a new category: the first one nobody uses, else the least
+    used one (the lowest index on a tie)."""
+    counts = Counter(used)
+    palette = range(1, CATEGORY_COLOUR_COUNT + 1)
+    return min(palette, key=lambda index: (counts[index], index))

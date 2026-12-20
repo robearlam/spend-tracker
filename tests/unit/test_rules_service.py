@@ -7,6 +7,12 @@ from sqlalchemy import select
 
 from spend_tracker.db.models import Category, ImportBatch, StarterRuleSetting, Transaction
 from spend_tracker.domain.categorisation import CategorisedBy, RuleKind
+from spend_tracker.domain.errors import (
+    DuplicateRuleError,
+    RuleNotFoundError,
+    RuleValueError,
+    UnknownCategoryError,
+)
 from spend_tracker.services import auth, rules
 from spend_tracker.services.session import Session
 from tests.fakes.clock import FakeClock
@@ -408,3 +414,213 @@ def test_a_disabled_starter_rule_is_listed_as_off(db_session: Session) -> None:
     db_session.flush()
     [row] = rules.list_rules(db_session, search="netflix", source="starter", page=1).rows
     assert row.enabled is False
+
+
+def test_listed_rules_carry_their_ids_and_keys(db_session: Session, fake_clock: FakeClock) -> None:
+    learned = _learn(db_session, fake_clock, "NEW SHOP", "Groceries")
+    rows = rules.list_rules(db_session, search="", source="all", page=1).rows
+    assert (rows[0].rule_id, rows[0].starter_key) == (learned.id, None)
+    assert (rows[1].rule_id, rows[1].starter_key) == (None, "adobe")
+
+
+# -- editing a learned rule ----------------------------------------------------------------------
+
+
+def _shop_rule(session: Session, clock: FakeClock) -> int:
+    return _learn(session, clock, "EXAMPLE SHOP", "Shopping").id
+
+
+def _states(session: Session, *items: Transaction) -> list[tuple[int, str]]:
+    for item in items:
+        session.refresh(item)
+    return [(item.category_id, item.categorised_by) for item in items]
+
+
+def test_an_edit_that_changes_nothing_is_not_a_change(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    rule_id = _shop_rule(db_session, fake_clock)
+    shopping = _category(db_session, "Shopping").id
+    preview = rules.preview_rule_edit(
+        db_session, rule_id, category_id=shopping, keyword=" example   shop "
+    )
+    assert (preview.changed, preview.past_matches) == (False, 0)
+    assert (
+        rules.save_rule_edit(
+            db_session, rule_id, category_id=shopping, keyword="EXAMPLE SHOP", recategorise=True
+        )
+        == 0
+    )
+
+
+def test_the_preview_count_is_what_yes_moves(
+    db_session: Session, fake_clock: FakeClock, batch_id: int
+) -> None:
+    rule_id = _shop_rule(db_session, fake_clock)
+    first = _add(db_session, batch_id, "EXAMPLE SHOP", merchant="EXAMPLE SHOP")
+    second = _add(db_session, batch_id, "EXAMPLE SHOP", merchant="EXAMPLE SHOP", by="starter")
+    mine = _add(db_session, batch_id, "EXAMPLE SHOP", merchant="EXAMPLE SHOP", by="user")
+    reviewed = _add(
+        db_session,
+        batch_id,
+        "EXAMPLE SHOP",
+        merchant="EXAMPLE SHOP",
+        category="Gifts & Charity",
+        by="starter",
+        reviewed=True,
+    )
+    repayment = _add(
+        db_session, batch_id, "EXAMPLE SHOP", merchant="EXAMPLE SHOP", kind="repayment"
+    )
+    gifts = _category(db_session, "Gifts & Charity").id
+
+    preview = rules.preview_rule_edit(
+        db_session, rule_id, category_id=gifts, keyword="EXAMPLE SHOP"
+    )
+    assert (preview.changed, preview.past_matches) == (True, 2)
+    other = _category(db_session, "Other").id
+    # Asking changes nothing.
+    assert _states(db_session, first, second) == [(other, "none"), (other, "starter")]
+
+    moved = rules.save_rule_edit(
+        db_session, rule_id, category_id=gifts, keyword="EXAMPLE SHOP", recategorise=True
+    )
+
+    assert moved == preview.past_matches
+    assert _states(db_session, first, second) == [(gifts, "learned"), (gifts, "learned")]
+    # Hand-categorised and repayment rows are never moved.
+    assert _states(db_session, mine, repayment) == [(other, "user"), (other, "none")]
+    assert reviewed.category_id == gifts  # reviewed and categorised: left where it was
+
+
+def test_no_saves_the_rule_and_moves_no_transaction(
+    db_session: Session, fake_clock: FakeClock, batch_id: int
+) -> None:
+    rule_id = _shop_rule(db_session, fake_clock)
+    row = _add(db_session, batch_id, "EXAMPLE SHOP", merchant="EXAMPLE SHOP")
+    gifts = _category(db_session, "Gifts & Charity").id
+
+    moved = rules.save_rule_edit(
+        db_session, rule_id, category_id=gifts, keyword="EXAMPLE SHOP", recategorise=False
+    )
+
+    db_session.refresh(row)
+    assert moved == 0
+    assert row.category_id == _category(db_session, "Other").id
+    assert rules.get_learned(db_session, rule_id).category_id == gifts
+
+
+def test_a_changed_keyword_becomes_a_normalised_keyword_rule(
+    db_session: Session, fake_clock: FakeClock, batch_id: int
+) -> None:
+    rule_id = _shop_rule(db_session, fake_clock)
+    near = _add(db_session, batch_id, "THE EXAMPLE SHOPPERS HUB", merchant="HUB")
+    shopping = _category(db_session, "Shopping").id
+
+    preview = rules.preview_rule_edit(
+        db_session, rule_id, category_id=shopping, keyword=" example  shoppers "
+    )
+    assert (preview.kind, preview.value, preview.past_matches) == (
+        RuleKind.KEYWORD,
+        "EXAMPLE SHOPPERS",
+        1,
+    )
+    rules.save_rule_edit(
+        db_session, rule_id, category_id=shopping, keyword=" example  shoppers ", recategorise=True
+    )
+    detail = rules.get_learned(db_session, rule_id)
+    assert (detail.kind, detail.value) == (RuleKind.KEYWORD, "EXAMPLE SHOPPERS")
+    assert _states(db_session, near) == [(shopping, "learned")]
+
+
+def test_an_unchanged_keyword_keeps_its_kind(db_session: Session, fake_clock: FakeClock) -> None:
+    rule_id = _shop_rule(db_session, fake_clock)
+    preview = rules.preview_rule_edit(
+        db_session,
+        rule_id,
+        category_id=_category(db_session, "Gifts & Charity").id,
+        keyword="Example Shop",
+    )
+    assert preview.kind == RuleKind.MERCHANT
+
+
+def test_an_empty_keyword_is_refused(db_session: Session, fake_clock: FakeClock) -> None:
+    rule_id = _shop_rule(db_session, fake_clock)
+    with pytest.raises(RuleValueError) as error:
+        rules.preview_rule_edit(
+            db_session, rule_id, category_id=_category(db_session, "Shopping").id, keyword="   "
+        )
+    assert error.value.message == "Enter a merchant name or keyword"
+
+
+def test_a_keyword_that_collides_with_another_rule_is_refused(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    rule_id = _shop_rule(db_session, fake_clock)
+    _learn(db_session, fake_clock, "JOES BARBERS", "Health & Personal Care", "JOES")
+    shopping = _category(db_session, "Shopping").id
+    with pytest.raises(DuplicateRuleError) as error:
+        rules.save_rule_edit(
+            db_session, rule_id, category_id=shopping, keyword="joes", recategorise=True
+        )
+    assert error.value.message == 'A rule for "JOES" already exists'
+    assert rules.get_learned(db_session, rule_id).value == "EXAMPLE SHOP"
+
+
+def test_an_edit_to_an_unknown_category_or_rule_is_refused(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    rule_id = _shop_rule(db_session, fake_clock)
+    with pytest.raises(UnknownCategoryError):
+        rules.preview_rule_edit(db_session, rule_id, category_id=9999, keyword="X")
+    with pytest.raises(RuleNotFoundError):
+        rules.get_learned(db_session, 9999)
+    with pytest.raises(RuleNotFoundError):
+        rules.delete_learned_rule(db_session, 9999)
+
+
+def test_deleting_a_learned_rule_keeps_the_categories_it_gave(
+    db_session: Session, fake_clock: FakeClock, batch_id: int
+) -> None:
+    rule_id = _shop_rule(db_session, fake_clock)
+    row = _add(
+        db_session,
+        batch_id,
+        "EXAMPLE SHOP",
+        merchant="EXAMPLE SHOP",
+        category="Shopping",
+        by="learned",
+    )
+    rules.delete_learned_rule(db_session, rule_id)
+    db_session.refresh(row)
+    assert row.category_id == _category(db_session, "Shopping").id
+    assert not [r for r in rules.list_rules(db_session, search="", source="yours", page=1).rows]
+
+
+# -- starter rules -------------------------------------------------------------------------------
+
+
+def test_a_starter_rule_can_be_turned_off_and_on_again(db_session: Session) -> None:
+    rules.set_starter_enabled(db_session, "netflix", False)
+    off = rules.load_categoriser(db_session).assign("NETFLIX.COM", "NETFLIX.COM", "purchase")
+    assert off.categorised_by == CategorisedBy.NONE
+    [row] = rules.list_rules(db_session, search="netflix", source="starter", page=1).rows
+    assert row.enabled is False
+    rules.set_starter_enabled(db_session, "netflix", True)
+    on = rules.load_categoriser(db_session).assign("NETFLIX.COM", "NETFLIX.COM", "purchase")
+    assert on.categorised_by == CategorisedBy.STARTER
+
+
+def test_toggling_a_starter_rule_keeps_its_pinned_category(db_session: Session) -> None:
+    shopping = _category(db_session, "Shopping")
+    rules.pin_starter_rules(db_session, _category(db_session, "Subscriptions").id, shopping.id)
+    rules.set_starter_enabled(db_session, "netflix", False)
+    rules.set_starter_enabled(db_session, "netflix", True)
+    assert rules.load_categoriser(db_session).assign(
+        "NETFLIX.COM", "NETFLIX.COM", "purchase"
+    ).name == ("Shopping")
+
+
+def test_an_unknown_starter_key_is_refused(db_session: Session) -> None:
+    with pytest.raises(RuleNotFoundError):
+        rules.set_starter_enabled(db_session, "no-such-rule", False)

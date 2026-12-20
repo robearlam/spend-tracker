@@ -222,3 +222,19 @@
 
 - T010 (RUN-2026-12-21-T010-QA): Category Share column stays as share of the month's signed total, shown only when the category and the total are both positive; a share can pass 100% when another category is net negative — plan decision 4 chose this, the PRD is silent on the denominator, and a unit test pins it. Whether to switch to share of positive spend (so the table and doughnut agree) is left as a candidate follow-up, not a Build defect.
 - T010 (RUN-2026-12-21-T010-QA): Spend over time keeps clamping negative month-category values to 0, so a bar can be taller than the month's Total card when a category is net negative — plan criterion 6 and decision 6 chose this and the design standard excludes negative totals from charts; the exact signed figures remain in the Total card and category table.
+
+## T011 Plan (RUN-2026-12-21-T011-PLAN)
+
+- T011 (RUN-2026-12-21-T011-PLAN): Starter rules are pinned by id (starter_rule_setting override rows) on category rename and delete — name-key resolution cannot make rules follow renames or avoid re-creating deleted categories
+- T011 (RUN-2026-12-21-T011-PLAN): New categories insert before Other; Other is always last and not draggable — mockup shows Other last and it is the fallback; PRD silent
+- T011 (RUN-2026-12-21-T011-PLAN): Colour palette is the 13 existing cat-N tokens; new category gets first unused index else least-used (lowest on tie) — PRD says cycles, least-used spreads colours evenly
+- T011 (RUN-2026-12-21-T011-PLAN): Rule edit always asks Also re-categorise N past transactions when category or keyword changed, even for N=0, as a stateless second step that saves nothing until answered — PRD says always asks and nothing changes without Yes
+- T011 (RUN-2026-12-21-T011-PLAN): Yes reuses recategorise_matching (never moves hand-categorised or reviewed transactions); N counted via a shared conditions builder so count equals moved — avoids misleading the user
+- T011 (RUN-2026-12-21-T011-PLAN): An edited learned rule whose text changed becomes a keyword rule — a merchant rule is an exact merchant match so changed text can only mean description contains
+- T011 (RUN-2026-12-21-T011-PLAN): Confirmations use a native dialog loaded by HTMX with full-page no-JS fallback; Up/Down move buttons accompany drag and drop — Esc and focus come free, and drag does not work by touch or keyboard
+- T011 (RUN-2026-12-21-T011-PLAN): Mockup Add rule button is out of scope and no Alembic revision is added — PRD defines rules as learned or shipped with edit/delete only, and existing columns cover everything; budget removal is a documented no-op hook for M2
+
+## T011 Build (RUN-2026-12-21-T011-BUILD)
+
+- T011 (RUN-2026-12-21-T011-BUILD): Category and rule ids in routes use the {id:int} path convertor so a non-numeric id is 404 not 422; the auth-gate walker test now fills such a parameter with 1 — the walker requested the literal template, which an int-only path cannot match
+- T011 (RUN-2026-12-21-T011-BUILD): Site.category_options falls back to the delete question's move-to picker when nothing is imported — AT-039 calls it before any import and the acceptance assertions cannot change
