@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 import uvicorn
+from fastapi import FastAPI
 from playwright.sync_api import Browser, Page, Playwright, sync_playwright
 from playwright.sync_api import Error as PlaywrightError
 
@@ -42,9 +43,16 @@ def built_assets() -> None:
 
 
 @pytest.fixture
-def live_server(tmp_path: Path, built_assets: None) -> Iterator[str]:
-    """The real app served by uvicorn on a free localhost port, with a temp data dir."""
-    app = create_app(Settings(data_dir=tmp_path / "data"))
+def live_app(tmp_path: Path, built_assets: None) -> FastAPI:
+    """The real app (real adapters, a temp data dir) that ``live_server`` serves. A test that
+    needs data in it first wraps it in ``Site(TestClient(live_app), ...)``: same app, same files."""
+    return create_app(Settings(data_dir=tmp_path / "data"))
+
+
+@pytest.fixture
+def live_server(live_app: FastAPI) -> Iterator[str]:
+    """``live_app`` served by uvicorn on a free localhost port."""
+    app = live_app
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
@@ -74,13 +82,19 @@ def create_account(page: Page, *, password: str = PASSWORD) -> None:
     page.wait_for_url("**/login")
 
 
-def log_in(page: Page, *, password: str = PASSWORD) -> None:
-    """Create the account, then log in through the login form, as a person would."""
-    create_account(page, password=password)
+def log_in_existing(page: Page, *, password: str = PASSWORD) -> None:
+    """Log in through the login form when the account already exists (for example seeded)."""
+    page.goto("/login")
     page.get_by_label("Username").fill(USERNAME)
     page.get_by_label("Password", exact=True).fill(password)
     page.get_by_role("button", name="Log in").click()
     page.wait_for_url("**/dashboard")
+
+
+def log_in(page: Page, *, password: str = PASSWORD) -> None:
+    """Create the account, then log in through the login form, as a person would."""
+    create_account(page, password=password)
+    log_in_existing(page, password=password)
 
 
 @pytest.fixture(scope="session")

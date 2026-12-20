@@ -19,7 +19,7 @@ from spend_tracker.web.middleware import (
     SecurityHeadersMiddleware,
     SetupGateMiddleware,
 )
-from spend_tracker.web.routes import auth, dashboard, health, setup
+from spend_tracker.web.routes import auth, dashboard, health, imports, setup
 from spend_tracker.web.session_middleware import SessionMiddleware
 from spend_tracker.web.templating import STATIC_DIR
 
@@ -69,4 +69,5 @@ def create_app(
     app.include_router(setup.router)
     app.include_router(auth.router)
     app.include_router(dashboard.router)
+    app.include_router(imports.router)
     return app

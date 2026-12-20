@@ -164,7 +164,7 @@ task = "T010"
 id = "AT-020"
 title = "F2: Layout B example (text months, no balance, minus credits)"
 path = "tests/acceptance/test_f02_import.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T005"
 
@@ -172,7 +172,7 @@ task = "T005"
 id = "AT-021"
 title = "F2: Layout C example (ISO dates, parentheses credits)"
 path = "tests/acceptance/test_f02_import.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T005"
 
@@ -180,7 +180,7 @@ task = "T005"
 id = "AT-022"
 title = "F2: a foreign-currency amount on a line is ignored"
 path = "tests/acceptance/test_f02_import.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T005"
 
@@ -188,7 +188,7 @@ task = "T005"
 id = "AT-023"
 title = "F2: numeric dates are read month-first for a MM/DD/YYYY user"
 path = "tests/acceptance/test_f02_import.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T005"
 
@@ -196,7 +196,7 @@ task = "T005"
 id = "AT-024"
 title = "F2: numeric dates are read day-first for a DD/MM/YYYY user"
 path = "tests/acceptance/test_f02_import.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T005"
 

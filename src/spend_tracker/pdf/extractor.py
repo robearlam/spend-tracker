@@ -11,6 +11,10 @@ from spend_tracker.domain.thresholds import PDF_PAGE_CAP
 
 logger = logging.getLogger(__name__)
 
+# pdfminer logs the text it reads at DEBUG. Pin its level so statement contents can never reach
+# the logs, whatever level the root logger is given.
+logging.getLogger("pdfminer").setLevel(logging.WARNING)
+
 
 class PdfplumberExtractor:
     def extract(self, file_name: str, content: bytes) -> ExtractedDocument:

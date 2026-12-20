@@ -1,0 +1,133 @@
+{#- One statement of the import preview. Included once per file with `file` (a PreviewFile) set;
+    `category`, `currency`, `date_format` and `unreadable_message` come from the page. -#}
+{% from "macros/icons.html" import icon %}
+{% from "macros/tags.html" import file_badge, pill, tx_type_tag %}
+
+{% set CREDIT_LABELS = {
+  "cr": "CR",
+  "leading_minus": "a leading minus",
+  "trailing_minus": "a trailing minus",
+  "parentheses": "parentheses",
+} %}
+
+{#- Rows shown in the main table before the rest fold into "Show all N". -#}
+{% set VISIBLE_ROWS = 8 %}
+
+{#- One transaction table. `header` is false for the folded continuation so it reads as one list. -#}
+{% macro tx_table(rows, header=true) -%}
+<table class="w-full border-collapse text-sm tabular-nums">
+  {% if header -%}
+  <thead class="max-md:hidden">
+    <tr class="border-b border-ui-border text-left text-xs uppercase tracking-[.04em] text-ui-muted">
+      <th class="w-28 px-2 pb-2 pt-1 font-semibold">Date</th>
+      <th class="px-2 pb-2 pt-1 font-semibold">Description</th>
+      <th class="w-28 px-2 pb-2 pt-1 font-semibold">Type</th>
+      <th class="w-40 px-2 pb-2 pt-1 font-semibold">Category</th>
+      <th class="w-32 px-2 pb-2 pt-1 text-right font-semibold">Amount</th>
+    </tr>
+  </thead>
+  {%- endif %}
+  <tbody class="max-md:block">
+    {% for row in rows %}
+    {% set is_credit = row.type != "purchase" %}
+    <tr data-testid="tx-row" class="border-b border-ui-border last:border-b-0 max-md:grid max-md:grid-cols-[1fr_auto] max-md:items-center max-md:gap-x-3 max-md:gap-y-1 max-md:py-2 {{ 'text-ui-subtle' if row.type == 'repayment' else '' }}">
+      <td class="px-2 py-2 max-md:order-1 max-md:p-0"><time datetime="{{ row.date.isoformat() }}">{{ row.date | date(date_format) }}</time></td>
+      <td class="px-2 py-2 max-md:order-3 max-md:col-span-2 max-md:p-0">
+        <span data-testid="description" class="block break-words font-mono">{{ row.description }}</span>
+        <span data-testid="merchant" class="block text-xs text-ui-muted">{{ row.merchant }}</span>
+      </td>
+      <td class="px-2 py-2 max-md:order-4 max-md:p-0">{{ tx_type_tag(row.type) }}</td>
+      <td class="px-2 py-2 max-md:order-5 max-md:p-0"><span class="inline-flex items-center gap-1.5"><span class="cat-dot cat-{{ category.colour_index }}"></span><span data-testid="category">{{ category.name }}</span></span></td>
+      <td class="px-2 py-2 text-right max-md:order-2 max-md:p-0">
+        <span data-testid="amount" class="{{ 'text-ui-positive' if row.type == 'refund' else '' }}">{{ row.amount_minor | money(currency) }}</span>
+        {%- if is_credit %} <span class="text-xs font-semibold {{ 'text-ui-positive' if row.type == 'refund' else '' }}">CR</span>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{%- endmacro %}
+
+{% set has_lines = file.unreadable_lines | length > 0 %}
+<details data-testid="file-section" class="group overflow-hidden rounded-lg border border-ui-border bg-ui-surface shadow-sm" {% if file.unreadable or file.rows or has_lines %}open{% endif %}>
+  <summary class="flex cursor-pointer list-none items-center gap-3 px-5 py-4 max-md:flex-wrap max-md:px-4 [&::-webkit-details-marker]:hidden">
+    {{ file_badge() }}
+    <div class="min-w-0">
+      <div class="break-words font-semibold" data-testid="file-name">{{ file.name }}</div>
+      {% if file.period %}
+      <div class="text-sm tabular-nums text-ui-muted"><time datetime="{{ file.period[0].isoformat() }}">{{ file.period[0] | date(date_format) }}</time> – <time datetime="{{ file.period[1].isoformat() }}">{{ file.period[1] | date(date_format) }}</time></div>
+      {% endif %}
+    </div>
+    <div class="ml-auto flex flex-wrap gap-2">
+      {% if file.unreadable %}
+      {{ pill("Unreadable", "warn") }}
+      {% else %}
+      {{ pill(file.rows | length ~ " to import", "ok" if file.rows else "") }}
+      {% if has_lines %}{{ pill(file.unreadable_lines | length ~ " unreadable", "warn") }}{% endif %}
+      {% endif %}
+    </div>
+    <span class="text-ui-subtle transition-transform duration-150 ease-out group-open:rotate-180">{{ icon("chevron-down", 18) }}</span>
+  </summary>
+
+  {% if file.unreadable %}
+  <div class="border-t border-ui-border px-5 py-4 max-md:px-4">
+    <div class="flex items-start gap-3 rounded-md bg-ui-danger-soft px-4 py-3">
+      <span class="mt-0.5 text-ui-danger">{{ icon("alert-circle", 18) }}</span>
+      <div>
+        <b class="block text-ui-danger">{{ unreadable_message }}</b>
+        <ul class="mt-2 list-disc pl-5 text-sm text-ui-muted">
+          <li>It may not be a credit card statement.</li>
+          <li>It may be a scanned image rather than a text PDF. Download the statement again from internet banking.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  {% set reading = file.interpretation %}
+  <div class="border-t border-ui-border px-5 py-4 max-md:px-4">
+    <h3 class="mb-2 text-sm font-semibold">How this statement was read</h3>
+    <ul class="flex list-disc flex-col gap-1 pl-5 text-sm text-ui-muted">
+      <li data-testid="date-column">
+        {%- if reading.two_dates_seen and reading.date_column == "later" -%}
+        Used the later date on each line
+        {%- elif reading.two_dates_seen -%}
+        Used the earlier date on each line (the transaction date)
+        {%- else -%}
+        Each line has one date
+        {%- endif -%}
+      </li>
+      <li>{{ "A balance column was found and ignored" if reading.balance_column_found else "No balance column found" }}</li>
+      <li>
+        {%- if reading.credit_notations -%}
+        Credits marked with: {% for notation in reading.credit_notations %}{{ CREDIT_LABELS[notation] }}{% if not loop.last %}, {% endif %}{% endfor %}
+        {%- else -%}
+        No credits found
+        {%- endif -%}
+      </li>
+    </ul>
+  </div>
+
+  {% if file.rows %}
+  <div class="border-t border-ui-border px-5 py-4 max-md:px-4">
+    <h3 class="mb-2 text-sm font-semibold">To import · {{ file.rows | length }}</h3>
+    {{ tx_table(file.rows[:VISIBLE_ROWS]) }}
+    {% if file.rows | length > VISIBLE_ROWS %}
+    <details class="mt-3">
+      <summary class="cursor-pointer text-sm font-semibold text-ui-accent-text">Show all {{ file.rows | length }}</summary>
+      {{ tx_table(file.rows[VISIBLE_ROWS:], false) }}
+    </details>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if has_lines %}
+  <div class="border-t border-ui-border px-5 py-4 max-md:px-4">
+    <h3 class="mb-2 flex items-center gap-2 text-sm font-semibold"><span class="text-ui-warning">{{ icon("alert-circle", 16) }}</span>Couldn't read · {{ file.unreadable_lines | length }}</h3>
+    <p class="text-sm text-ui-muted">{{ "This line won't" if file.unreadable_lines | length == 1 else "These lines won't" }} be imported. Check {{ "it" if file.unreadable_lines | length == 1 else "them" }} against your statement.</p>
+    {% for line in file.unreadable_lines %}
+    <div class="mt-2 break-words rounded-sm bg-ui-surface-muted px-3 py-2 font-mono text-sm">Page {{ line.page }} · <span data-testid="unreadable-line">{{ line.text }}</span></div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endif %}
+</details>

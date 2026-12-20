@@ -36,6 +36,27 @@ def test_session_tables_have_their_cascade_and_indexes(tmp_path: Path) -> None:
     engine.dispose()
 
 
+def test_import_tables_have_their_keys_and_indexes(tmp_path: Path) -> None:
+    engine = make_engine(tmp_path / "test.db")
+    upgrade_head(engine)
+    inspector = inspect(engine)
+    keys = inspector.get_foreign_keys("transaction")
+    assert {(k["referred_table"], k["options"].get("ondelete")) for k in keys} == {
+        ("category", "RESTRICT"),
+        ("import_batch", "CASCADE"),
+    }
+    assert {tuple(i["column_names"]) for i in inspector.get_indexes("transaction")} == {
+        ("date",),
+        ("merchant",),
+        ("category_id", "date"),
+        ("original_date", "original_amount_minor", "original_description"),
+    }
+    pending_indexes = inspector.get_indexes("pending_import")
+    assert [i["column_names"] for i in pending_indexes] == [["expires_at"]]
+    assert "import_batch" in inspector.get_table_names()
+    engine.dispose()
+
+
 def test_upgrade_head_can_run_twice(tmp_path: Path) -> None:
     engine = make_engine(tmp_path / "test.db")
     upgrade_head(engine)

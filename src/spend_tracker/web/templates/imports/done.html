@@ -1,0 +1,33 @@
+{% extends "frame.html" %}
+{% from "macros/icons.html" import icon %}
+{% block title %}Import complete{% endblock %}
+
+{% block content %}
+<div class="mx-auto flex w-full max-w-240 flex-col gap-5">
+  <h1 class="text-2xl font-bold leading-tight">Import statements</h1>
+
+  <section class="flex items-center gap-5 rounded-lg border border-ui-border bg-ui-surface p-8 shadow-sm tabular-nums max-md:p-5">
+    <span class="grid size-14 shrink-0 place-items-center rounded-full bg-ui-positive-soft text-ui-positive">{{ icon("check", 28) }}</span>
+    <div class="min-w-0">
+      <h2 class="text-xl font-bold">Imported {{ summary.imported_count }} transaction{{ "" if summary.imported_count == 1 else "s" }}</h2>
+      <p class="mt-1 break-words text-ui-muted">From {{ summary.file_names | join(", ") }}</p>
+    </div>
+  </section>
+
+  <section class="flex flex-col gap-3 rounded-lg border border-ui-border bg-ui-surface px-6 py-5 shadow-sm tabular-nums md:max-w-120">
+    <div>
+      <div class="text-2xl font-bold leading-[1.2]" data-testid="spend-added">{{ summary.spend_minor | money(currency) }}</div>
+      <div class="text-ui-muted">added to your spending</div>
+    </div>
+    <dl class="flex flex-col gap-2 text-sm">
+      {% for month in summary.months %}
+      <div class="flex justify-between gap-3"><dt class="text-ui-muted">{{ month.year_month | month_label }}</dt><dd>{{ month.spend_minor | money(currency) }}</dd></div>
+      {% endfor %}
+      <div class="flex justify-between gap-3"><dt class="text-ui-muted">Repayments (not counted)</dt><dd>{{ summary.repayments_minor | money(currency) }}</dd></div>
+    </dl>
+    <a href="/dashboard" class="btn h-11 min-h-11 self-start border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10 max-md:self-stretch">Go to dashboard</a>
+  </section>
+
+  <a class="text-sm font-semibold text-ui-accent-text underline" href="/import">Import more statements</a>
+</div>
+{% endblock %}

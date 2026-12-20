@@ -1,0 +1,24 @@
+{#- Small repeated pieces of the import pages: the PDF badge, count pills, type tags, stat cards. -#}
+
+{#- The red "PDF" square in front of a file name. -#}
+{% macro file_badge() -%}
+<span class="grid size-8 shrink-0 place-items-center rounded-sm bg-ui-danger-soft text-[10px] font-bold text-ui-danger" aria-hidden="true">PDF</span>
+{%- endmacro %}
+
+{#- A count pill. `tone` is "", "ok" or "warn". -#}
+{% macro pill(text, tone="") -%}
+<span class="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold {{ {'ok': 'bg-ui-accent-soft text-ui-accent-text', 'warn': 'bg-ui-warning-soft text-ui-warning'}.get(tone, 'bg-ui-surface-muted text-ui-muted') }}">{{ text }}</span>
+{%- endmacro %}
+
+{#- The Purchase / Refund / Repayment tag. `kind` is the transaction type value. -#}
+{% macro tx_type_tag(kind) -%}
+<span data-testid="kind" class="rounded-sm px-1.5 py-px text-xs font-semibold {{ 'bg-ui-positive-soft text-ui-positive' if kind == 'refund' else 'bg-ui-surface-muted text-ui-muted' }}">{{ {'purchase': 'Purchase', 'refund': 'Refund', 'repayment': 'Repayment'}[kind] }}</span>
+{%- endmacro %}
+
+{#- A statistic: big value over a muted label. `tone` is "", "ok" or "warn". -#}
+{% macro stat_card(value, label, tone="") -%}
+<div class="rounded-lg border border-ui-border bg-ui-surface px-5 py-4">
+  <div class="text-2xl font-bold leading-[1.2] {{ {'ok': 'text-ui-accent-text', 'warn': 'text-ui-warning'}.get(tone, '') }}">{{ value }}</div>
+  <div class="text-sm text-ui-muted">{{ label }}</div>
+</div>
+{%- endmacro %}

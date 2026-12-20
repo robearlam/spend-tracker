@@ -31,6 +31,184 @@ document.addEventListener("change", (event) => {
   }
 });
 
+// Statement upload (Import page). The form works without JavaScript: the file input is submitted
+// as it stands. With it, the chosen files are listed with their sizes and can be removed one by
+// one, PDFs can be dropped on the zone, and submitting shows a "Reading N statements…" state.
+//   [data-upload-form]   the form          [data-file-input]    the <input type="file" multiple>
+//   [data-drop-zone]     the drop target   [data-file-list]      where the chosen files are listed
+//   [data-file-count]    "N files selected" [data-submit-button] the Read statements button
+//   [data-upload-actions] the count and button row, shown once a file is chosen
+function uploadParts(form) {
+  return {
+    actions: form.querySelector("[data-upload-actions]"),
+    input: form.querySelector("[data-file-input]"),
+    list: form.querySelector("[data-file-list]"),
+    count: form.querySelector("[data-file-count]"),
+    button: form.querySelector("[data-submit-button]"),
+    zone: form.querySelector("[data-drop-zone]"),
+  };
+}
+
+function fileSize(bytes) {
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function plural(count, one, many) {
+  return count === 1 ? one : many;
+}
+
+function fileRow(file, index) {
+  const row = document.createElement("li");
+  row.className = "flex items-center gap-3 rounded-md border border-ui-border px-4 py-3";
+  const badge = document.createElement("span");
+  badge.className =
+    "grid size-8 shrink-0 place-items-center rounded-sm bg-ui-danger-soft text-[10px] font-bold text-ui-danger";
+  badge.textContent = "PDF";
+  const name = document.createElement("span");
+  name.className = "min-w-0 flex-1 truncate font-medium";
+  name.textContent = file.name;
+  const size = document.createElement("span");
+  size.className = "shrink-0 text-sm text-ui-subtle";
+  size.textContent = fileSize(file.size);
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className =
+    "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md text-ui-subtle hover:bg-ui-surface-muted hover:text-ui-text md:size-8";
+  remove.dataset.removeFile = String(index);
+  remove.setAttribute("aria-label", `Remove ${file.name}`);
+  remove.textContent = "\u2715";
+  row.append(badge, name, size, remove);
+  return row;
+}
+
+function renderUpload(form) {
+  const { input, list, count, button, actions } = uploadParts(form);
+  if (!(input instanceof HTMLInputElement) || !list || !count || !button) {
+    return;
+  }
+  const files = Array.from(input.files ?? []);
+  if (actions instanceof HTMLElement) {
+    actions.hidden = files.length === 0;
+  }
+  list.replaceChildren(...files.map(fileRow));
+  count.textContent = files.length
+    ? `${files.length} ${plural(files.length, "file", "files")} selected`
+    : "No files selected";
+  button.disabled = files.length === 0;
+}
+
+function setFiles(form, files) {
+  const { input } = uploadParts(form);
+  if (!(input instanceof HTMLInputElement)) {
+    return;
+  }
+  const chosen = new DataTransfer();
+  files.forEach((file) => chosen.items.add(file));
+  input.files = chosen.files;
+  renderUpload(form);
+}
+
+function resetReading(form) {
+  const { button, zone } = uploadParts(form);
+  if (button instanceof HTMLButtonElement && button.dataset.label) {
+    button.textContent = button.dataset.label;
+  }
+  zone?.removeAttribute("aria-disabled");
+  zone?.classList.remove("pointer-events-none", "opacity-60");
+}
+
+document.querySelectorAll("[data-upload-form]").forEach(renderUpload);
+
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) {
+    document.querySelectorAll("[data-upload-form]").forEach((form) => {
+      resetReading(form);
+      renderUpload(form);
+    });
+  }
+});
+
+document.addEventListener("change", (event) => {
+  const target = event.target;
+  if (target instanceof HTMLInputElement && target.matches("[data-file-input]") && target.form) {
+    renderUpload(target.form);
+  }
+});
+
+document.addEventListener("click", (event) => {
+  const target = event.target;
+  const remove = target instanceof Element ? target.closest("[data-remove-file]") : null;
+  const form = remove?.closest("[data-upload-form]");
+  if (!(remove instanceof HTMLElement) || !(form instanceof HTMLFormElement)) {
+    return;
+  }
+  const { input } = uploadParts(form);
+  const index = Number(remove.dataset.removeFile);
+  if (input instanceof HTMLInputElement) {
+    setFiles(
+      form,
+      Array.from(input.files ?? []).filter((_, position) => position !== index),
+    );
+  }
+});
+
+document.addEventListener("dragover", (event) => {
+  const zone = event.target instanceof Element ? event.target.closest("[data-drop-zone]") : null;
+  if (zone) {
+    event.preventDefault();
+    zone.setAttribute("data-dragging", "");
+  }
+});
+
+document.addEventListener("dragleave", (event) => {
+  const zone = event.target instanceof Element ? event.target.closest("[data-drop-zone]") : null;
+  zone?.removeAttribute("data-dragging");
+});
+
+document.addEventListener("drop", (event) => {
+  const zone = event.target instanceof Element ? event.target.closest("[data-drop-zone]") : null;
+  const form = zone?.closest("[data-upload-form]");
+  if (!zone || !(form instanceof HTMLFormElement)) {
+    return;
+  }
+  event.preventDefault();
+  zone.removeAttribute("data-dragging");
+  const { input } = uploadParts(form);
+  if (!(input instanceof HTMLInputElement)) {
+    return;
+  }
+  // Only PDFs are taken here; the server still checks what each file really is.
+  const dropped = Array.from(event.dataTransfer?.files ?? []).filter(
+    (file) => file.type === "application/pdf" || /\.pdf$/i.test(file.name),
+  );
+  setFiles(form, [...Array.from(input.files ?? []), ...dropped]);
+});
+
+document.addEventListener("submit", (event) => {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement) || !form.matches("[data-upload-form]")) {
+    return;
+  }
+  const { input, button, zone } = uploadParts(form);
+  const total = input instanceof HTMLInputElement ? (input.files?.length ?? 0) : 0;
+  if (!(button instanceof HTMLButtonElement) || total === 0) {
+    return;
+  }
+  button.dataset.label = button.dataset.label ?? button.textContent ?? "";
+  button.disabled = true;
+  const spinner = document.createElement("span");
+  spinner.className = "loading loading-spinner loading-sm";
+  button.replaceChildren(
+    spinner,
+    document.createTextNode(`Reading ${total} ${plural(total, "statement", "statements")}…`),
+  );
+  zone?.setAttribute("aria-disabled", "true");
+  zone?.classList.add("pointer-events-none", "opacity-60");
+});
+
 // Password hint: "At least 12 characters" turns into "16 characters (at least 12)" with a tick
 // while the password is long enough. [data-password-input] is the field; [data-password-hint]
 // the hint, holding [data-hint-icon] and [data-hint-text] and the data-default-text to restore.

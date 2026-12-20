@@ -30,5 +30,20 @@ CARD_DIGITS_LENGTH = 4
 # PRD Feature 2: a credit whose description holds this word is a repayment, any other is a refund.
 REPAYMENT_KEYWORD = "PAYMENT"
 
+# PRD Feature 2 (assumed): a statement upload holds at most this many files.
+MAX_UPLOAD_FILES = 24
+
+# PRD Feature 2 (assumed): a statement file may be at most this many bytes (10 MB).
+MAX_UPLOAD_FILE_BYTES = 10 * 1024 * 1024
+
+# (assumed) A whole upload request, files and form fields: the file limits plus 1 MB of overhead.
+MAX_UPLOAD_BODY_BYTES = MAX_UPLOAD_FILES * MAX_UPLOAD_FILE_BYTES + 1024 * 1024
+
+# PRD Feature 2: an import preview waits this many minutes for a confirm before it expires.
+PENDING_IMPORT_MINUTES = 60
+
+# PRD Feature 4 (assumed): a merchant name of this many words may lose its last word as a suburb.
+MERCHANT_SUBURB_MIN_WORDS = 3
+
 # (assumed) A line is a table header when it holds at least this many header words.
 MIN_HEADER_WORDS = 2

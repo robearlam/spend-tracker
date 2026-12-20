@@ -1,8 +1,9 @@
 """SQLAlchemy models. Money columns end in ``_minor`` and hold integer hundredths."""
 
+import datetime as dt
 from datetime import datetime
 
-from sqlalchemy import Boolean, ForeignKey, String
+from sqlalchemy import JSON, Boolean, Date, ForeignKey, Index, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from spend_tracker.db.types import UtcDateTime
@@ -58,3 +59,63 @@ class Category(Base):
     colour_index: Mapped[int]
     sort_order: Mapped[int]
     is_other: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ImportBatch(Base):
+    """One confirmed import: the statements read together and saved in one go."""
+
+    __tablename__ = "import_batch"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    file_names: Mapped[list[str]] = mapped_column(JSON)
+    period_start: Mapped[dt.date | None] = mapped_column(Date)
+    period_end: Mapped[dt.date | None] = mapped_column(Date)
+    imported_count: Mapped[int]
+    duplicate_count: Mapped[int] = mapped_column(default=0)
+
+
+class Transaction(Base):
+    """A transaction. The ``original_*`` columns never change (duplicate detection and revert);
+    the effective columns are what every report reads. ``amount_minor`` is positive: the sign
+    lives in ``type``."""
+
+    __tablename__ = "transaction"
+    __table_args__ = (
+        Index("ix_transaction_date", "date"),
+        Index("ix_transaction_merchant", "merchant"),
+        Index("ix_transaction_category_id_date", "category_id", "date"),
+        Index(
+            "ix_transaction_original",
+            "original_date",
+            "original_amount_minor",
+            "original_description",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    original_date: Mapped[dt.date] = mapped_column(Date)
+    original_amount_minor: Mapped[int]
+    original_description: Mapped[str] = mapped_column(String(512))
+    original_type: Mapped[str] = mapped_column(String(16))
+    date: Mapped[dt.date] = mapped_column(Date)
+    amount_minor: Mapped[int]
+    type: Mapped[str] = mapped_column(String(16))
+    merchant: Mapped[str] = mapped_column(String(255))
+    category_id: Mapped[int] = mapped_column(ForeignKey("category.id", ondelete="RESTRICT"))
+    note: Mapped[str | None] = mapped_column(Text)
+    edited: Mapped[bool] = mapped_column(Boolean, default=False)
+    categorised_by: Mapped[str] = mapped_column(String(16), default="none")
+    reviewed: Mapped[bool] = mapped_column(Boolean, default=False)
+    import_batch_id: Mapped[int] = mapped_column(ForeignKey("import_batch.id", ondelete="CASCADE"))
+
+
+class PendingImport(Base):
+    """A parsed preview waiting for Import or Cancel. Only parsed rows are kept, never PDFs."""
+
+    __tablename__ = "pending_import"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    expires_at: Mapped[datetime] = mapped_column(UtcDateTime, index=True)
+    payload: Mapped[dict[str, object]] = mapped_column(JSON)
