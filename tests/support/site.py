@@ -24,8 +24,9 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from httpx import Response
 
+from spend_tracker.domain.currencies import default_date_format
 from tests.fakes.clock import FakeClock
-from tests.support.html import visible_text
+from tests.support.html import form_value, visible_text
 
 USERNAME = "owner"
 PASSWORD = "correct-horse-1234"  # noqa: S105
@@ -160,7 +161,22 @@ class Site:
         date_format: str | None = None,
     ) -> Response:
         """Submit the create-account form (``/setup``); ``confirm`` defaults to ``password``."""
-        raise pending("Feature 1, create account")
+        page = self.client.get("/setup", follow_redirects=False)
+        token = form_value(page.text, "csrf_token")
+        response: Response = self.client.post(
+            "/setup",
+            data={
+                "csrf_token": token,
+                "username": username,
+                "password": password,
+                "confirm_password": password if confirm is None else confirm,
+                "currency": currency,
+                "date_format": date_format or default_date_format(currency),
+                "date_format_set_by_user": "",
+            },
+            follow_redirects=False,
+        )
+        return response
 
     def login(self, username: str = USERNAME, password: str = PASSWORD) -> Response:
         """Submit the login form; the response is not followed."""

@@ -21,6 +21,7 @@ from playwright.sync_api import Error as PlaywrightError
 
 from spend_tracker.app import create_app
 from spend_tracker.config import Settings
+from tests.support.site import PASSWORD, USERNAME
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPILED_CSS = ROOT / "src" / "spend_tracker" / "web" / "static" / "css" / "app.css"
@@ -61,6 +62,16 @@ def live_server(tmp_path: Path, built_assets: None) -> Iterator[str]:
         server.should_exit = True
         thread.join(timeout=10)
         sock.close()
+
+
+def create_account(page: Page, *, password: str = PASSWORD) -> None:
+    """Create the account through the setup form, as a person would."""
+    page.goto("/setup")
+    page.get_by_label("Username").fill(USERNAME)
+    page.get_by_label("Password", exact=True).fill(password)
+    page.get_by_label("Confirm password").fill(password)
+    page.get_by_role("button", name="Create account").click()
+    page.wait_for_url("**/login")  # T002 delivers the login page; the redirect is what we wait on
 
 
 @pytest.fixture(scope="session")

@@ -36,7 +36,6 @@ def test_f01_logged_out_dashboard_redirects_to_login(site: Site) -> None:
     assert response.headers["location"] == "/login"
 
 
-@pytest.mark.skip(reason=PENDING_AUTH)
 def test_f01_fresh_install_redirects_to_create_account_then_404(site: Site) -> None:
     """PRD F1: Fresh install, /dashboard -> create-account page; afterwards that URL is 404."""
     response = site.get("/dashboard")
@@ -75,7 +74,6 @@ def test_f01_changing_currency_never_changes_amounts(site: Site, builders: Build
 
 
 @pytest.mark.browser
-@pytest.mark.skip(reason=PENDING_FORMAT)
 def test_f01_date_format_follows_currency_until_set_by_hand(page: Page) -> None:
     """PRD F1: USD -> MM/DD/YYYY; GBP -> DD/MM/YYYY; set YYYY-MM-DD by hand, then EUR -> stays."""
     page.goto("/setup")
@@ -101,7 +99,6 @@ def test_f01_dates_are_shown_in_the_chosen_format(site: Site, builders: Builders
     assert [row.date for row in site.transactions("2026-04")] == ["03/04/2026"]
 
 
-@pytest.mark.skip(reason=PENDING_AUTH)
 def test_f01_short_password_is_refused(site: Site) -> None:
     """PRD F1: password `short` -> not created, `Password must be at least 12 characters`."""
     response = site.create_account(password="short")  # noqa: S106
@@ -109,7 +106,6 @@ def test_f01_short_password_is_refused(site: Site) -> None:
     assert site.get("/setup").status_code == 200
 
 
-@pytest.mark.skip(reason=PENDING_AUTH)
 def test_f01_mismatched_confirmation_is_refused(site: Site) -> None:
     """PRD F1: mismatched confirmation -> account not created, `Passwords don't match`."""
     response = site.create_account(confirm="a-different-password-1")

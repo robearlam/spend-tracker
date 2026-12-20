@@ -118,3 +118,5 @@ name = "Web never touches the database or PDF adapter"
 type = "forbidden"
 source_modules = ["spend_tracker.web"]
 forbidden_modules = ["spend_tracker.db", "spend_tracker.pdf", "sqlalchemy"]
+# Only direct imports are forbidden: web reaches the database through services (ADR-002).
+allow_indirect_imports = true

@@ -1,6 +1,22 @@
 """The page-reading helpers the acceptance driver relies on."""
 
-from tests.support.html import money_text, visible_text
+import pytest
+
+from tests.support.html import form_value, money_text, visible_text
+
+
+def test_form_value_reads_a_hidden_input() -> None:
+    html = (
+        '<form><input name="username" value="owner">'
+        '<input type="hidden" name="csrf_token" value="abc.123"><input name="empty"></form>'
+    )
+    assert form_value(html, "csrf_token") == "abc.123"
+    assert form_value(html, "empty") == ""
+
+
+def test_form_value_fails_when_the_input_is_missing() -> None:
+    with pytest.raises(AssertionError, match="No input named"):
+        form_value("<form></form>", "csrf_token")
 
 
 def test_money_text_uses_the_real_minus_sign() -> None:

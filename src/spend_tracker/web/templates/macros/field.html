@@ -1,0 +1,49 @@
+{% from "macros/icons.html" import icon %}
+
+{#- Shared look of a text input and a select: 40 px (44 px on a phone), strong border, accent focus. -#}
+{% set control_class = "h-11 w-full border-ui-border-strong bg-ui-surface md:h-10 focus:border-ui-accent focus:outline-none focus:[box-shadow:var(--focus-ring)] focus-within:outline-none focus-within:[box-shadow:var(--focus-ring)]" %}
+{% set control_error_class = "h-11 w-full border-error bg-ui-surface md:h-10 focus:border-ui-accent focus:outline-none focus:[box-shadow:var(--focus-ring)] focus-within:outline-none focus-within:[box-shadow:var(--focus-ring)]" %}
+
+{#- The hint (or the error, which replaces it) under a field. With `live`, a tick and a counter
+    can be switched on by app.js while the password is long enough. -#}
+{% macro hint_line(name, error="", hint="", live=false) -%}
+{% if error -%}
+<p id="{{ name }}-hint" class="mt-1 text-xs text-error" role="alert">{{ error }}</p>
+{%- elif hint -%}
+<p id="{{ name }}-hint" class="mt-1 flex items-center gap-1 text-xs text-ui-muted"{% if live %} data-password-hint data-default-text="{{ hint }}"{% endif %}>
+  {%- if live %}<span class="hidden text-ui-positive" data-hint-icon>{{ icon("check", 14) }}</span>{% endif -%}
+  <span{% if live %} data-hint-text{% endif %}>{{ hint }}</span>
+</p>
+{%- endif %}
+{%- endmacro %}
+
+{#- A labelled text or password input. `attrs` adds attributes (autocomplete, data-*). Passwords
+    are never echoed back, so the caller passes an empty value for them. -#}
+{% macro field(name, label, type="text", value="", error="", hint="", attrs={}, live=false) -%}
+<div class="mb-4">
+  <label for="{{ name }}" class="mb-1 block text-sm font-medium">{{ label }}</label>
+  <input id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value }}"
+         class="input {{ control_error_class if error else control_class }}"
+         {% if error or hint %}aria-describedby="{{ name }}-hint"{% endif %}
+         {% if error %}aria-invalid="true"{% endif %}
+         {{ attrs | xmlattr }}>
+  {{ hint_line(name, error, hint, live) }}
+</div>
+{%- endmacro %}
+
+{#- A labelled select. `options` is a list of (value, label, attrs) tuples. -#}
+{% macro select_field(name, label, options, selected, error="", hint="", attrs={}) -%}
+<div class="mb-4">
+  <label for="{{ name }}" class="mb-1 block text-sm font-medium">{{ label }}</label>
+  <select id="{{ name }}" name="{{ name }}"
+          class="select {{ control_error_class if error else control_class }}"
+          {% if error or hint %}aria-describedby="{{ name }}-hint"{% endif %}
+          {% if error %}aria-invalid="true"{% endif %}
+          {{ attrs | xmlattr }}>
+    {% for option_value, option_label, option_attrs in options %}
+    <option value="{{ option_value }}"{{ option_attrs | xmlattr }}{% if option_value == selected %} selected{% endif %}>{{ option_label }}</option>
+    {% endfor %}
+  </select>
+  {{ hint_line(name, error, hint) }}
+</div>
+{%- endmacro %}

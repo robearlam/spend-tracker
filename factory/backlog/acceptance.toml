@@ -20,7 +20,7 @@ task = "T002"
 id = "AT-002"
 title = "F1: fresh install redirects to create-account; the page is 404 afterwards"
 path = "tests/acceptance/test_f01_login.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T001"
 
@@ -52,7 +52,7 @@ task = "T006"
 id = "AT-006"
 title = "F1: date format follows the currency until set by hand (browser)"
 path = "tests/acceptance/test_f01_login.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T001"
 
@@ -68,7 +68,7 @@ task = "T006"
 id = "AT-008"
 title = "F1: a short password is refused"
 path = "tests/acceptance/test_f01_login.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T001"
 
@@ -76,7 +76,7 @@ task = "T001"
 id = "AT-009"
 title = "F1: a mismatched confirmation is refused"
 path = "tests/acceptance/test_f01_login.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T001"
 
