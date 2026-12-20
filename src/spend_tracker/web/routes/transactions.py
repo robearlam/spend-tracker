@@ -1,13 +1,18 @@
-"""The transactions list: one month at a time, with search, filters and paging."""
+"""The transactions list (one month at a time, with search, filters and paging) and the edit,
+revert and delete routes."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import Annotated
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from spend_tracker.domain.errors import SpendTrackerError, TransactionNotFoundError
+from spend_tracker.domain.errors import (
+    InvalidTransactionError,
+    SpendTrackerError,
+    TransactionNotFoundError,
+)
 from spend_tracker.services import imports, transactions
 from spend_tracker.services.session import Session
 from spend_tracker.web.dependencies import SessionDep
@@ -114,40 +119,82 @@ def _safe_next(value: str | None) -> str:
     return LIST_PATH
 
 
+def _is_htmx(request: Request) -> bool:
+    return request.headers.get("hx-request") == "true"
+
+
+@dataclass(frozen=True, slots=True)
+class RenameQuestion:
+    """ "Rename all N transactions from X, and future ones, to Y?" waiting for an answer."""
+
+    current: str
+    new: str
+    count: int
+
+
+@dataclass(frozen=True, slots=True)
+class EditFormValues:
+    """What the edit form shows: the user's own typing after a refusal, else the saved values."""
+
+    date: str
+    amount: str
+    type: str
+    merchant: str
+    category_id: int
+    note: str
+    keyword: str
+    remember: bool
+    field_errors: dict[str, str] = field(default_factory=dict)
+    error: str = ""
+    rename: RenameQuestion | None = None
+
+
+def _saved_values(view: transactions.EditView) -> EditFormValues:
+    return EditFormValues(
+        date=view.date_text,
+        amount=view.amount_text,
+        type=view.type,
+        merchant=view.merchant,
+        category_id=view.category_id,
+        note=view.note,
+        keyword=view.merchant,
+        remember=True,
+    )
+
+
 def _render_edit(
     request: Request,
     session: Session,
     view: transactions.EditView,
+    form: EditFormValues,
     *,
     next_url: str,
-    selected: int,
-    note: str,
-    keyword: str,
-    remember: bool,
-    error: str = "",
     status_code: int = 200,
 ) -> HTMLResponse:
     """The edit form: the drawer fragment for HTMX, the full page otherwise."""
     settings = imports.display_settings(session)
-    in_drawer = request.headers.get("hx-request") == "true"
+    in_drawer = _is_htmx(request)
     return templates.TemplateResponse(
         request,
         "transactions/_edit_drawer.html" if in_drawer else "transactions/edit.html",
         {
             "active": "transactions",
             "view": view,
+            "form": form,
             "next_url": next_url,
-            "selected": selected,
-            "note": note,
-            "keyword": keyword,
-            "remember": remember,
-            "error": error,
             "in_drawer": in_drawer,
             "currency": settings.currency,
             "date_format": settings.date_format,
         },
         status_code=status_code,
     )
+
+
+def _leave(request: Request, destination: str) -> Response:
+    """Send the browser on: ``HX-Redirect`` for an HTMX form, a 303 for a plain one."""
+    if _is_htmx(request):
+        return Response(status_code=200, headers={"HX-Redirect": destination})
+    return RedirectResponse(destination, status_code=303)
 
 
 @router.get("/transactions/{transaction_id}/edit", response_class=HTMLResponse)
@@ -161,16 +208,7 @@ def edit_page(
         view = transactions.get_edit_view(session, transaction_id)
     except TransactionNotFoundError as error:
         raise HTTPException(status_code=404) from error
-    return _render_edit(
-        request,
-        session,
-        view,
-        next_url=_safe_next(next_url),
-        selected=view.category_id,
-        note=view.note,
-        keyword=view.merchant,
-        remember=True,
-    )
+    return _render_edit(request, session, view, _saved_values(view), next_url=_safe_next(next_url))
 
 
 @router.post("/transactions/{transaction_id}/edit", response_model=None)
@@ -184,11 +222,24 @@ def edit_save(
     note_included: Annotated[str | None, Form()] = None,
     remember_rule: Annotated[str | None, Form()] = None,
     rule_keyword: Annotated[str, Form()] = "",
+    details_included: Annotated[str | None, Form()] = None,
+    date: Annotated[str, Form()] = "",
+    amount: Annotated[str, Form()] = "",
+    kind: Annotated[str, Form(alias="type")] = "",
+    merchant: Annotated[str, Form()] = "",
+    rename: Annotated[str | None, Form()] = None,
 ) -> Response:
     destination = _safe_next(next_url)
     # FastAPI reads an empty form value as missing, so the drawer says it sent the note field
-    # (``note_included``): then an empty note means "clear it", and no field means "keep it".
+    # (``note_included``) and the detail fields (``details_included``): then an empty value means
+    # "clear it" (or "refuse it"), and no field at all means "keep it".
     note = (note or "") if note_included is not None else note
+    details = (
+        transactions.EditDetails(date=date, amount=amount, type=kind, merchant=merchant)
+        if details_included is not None
+        else None
+    )
+    answer = rename if rename in ("all", "one") else None
     try:
         transactions.save_edit(
             session,
@@ -198,23 +249,99 @@ def edit_save(
             note=note,
             remember_rule=remember_rule is not None,
             rule_keyword=rule_keyword,
+            details=details,
+            rename=answer,
         )
     except TransactionNotFoundError as error:
         raise HTTPException(status_code=404) from error
     except SpendTrackerError as error:
         view = transactions.get_edit_view(session, transaction_id)
+        saved = _saved_values(view)
+        chosen = _number(category_id, None)
+        typed = EditFormValues(
+            date=date if details is not None else saved.date,
+            amount=amount if details is not None else saved.amount,
+            type=kind if details is not None else saved.type,
+            merchant=merchant if details is not None else saved.merchant,
+            category_id=chosen if chosen in {c.id for c in view.categories} else view.category_id,
+            note=view.note if note is None else note,
+            keyword=rule_keyword,
+            remember=remember_rule is not None,
+        )
+        if isinstance(error, transactions.RenameNeedsAnswerError):
+            question = RenameQuestion(error.current, error.new, error.count)
+            return _render_edit(
+                request,
+                session,
+                view,
+                replace(typed, rename=question),
+                next_url=destination,
+            )
+        field_errors = error.field_errors if isinstance(error, InvalidTransactionError) else {}
+        message = "" if field_errors else error.message
         return _render_edit(
             request,
             session,
             view,
+            replace(typed, field_errors=field_errors, error=message),
             next_url=destination,
-            selected=view.category_id,
-            note=view.note if note is None else note,
-            keyword=rule_keyword,
-            remember=remember_rule is not None,
-            error=error.message,
             status_code=400,
         )
-    if request.headers.get("hx-request") == "true":
-        return Response(status_code=200, headers={"HX-Redirect": destination})
-    return RedirectResponse(destination, status_code=303)
+    return _leave(request, destination)
+
+
+@router.post("/transactions/{transaction_id}/revert", response_model=None)
+def revert(
+    request: Request,
+    session: SessionDep,
+    transaction_id: int,
+    next_url: Annotated[str, Form(alias="next")] = "",
+) -> Response:
+    try:
+        transactions.revert_edit(session, transaction_id)
+    except TransactionNotFoundError as error:
+        raise HTTPException(status_code=404) from error
+    return _leave(request, _safe_next(next_url))
+
+
+# -- delete -------------------------------------------------------------------------------------
+
+
+@router.get("/transactions/{transaction_id}/delete", response_class=HTMLResponse)
+def delete_page(
+    request: Request,
+    session: SessionDep,
+    transaction_id: int,
+    next_url: Annotated[str | None, Query(alias="next")] = None,
+) -> HTMLResponse:
+    try:
+        prompt = transactions.get_delete_prompt(session, transaction_id)
+    except TransactionNotFoundError as error:
+        raise HTTPException(status_code=404) from error
+    settings = imports.display_settings(session)
+    in_dialog = _is_htmx(request)
+    return templates.TemplateResponse(
+        request,
+        "transactions/_delete_dialog.html" if in_dialog else "transactions/delete.html",
+        {
+            "active": "transactions",
+            "prompt": prompt,
+            "next_url": _safe_next(next_url),
+            "currency": settings.currency,
+            "date_format": settings.date_format,
+        },
+    )
+
+
+@router.post("/transactions/{transaction_id}/delete", response_model=None)
+def delete_save(
+    request: Request,
+    session: SessionDep,
+    transaction_id: int,
+    next_url: Annotated[str, Form(alias="next")] = "",
+) -> Response:
+    try:
+        transactions.delete_transaction(session, transaction_id)
+    except TransactionNotFoundError as error:
+        raise HTTPException(status_code=404) from error
+    return _leave(request, _safe_next(next_url))

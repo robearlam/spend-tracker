@@ -93,7 +93,7 @@ class IncorrectPasswordError(SpendTrackerError):
 
 
 class TransactionNotFoundError(SpendTrackerError):
-    """No such transaction, or one that cannot be edited (a repayment)."""
+    """No transaction with that id."""
 
     def __init__(self) -> None:
         super().__init__("That transaction doesn't exist")
@@ -144,6 +144,19 @@ class RuleValueError(SpendTrackerError):
 class DuplicateRuleError(SpendTrackerError):
     def __init__(self, value: str) -> None:
         super().__init__(f'A rule for "{value}" already exists')
+
+
+class InvalidTransactionError(SpendTrackerError):
+    """One or more edit fields are wrong; ``field_errors`` maps field name to message."""
+
+    def __init__(self, field_errors: dict[str, str]) -> None:
+        super().__init__(next(iter(field_errors.values()), "Invalid details"))
+        self.field_errors = field_errors
+
+
+class AliasNotFoundError(SpendTrackerError):
+    def __init__(self) -> None:
+        super().__init__("That alias doesn't exist")
 
 
 class NoAccountError(SpendTrackerError):

@@ -120,12 +120,11 @@ def test_the_edit_view_carries_the_printed_description_and_the_category_choices(
     assert len(view.categories) == 13
 
 
-def test_a_missing_transaction_and_a_repayment_have_no_edit_view(
+def test_a_repayment_has_an_edit_view_and_a_missing_transaction_does_not(
     db_session: Session, batch_id: int
 ) -> None:
     repayment = _add(db_session, batch_id, "PAYMENT - THANK YOU", "PAYMENT", kind="repayment")
-    with pytest.raises(TransactionNotFoundError):
-        transactions.get_edit_view(db_session, repayment)
+    assert transactions.get_edit_view(db_session, repayment).type == "repayment"
     with pytest.raises(TransactionNotFoundError):
         transactions.get_edit_view(db_session, 9999)
 
@@ -256,12 +255,20 @@ def test_an_unknown_category_is_refused_and_nothing_changes(
     assert _rule_count(db_session) == 0
 
 
-def test_a_repayment_or_missing_transaction_cannot_be_saved(
+def test_a_repayment_never_takes_a_category_or_makes_a_rule(
     db_session: Session, fake_clock: FakeClock, batch_id: int
 ) -> None:
     repayment = _add(db_session, batch_id, "PAYMENT - THANK YOU", "PAYMENT", kind="repayment")
-    with pytest.raises(TransactionNotFoundError):
-        _save(db_session, fake_clock, repayment, "Shopping")
+    result = _save(db_session, fake_clock, repayment, "Shopping", note="thanks")
+    assert result == transactions.SaveResult(False, False, 0)
+    assert _row(db_session, repayment).category_id == _category(db_session, "Other")
+    assert _row(db_session, repayment).note == "thanks"
+    assert _rule_count(db_session) == 0
+
+
+def test_a_missing_transaction_cannot_be_saved(
+    db_session: Session, fake_clock: FakeClock, batch_id: int
+) -> None:
     with pytest.raises(TransactionNotFoundError):
         _save(db_session, fake_clock, 9999, "Shopping")
 

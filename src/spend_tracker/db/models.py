@@ -124,6 +124,18 @@ class LearnedRule(Base):
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
+class MerchantAlias(Base):
+    """A merchant the user renamed ("and future ones"). ``source_key`` is the old name upper-cased
+    with spaces collapsed; ``target_name`` is the new name as typed."""
+
+    __tablename__ = "merchant_alias"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_key: Mapped[str] = mapped_column(String(255), unique=True)
+    target_name: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
 class StarterRuleSetting(Base):
     """What the user changed about a shipped starter rule. No row: enabled, default category."""
 

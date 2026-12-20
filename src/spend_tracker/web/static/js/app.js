@@ -319,10 +319,12 @@ document.addEventListener("htmx:beforeRequest", (event) => {
 
 document.addEventListener("htmx:afterSettle", (event) => {
   const target = event.target;
-  if (!(target instanceof Element) || target.id !== "dialog") {
+  if (!(target instanceof Element)) {
     return;
   }
-  const modal = target.querySelector("dialog[data-modal]");
+  // A question that arrives inside the drawer (the merchant rename) is opened in place too.
+  const container = target.id === "dialog" ? target : target.id === "drawer" ? target : null;
+  const modal = container?.querySelector("dialog[data-modal]");
   if (modal instanceof HTMLDialogElement && !modal.open) {
     modal.showModal();
   }
@@ -350,6 +352,16 @@ document.addEventListener(
   (event) => {
     const modal = event.target;
     if (!(modal instanceof HTMLDialogElement) || !modal.matches("[data-modal]")) {
+      return;
+    }
+    if (modal.closest("#drawer")) {
+      // A question inside the drawer (rename): only the question goes; the form stays, and focus
+      // returns to the Merchant field it was about.
+      const field = modal.closest("form")?.querySelector("#merchant");
+      modal.remove();
+      if (field instanceof HTMLElement) {
+        field.focus();
+      }
       return;
     }
     document.getElementById("dialog")?.replaceChildren();
@@ -483,6 +495,9 @@ function syncEditForm(form) {
 
 function initEditForms(root) {
   root.querySelectorAll("[data-edit-form]").forEach(syncEditForm);
+  if (root.querySelector("dialog[data-modal]")) {
+    return; // a question is about to open: it takes the focus
+  }
   const dialog = root.querySelector("[data-drawer]");
   const select = dialog?.querySelector("[data-category-select]");
   if (select instanceof HTMLElement) {

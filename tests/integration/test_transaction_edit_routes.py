@@ -124,13 +124,15 @@ def test_the_existing_note_is_shown(seeded: Site) -> None:
     assert textarea_value(html, "note") == "for the wedding"
 
 
-def test_a_repayment_or_missing_transaction_has_no_edit_page(seeded: Site) -> None:
+def test_a_repayment_has_an_edit_page_and_a_missing_transaction_does_not(seeded: Site) -> None:
     repayment = _row(seeded, "Repayment")
-    assert seeded.client.get(f"/transactions/{repayment.id}/edit").status_code == 404
+    page = seeded.client.get(f"/transactions/{repayment.id}/edit")
+    assert page.status_code == 200
+    assert "Repayment" in visible_text(page.text)
     assert seeded.client.get("/transactions/9999/edit").status_code == 404
     token = form_value(seeded.client.get("/transactions").text, "csrf_token")
     response = seeded.client.post(
-        f"/transactions/{repayment.id}/edit",
+        "/transactions/9999/edit",
         data={"csrf_token": token, "category_id": "1"},
         follow_redirects=False,
     )

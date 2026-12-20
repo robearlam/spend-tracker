@@ -8,15 +8,21 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from spend_tracker.db.models import Category
+from spend_tracker.db.models import Category, Transaction
 from spend_tracker.db.repositories import transactions as queries
 from spend_tracker.db.repositories.transactions import TransactionFilters
-from spend_tracker.domain.categorisation import CategorisedBy
-from spend_tracker.domain.errors import TransactionNotFoundError, UnknownCategoryError
+from spend_tracker.domain.categorisation import CategorisedBy, normalise_text
+from spend_tracker.domain.errors import (
+    SpendTrackerError,
+    TransactionNotFoundError,
+    UnknownCategoryError,
+)
+from spend_tracker.domain.merchant import normalise_merchant
 from spend_tracker.domain.months import clamp_month, day_groups, month_bounds, month_of, shift_month
 from spend_tracker.domain.thresholds import TRANSACTIONS_PAGE_SIZE
+from spend_tracker.domain.transaction_edit import validate_edit
 from spend_tracker.domain.transaction_type import TransactionType
-from spend_tracker.services import rules
+from spend_tracker.services import merchants, rules
 from spend_tracker.services.categories import CategoryChoice, category_choices
 from spend_tracker.services.paging import Pagination, build_pagination, empty_pagination
 from spend_tracker.services.ports import Clock
@@ -24,6 +30,27 @@ from spend_tracker.services.ports import Clock
 logger = logging.getLogger(__name__)
 
 ALL_MONTHS = "all"
+
+
+@dataclass(frozen=True, slots=True)
+class OriginalValues:
+    """What a transaction was when it was imported (shown for an edited one)."""
+
+    date: dt.date
+    amount_minor: int
+    type: str
+    merchant: str  # worked out from the printed description, without any alias
+
+
+def _original(
+    description: str, original_date: dt.date, original_amount: int, original_type: str
+) -> OriginalValues:
+    return OriginalValues(
+        date=original_date,
+        amount_minor=original_amount,
+        type=original_type,
+        merchant=normalise_merchant(description),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +65,7 @@ class TransactionRow:
     colour_index: int
     note: str | None
     edited: bool
+    original: OriginalValues | None = None  # set for an edited transaction
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,6 +192,14 @@ def list_transactions(
                 colour_index=record.colour_index,
                 note=record.note,
                 edited=record.edited,
+                original=_original(
+                    record.description,
+                    record.original_date,
+                    record.original_amount_minor,
+                    record.original_type,
+                )
+                if record.edited
+                else None,
             )
             for record in records
         ],
@@ -198,6 +234,10 @@ class EditView:
     colour_index: int
     note: str
     categories: list[CategoryChoice]
+    date_text: str  # ISO, for the date input
+    amount_text: str  # major units, e.g. "45.35"
+    edited: bool
+    original: OriginalValues | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,16 +245,55 @@ class SaveResult:
     category_changed: bool
     rule_created: bool
     recategorised: int  # other transactions moved by the rule
+    renamed: int = 0  # transactions renamed by "Yes" to the merchant question
+
+
+@dataclass(frozen=True, slots=True)
+class EditDetails:
+    """The date, amount, type and merchant fields as the form sent them (text)."""
+
+    date: str
+    amount: str
+    type: str
+    merchant: str
+
+
+class RenameNeedsAnswerError(SpendTrackerError):
+    """The merchant changed and the question "rename all N?" has not been answered yet.
+
+    Nothing has been saved. ``count`` is how many transactions carry the current merchant."""
+
+    def __init__(self, current: str, new: str, count: int) -> None:
+        super().__init__("Choose whether to rename every transaction from this merchant")
+        self.current = current
+        self.new = new
+        self.count = count
+
+
+def amount_text(amount_minor: int) -> str:
+    """Hundredths as typed major units: ``4535`` is ``45.35``."""
+    return f"{amount_minor // 100}.{amount_minor % 100:02d}"
 
 
 def get_edit_view(session: Session, transaction_id: int) -> EditView:
-    """The drawer's content. Raises ``TransactionNotFoundError`` for a missing id or a repayment."""
-    found = queries.get_editable(session, transaction_id)
+    """The drawer's content. Raises ``TransactionNotFoundError`` for a missing id."""
+    found = queries.get_transaction(session, transaction_id)
     if found is None:
         raise TransactionNotFoundError
     choices = category_choices(session)
     current = next(choice for choice in choices if choice.id == found.category_id)
     return EditView(
+        date_text=found.date.isoformat(),
+        amount_text=amount_text(found.amount_minor),
+        edited=found.edited,
+        original=_original(
+            found.original_description,
+            found.original_date,
+            found.original_amount_minor,
+            found.original_type,
+        )
+        if found.edited
+        else None,
         id=found.id,
         description=found.original_description,
         merchant=found.merchant,
@@ -243,25 +322,65 @@ def save_edit(
     note: str | None,
     remember_rule: bool,
     rule_keyword: str,
+    details: EditDetails | None = None,
+    rename: str | None = None,
 ) -> SaveResult:
-    """Save the drawer: the category and the note.
+    """Save the drawer: date, amount, type and merchant (``details``), the category and the note.
 
-    ``note`` of None keeps the note, an empty one clears it. A changed category is the user's own
-    choice (``categorised_by = user``); unless ``remember_rule`` is off it also becomes a learned
-    rule (``rule_keyword`` is its text; blank means the merchant) and the other transactions the
-    rule matches are moved. An unchanged category never makes a rule. One commit.
+    ``details`` of None leaves those four alone. Changing the merchant needs ``rename``: ``all``
+    renames every transaction from that merchant and future ones (an alias), ``one`` renames only
+    this one; without it ``RenameNeedsAnswerError`` is raised and nothing changes. ``note`` of None
+    keeps the note, an empty one clears it. A changed category is the user's own choice
+    (``categorised_by = user``); unless ``remember_rule`` is off it also becomes a learned rule
+    (``rule_keyword`` is its text; blank means the merchant) and the other transactions the rule
+    matches are moved. An unchanged category never makes a rule. A repayment has no category.
+    ``original_*`` is never written. One commit.
 
-    Raises ``TransactionNotFoundError`` and ``UnknownCategoryError`` and then changes nothing.
+    Raises ``TransactionNotFoundError``, ``InvalidTransactionError``, ``UnknownCategoryError`` and
+    ``RenameNeedsAnswerError``, and then changes nothing.
     """
-    found = queries.get_editable(session, transaction_id)
+    found = queries.get_transaction(session, transaction_id)
     if found is None:
         raise TransactionNotFoundError
-    if session.get(Category, category_id) is None:
+    validated = (
+        validate_edit(details.date, details.amount, details.type, details.merchant, clock.today())
+        if details is not None
+        else None
+    )
+    new_type = str(validated.type) if validated is not None else found.type
+    if new_type != TransactionType.REPAYMENT and session.get(Category, category_id) is None:
         raise UnknownCategoryError
+
+    old_merchant = found.merchant
+    if validated is not None and validated.merchant != old_merchant and rename is None:
+        raise RenameNeedsAnswerError(
+            old_merchant, validated.merchant, merchants.count_for_merchant(session, old_merchant)
+        )
+
+    previous_category = found.category_id
+    old_type = found.type
+    renamed = 0
+    if validated is not None:
+        if (
+            validated.date,
+            validated.amount_minor,
+            str(validated.type),
+            validated.merchant,
+        ) != (found.date, found.amount_minor, found.type, found.merchant):
+            found.edited = True
+        found.date = validated.date
+        found.amount_minor = validated.amount_minor
+        found.type = str(validated.type)
+        found.merchant = validated.merchant
+        session.flush()
+        if rename == "all" and validated.merchant != old_merchant:
+            renamed = merchants.rename_all(session, clock, old_merchant, validated.merchant)
+    _apply_type_change(session, found, old_type)
 
     if note is not None:
         found.note = note.strip() or None
-    changed = found.category_id != category_id
+    is_repayment = found.type == TransactionType.REPAYMENT
+    changed = not is_repayment and previous_category != category_id
     created = False
     moved = 0
     if changed:
@@ -269,11 +388,14 @@ def save_edit(
         found.categorised_by = str(CategorisedBy.USER)
         session.flush()
         if remember_rule:
+            keyword = rule_keyword
+            if normalise_text(keyword) == normalise_text(old_merchant):
+                keyword = ""  # the pre-filled keyword was the merchant: it now means the new one
             learned = rules.learn_rule(
                 session,
                 clock,
                 merchant=found.merchant,
-                keyword=rule_keyword,
+                keyword=keyword,
                 category_id=category_id,
             )
             created = learned.created
@@ -286,4 +408,77 @@ def save_edit(
             )
             logger.info("Rule learned: id %d, %d transactions moved", learned.id, moved)
     session.commit()
-    return SaveResult(category_changed=changed, rule_created=created, recategorised=moved)
+    if validated is not None:
+        logger.info("Transaction edited: id %d, %d renamed", found.id, renamed)
+    return SaveResult(
+        category_changed=changed, rule_created=created, recategorised=moved, renamed=renamed
+    )
+
+
+def _apply_type_change(session: Session, found: Transaction, old_type: str) -> None:
+    """What a change of type means for the category: a repayment is never categorised (Other,
+    no rule); a transaction that stops being one is categorised by the rules, unless the user had
+    chosen its category by hand."""
+    if found.type == old_type:
+        return
+    if found.type == TransactionType.REPAYMENT:
+        other_id = session.scalars(select(Category.id).where(Category.is_other)).one()
+        found.category_id = other_id
+        found.categorised_by = str(CategorisedBy.NONE)
+    elif old_type == TransactionType.REPAYMENT and found.categorised_by != CategorisedBy.USER:
+        assigned = rules.load_categoriser(session).assign(
+            found.original_description, found.merchant, found.type
+        )
+        found.category_id = assigned.category_id
+        found.categorised_by = str(assigned.categorised_by)
+    session.flush()
+
+
+def revert_edit(session: Session, transaction_id: int) -> None:
+    """Put date, amount, type and merchant back to what was imported and clear ``edited``.
+
+    The merchant is worked out again from the printed description (no alias). The category and the
+    note are kept. One commit; ``TransactionNotFoundError`` for a missing id."""
+    found = queries.get_transaction(session, transaction_id)
+    if found is None:
+        raise TransactionNotFoundError
+    old_type = found.type
+    found.date = found.original_date
+    found.amount_minor = found.original_amount_minor
+    found.type = found.original_type
+    found.merchant = normalise_merchant(found.original_description)
+    found.edited = False
+    session.flush()
+    _apply_type_change(session, found, old_type)
+    session.commit()
+    logger.info("Transaction reverted: id %d", transaction_id)
+
+
+def delete_transaction(session: Session, transaction_id: int) -> None:
+    """Delete one transaction, whatever its type. One commit; ``TransactionNotFoundError`` for a
+    missing id. Importing its statement again brings it back (it is no longer a duplicate)."""
+    found = queries.get_transaction(session, transaction_id)
+    if found is None:
+        raise TransactionNotFoundError
+    queries.delete_transaction(session, found)
+    session.commit()
+    logger.info("Transaction deleted: id %d", transaction_id)
+
+
+@dataclass(frozen=True, slots=True)
+class DeletePrompt:
+    id: int
+    description: str
+    date: dt.date
+    amount_minor: int
+    type: str
+
+
+def get_delete_prompt(session: Session, transaction_id: int) -> DeletePrompt:
+    """What the delete question shows. ``TransactionNotFoundError`` for a missing id."""
+    found = queries.get_transaction(session, transaction_id)
+    if found is None:
+        raise TransactionNotFoundError
+    return DeletePrompt(
+        found.id, found.original_description, found.date, found.amount_minor, found.type
+    )
