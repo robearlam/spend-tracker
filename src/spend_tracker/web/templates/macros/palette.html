@@ -1,0 +1,15 @@
+{#- The colour palette of a category: 13 radio swatches (`cat-1` to `cat-13`) in `colour_index`.
+    Plain HTML, no JavaScript: the radio group is the control. `selected` is the checked index. -#}
+{% macro palette(selected, legend="Colour", show_legend=true) -%}
+<fieldset>
+  <legend class="{{ 'mb-1 block text-sm font-medium' if show_legend else 'sr-only' }}">{{ legend }}</legend>
+  <div class="flex flex-wrap gap-0.5 max-md:gap-0">
+    {% for index in range(1, 14) %}
+    <label class="grid size-7 cursor-pointer place-items-center max-md:size-11">
+      <input type="radio" name="colour_index" value="{{ index }}" aria-label="Colour {{ index }}" class="peer sr-only"{% if index == selected %} checked{% endif %}>
+      <span class="cat-{{ index }} size-5 rounded-full bg-(--cat-color) ring-offset-2 peer-checked:ring-2 peer-checked:ring-ui-text peer-focus-visible:[box-shadow:var(--focus-ring)]"></span>
+    </label>
+    {% endfor %}
+  </div>
+</fieldset>
+{%- endmacro %}

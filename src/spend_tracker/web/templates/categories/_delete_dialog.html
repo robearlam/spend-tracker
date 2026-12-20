@@ -1,0 +1,5 @@
+{#- The delete confirmation, swapped into `<div id="dialog">` of the Categories & Rules page. -#}
+{% from "macros/confirm_dialog.html" import confirm_dialog %}
+{% call confirm_dialog('Delete "' ~ prompt.name ~ '"?', next_url) %}
+{% include "categories/_delete_form.html" %}
+{% endcall %}

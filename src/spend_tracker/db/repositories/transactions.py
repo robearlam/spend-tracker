@@ -141,6 +141,27 @@ def category_counts(session: Session) -> dict[int, int]:
     return {int(row[0]): int(row[1]) for row in rows}
 
 
+def _recategorise_conditions(
+    *, kind: str, value: str, other_id: int, exclude_id: int | None
+) -> list[ColumnElement[bool]]:
+    """Which transactions a learned rule may move. The one place that says so: the dry-run count
+    and the update both use it, so the number shown can never differ from the number moved."""
+    conditions: list[ColumnElement[bool]] = [
+        Transaction.type != TransactionType.REPAYMENT,
+        Transaction.categorised_by != "user",
+        or_(Transaction.reviewed.is_(False), Transaction.category_id == other_id),
+    ]
+    if exclude_id is not None:
+        conditions.append(Transaction.id != exclude_id)
+    if kind == "merchant":
+        conditions.append(Transaction.merchant == value)
+    else:
+        conditions.append(
+            Transaction.original_description.ilike(_like_pattern(value), escape=_LIKE_ESCAPE)
+        )
+    return conditions
+
+
 def recategorise(
     session: Session,
     *,
@@ -156,23 +177,33 @@ def recategorise(
     Only transactions still unreviewed or in Other move. ``kind`` is ``merchant`` (the merchant
     equals ``value``) or ``keyword`` (the printed description contains it, ignoring case).
     """
-    conditions: list[ColumnElement[bool]] = [
-        Transaction.type != TransactionType.REPAYMENT,
-        Transaction.categorised_by != "user",
-        or_(Transaction.reviewed.is_(False), Transaction.category_id == other_id),
-    ]
-    if exclude_id is not None:
-        conditions.append(Transaction.id != exclude_id)
-    if kind == "merchant":
-        conditions.append(Transaction.merchant == value)
-    else:
-        conditions.append(
-            Transaction.original_description.ilike(_like_pattern(value), escape=_LIKE_ESCAPE)
-        )
+    conditions = _recategorise_conditions(
+        kind=kind, value=value, other_id=other_id, exclude_id=exclude_id
+    )
     result = session.execute(
         update(Transaction)
         .where(*conditions)
         .values(category_id=category_id, categorised_by="learned")
+    )
+    return int(cast("CursorResult[Any]", result).rowcount)
+
+
+def count_recategorisable(
+    session: Session, *, kind: str, value: str, other_id: int, exclude_id: int | None
+) -> int:
+    """How many transactions ``recategorise`` would move for these arguments (nothing changes)."""
+    conditions = _recategorise_conditions(
+        kind=kind, value=value, other_id=other_id, exclude_id=exclude_id
+    )
+    return int(session.scalar(select(func.count(Transaction.id)).where(*conditions)) or 0)
+
+
+def move_category(session: Session, from_id: int, to_id: int) -> int:
+    """Put every transaction of one category (repayments too) into another; how many moved.
+
+    Their ``categorised_by`` stays as it was: only where they sit changes."""
+    result = session.execute(
+        update(Transaction).where(Transaction.category_id == from_id).values(category_id=to_id)
     )
     return int(cast("CursorResult[Any]", result).rowcount)
 

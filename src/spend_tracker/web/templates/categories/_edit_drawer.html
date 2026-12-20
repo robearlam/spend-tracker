@@ -1,0 +1,5 @@
+{#- The category edit drawer, swapped into `<div id="drawer">` of the Categories & Rules page. -#}
+{% from "macros/drawer.html" import drawer %}
+{% call drawer("Edit category", next_url) %}
+{% include "categories/_edit_form.html" %}
+{% endcall %}

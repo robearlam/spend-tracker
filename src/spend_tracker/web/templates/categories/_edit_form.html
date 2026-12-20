@@ -1,0 +1,27 @@
+{#- Rename and recolour a category. Shared by the drawer and the full page. From the route:
+    `category` (id), `name` and `colour` (what the fields hold), `error`, `next_url`, `in_drawer`. -#}
+{% from "macros/field.html" import control_class, control_error_class, hint_line %}
+{% from "macros/palette.html" import palette %}
+<form method="post" action="/categories/{{ category.id }}/edit"
+      {% if in_drawer %}hx-post="/categories/{{ category.id }}/edit" hx-target="#drawer" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]"{% endif %}
+      class="flex min-h-0 flex-1 flex-col">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="next" value="{{ next_url }}">
+
+  <div class="flex-1 overflow-y-auto px-6 py-6">
+    <label for="name" class="mb-1 block text-sm font-medium">Name</label>
+    <input id="name" name="name" type="text" value="{{ name }}" maxlength="40" autocomplete="off"
+           class="input {{ control_error_class if error else control_class }}"
+           {% if error %}aria-invalid="true" aria-describedby="name-hint"{% endif %}>
+    {{ hint_line("name", error) }}
+
+    <div class="mt-6">
+      {{ palette(colour) }}
+    </div>
+  </div>
+
+  <div class="flex shrink-0 items-center justify-end gap-3 border-t border-ui-border bg-ui-surface px-6 py-4">
+    <a href="{{ next_url }}"{% if in_drawer %} data-drawer-close{% endif %} class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10">Cancel</a>
+    <button type="submit" class="btn btn-primary h-11 min-h-11 px-5 font-semibold md:h-10 md:min-h-10">Save</button>
+  </div>
+</form>

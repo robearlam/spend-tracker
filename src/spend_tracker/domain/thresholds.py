@@ -66,6 +66,12 @@ PHONE_LIST_SHOWN = 5
 # (assumed) PRD F4: the Categories & Rules page lists this many rules per page.
 RULES_PAGE_SIZE = 10
 
+# PRD F4: a category name is 1 to this many characters ("1 to 40 characters").
+CATEGORY_NAME_MAX_LENGTH = 40
+
+# Design standard: the category palette has this many colours (the 13 --chart-N tokens).
+CATEGORY_COLOUR_COUNT = 13
+
 # PRD Feature 4 (assumed): a merchant name of this many words may lose its last word as a suburb.
 MERCHANT_SUBURB_MIN_WORDS = 3
 

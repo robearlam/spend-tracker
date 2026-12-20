@@ -4,13 +4,8 @@ Review-list effects of teaching a merchant (the ``couldn't categorise`` flag) be
 and are covered in ``test_f05_anomalies.py``.
 """
 
-import pytest
-
 from tests.support.builders import Builders
 from tests.support.site import Site
-
-PENDING_RULES = "pending: F4 categorisation and rules"
-PENDING_CATEGORIES = "pending: F4 managing categories"
 
 DEFAULT_CATEGORIES = [
     "Groceries",
@@ -118,7 +113,6 @@ def test_f04_fresh_install_lists_the_thirteen_default_categories(site: Site) -> 
     assert site.categories() == DEFAULT_CATEGORIES
 
 
-@pytest.mark.skip(reason=PENDING_CATEGORIES)
 def test_f04_added_category_is_available_everywhere(site: Site, builders: Builders) -> None:
     """PRD F4: Add `Pets` -> in every picker, usable for transactions, with its own colour."""
     site.start()
@@ -131,7 +125,6 @@ def test_f04_added_category_is_available_everywhere(site: Site, builders: Builde
     assert [row.category for row in site.transactions("2026-11")] == ["Pets"]
 
 
-@pytest.mark.skip(reason=PENDING_CATEGORIES)
 def test_f04_category_names_are_unique_ignoring_case(site: Site) -> None:
     """PRD F4: Add `groceries` when `Groceries` exists -> `A category called ... already exists`."""
     site.start()
@@ -140,7 +133,6 @@ def test_f04_category_names_are_unique_ignoring_case(site: Site) -> None:
     assert site.categories() == DEFAULT_CATEGORIES
 
 
-@pytest.mark.skip(reason=PENDING_CATEGORIES)
 def test_f04_renaming_a_category_renames_it_everywhere(site: Site, builders: Builders) -> None:
     """PRD F4: Rename `Eating Out & Takeaway` to `Dining` -> transactions, rules and past months."""
     site.start()
@@ -155,7 +147,6 @@ def test_f04_renaming_a_category_renames_it_everywhere(site: Site, builders: Bui
     assert site.dashboard("2026-10").by_category["Dining"] == "$30.00"
 
 
-@pytest.mark.skip(reason=PENDING_CATEGORIES)
 def test_f04_deleting_a_category_moves_its_transactions_and_rules(
     site: Site, builders: Builders
 ) -> None:
@@ -174,7 +165,6 @@ def test_f04_deleting_a_category_moves_its_transactions_and_rules(
     assert "Gifts & Charity" not in site.category_options()
 
 
-@pytest.mark.skip(reason=PENDING_CATEGORIES)
 def test_f04_other_cannot_be_deleted_or_renamed(site: Site) -> None:
     """PRD F4: delete or rename `Other` -> buttons disabled with the reason."""
     site.start()

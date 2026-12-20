@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from spend_tracker.db.models import Category
+from spend_tracker.db.models import Category, LearnedRule
 from spend_tracker.db.repositories import rules as rule_store
 from spend_tracker.db.repositories import transactions as transaction_queries
 from spend_tracker.domain.categories import DEFAULT_CATEGORIES
@@ -25,6 +25,12 @@ from spend_tracker.domain.categorisation import (
     matches_learned,
     matches_starter,
     normalise_text,
+)
+from spend_tracker.domain.errors import (
+    DuplicateRuleError,
+    RuleNotFoundError,
+    RuleValueError,
+    UnknownCategoryError,
 )
 from spend_tracker.domain.starter_rules import StarterRule, load_starter_rules
 from spend_tracker.domain.thresholds import RULES_PAGE_SIZE
@@ -119,6 +125,31 @@ def _resolve_starters(session: Session, categories: list[Category]) -> list[_Res
     return resolved
 
 
+def pin_starter_rules(session: Session, from_id: int, to_id: int) -> int:
+    """Make every starter rule that now resolves to ``from_id`` point at ``to_id`` by id; how many.
+
+    A starter rule finds its default category by name, so a rename or a delete would lose it (or a
+    new category with the old name would capture it). Pinning writes the choice down as an override
+    row, keeping the rule's on/off setting. Rename pins a category to itself; delete pins to the
+    target. Does not commit: it belongs to the caller's unit of work.
+    """
+    pinned = 0
+    for item in _resolve_starters(session, _categories(session)):
+        if item.category_id == from_id:
+            rule_store.set_starter(session, item.rule.key, category_id=to_id)
+            pinned += 1
+    return pinned
+
+
+def starter_rule_count(session: Session, category_id: int) -> int:
+    """How many starter rules (on or off) now resolve to this category."""
+    return sum(
+        1
+        for item in _resolve_starters(session, _categories(session))
+        if item.category_id == category_id
+    )
+
+
 def _learned_spec(rule_id: int, kind: str, value: str, category_id: int) -> LearnedRuleSpec:
     return LearnedRuleSpec(rule_id, RuleKind(kind), value, category_id)
 
@@ -210,6 +241,8 @@ class RuleView:
     created_on: dt.date | None
     enabled: bool
     newest: bool
+    rule_id: int | None  # a learned rule's id (None for a starter rule)
+    starter_key: str | None  # a starter rule's stable key (None for a learned rule)
 
 
 @dataclass(frozen=True, slots=True)
@@ -321,7 +354,125 @@ def list_rules(session: Session, *, search: str, source: str, page: int) -> Rule
             created_on=c.created_at.date() if c.created_at else None,
             enabled=c.enabled,
             newest=c.newest,
+            rule_id=c.learned.id if c.learned is not None else None,
+            starter_key=c.starter.key if c.starter is not None else None,
         )
         for c in shown
     ]
     return RuleList(rows=rows, search=search.strip(), source=chosen, pagination=pagination)
+
+
+# -- editing ------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class LearnedRuleDetail:
+    """A learned rule as the edit drawer shows it."""
+
+    id: int
+    kind: RuleKind
+    value: str
+    category_id: int
+
+
+@dataclass(frozen=True, slots=True)
+class RulePreview:
+    """What saving an edited rule would do, worked out without changing anything."""
+
+    changed: bool  # the category or the keyword differs from what is saved
+    kind: RuleKind
+    value: str  # the keyword as it would be saved (upper case, single-spaced)
+    past_matches: int  # the transactions "Yes" would move (0 when nothing changed)
+
+
+def _learned(session: Session, rule_id: int) -> LearnedRule:
+    rule = rule_store.get(session, rule_id)
+    if rule is None:
+        raise RuleNotFoundError
+    return rule
+
+
+def get_learned(session: Session, rule_id: int) -> LearnedRuleDetail:
+    """A learned rule to edit; ``RuleNotFoundError`` when there is none."""
+    rule = _learned(session, rule_id)
+    return LearnedRuleDetail(rule.id, RuleKind(rule.kind), rule.value, rule.category_id)
+
+
+def _edited(
+    session: Session, rule: LearnedRule, category_id: int, keyword: str
+) -> tuple[RuleKind, str, bool]:
+    """The kind and value an edit would save, and whether it differs from the saved rule.
+
+    An unchanged keyword keeps its kind; a changed one becomes a ``keyword`` rule (a merchant rule
+    is an exact merchant match, so new text can only mean "the description contains it").
+    """
+    if session.get(Category, category_id) is None:
+        raise UnknownCategoryError
+    value = normalise_text(keyword)[:MAX_RULE_VALUE_LENGTH]
+    if not value:
+        raise RuleValueError
+    kind = RuleKind(rule.kind) if value == rule.value else RuleKind.KEYWORD
+    clash = rule_store.find(session, str(kind), value)
+    if clash is not None and clash.id != rule.id:
+        raise DuplicateRuleError(value)
+    return kind, value, category_id != rule.category_id or value != rule.value
+
+
+def preview_rule_edit(
+    session: Session, rule_id: int, *, category_id: int, keyword: str
+) -> RulePreview:
+    """Check an edit and count the past transactions it would re-categorise. Changes nothing.
+
+    The count is worked out with the same conditions ``recategorise_matching`` moves by.
+    """
+    rule = _learned(session, rule_id)
+    kind, value, changed = _edited(session, rule, category_id, keyword)
+    matches = 0
+    if changed:
+        other_id = session.scalars(select(Category.id).where(Category.is_other)).one()
+        matches = transaction_queries.count_recategorisable(
+            session, kind=str(kind), value=value, other_id=other_id, exclude_id=None
+        )
+    return RulePreview(changed=changed, kind=kind, value=value, past_matches=matches)
+
+
+def save_rule_edit(
+    session: Session, rule_id: int, *, category_id: int, keyword: str, recategorise: bool
+) -> int:
+    """Save an edited learned rule; how many past transactions it moved.
+
+    ``recategorise`` is the answer to "Also re-categorise the past transactions it matches?":
+    Yes moves them (as ``recategorise_matching`` does), No leaves every transaction alone. An edit
+    that changes nothing saves nothing. One commit; a refused edit changes nothing.
+    """
+    rule = _learned(session, rule_id)
+    kind, value, changed = _edited(session, rule, category_id, keyword)
+    if not changed:
+        return 0
+    rule.kind = str(kind)
+    rule.value = value
+    rule.category_id = category_id
+    session.flush()
+    moved = 0
+    if recategorise:
+        moved = recategorise_matching(
+            session, kind=kind, value=value, category_id=category_id, exclude_id=None
+        )
+    session.commit()
+    logger.info("Rule edited: id %d, %d transactions moved", rule_id, moved)
+    return moved
+
+
+def delete_learned_rule(session: Session, rule_id: int) -> None:
+    """Delete a learned rule; what it already categorised keeps its category. One commit."""
+    rule_store.delete(session, _learned(session, rule_id))
+    session.commit()
+    logger.info("Rule deleted: id %d", rule_id)
+
+
+def set_starter_enabled(session: Session, key: str, enabled: bool) -> None:
+    """Turn a starter rule on or off. History is untouched; its pinned category is kept."""
+    if key not in {rule.key for rule in load_starter_rules()}:
+        raise RuleNotFoundError
+    rule_store.set_starter(session, key, enabled=enabled)
+    session.commit()

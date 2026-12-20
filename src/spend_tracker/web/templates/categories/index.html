@@ -1,18 +1,25 @@
 {% extends "frame.html" %}
 {% from "macros/icons.html" import icon %}
-{% from "macros/field.html" import control_class %}
+{% from "macros/field.html" import control_class, control_error_class, hint_line %}
 {% from "macros/tags.html" import category_tag %}
+{% from "macros/alert.html" import error_alert %}
+{% from "macros/palette.html" import palette %}
 {% block title %}Categories &amp; Rules{% endblock %}
 
-{#- `category_rows` (CategoryRow items), `listing` (a RuleList), `links` and `date_format` come from
-    the route. Adding, renaming and deleting categories and rules, and budgets, arrive later. -#}
+{#- From the route: `category_rows` (CategoryRow items), `listing` (a RuleList), `links`,
+    `date_format`, `current_url` (where every change returns to), and for a refused change
+    `add_name`, `add_colour`, `add_error` and `page_error`. Budgets arrive later. -#}
 {% block content %}
 {% set pager = listing.pagination %}
+{% set icon_button = "grid size-8 shrink-0 place-items-center rounded-md text-ui-muted hover:bg-ui-surface-muted hover:text-ui-text focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)] max-md:size-11" %}
+{% set icon_disabled = "grid size-8 shrink-0 cursor-not-allowed place-items-center rounded-md text-ui-subtle opacity-60 max-md:size-11" %}
+{% set movable = category_rows | rejectattr("is_other") | list %}
 <div class="mx-auto flex w-full flex-col gap-6">
   <div>
     <h1 class="mb-1 text-2xl font-bold leading-tight">Categories &amp; Rules</h1>
     <p class="text-ui-muted">Categories group your spending. Rules decide which category a new transaction goes into.</p>
   </div>
+  {% if page_error %}{{ error_alert(page_error) }}{% endif %}
 
   <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
     <section class="rounded-lg border border-ui-border bg-ui-surface px-6 py-6 shadow-sm max-md:px-4" aria-labelledby="categories-title">
@@ -20,14 +27,64 @@
       <div class="flex items-center justify-between border-b border-ui-border px-2 pb-2 text-xs font-semibold uppercase tracking-[.04em] text-ui-muted">
         <span>Name</span><span>Transactions</span>
       </div>
-      <ul>
+      <ul data-reorder-list>
         {% for category in category_rows %}
-        <li data-testid="category-row" data-colour="cat-{{ category.colour_index }}" class="flex min-h-11 items-center justify-between gap-3 border-b border-ui-border px-2 py-2.5 last:border-b-0">
-          <span class="flex min-w-0 items-center gap-3"><span class="cat-dot cat-{{ category.colour_index }}"></span><span data-testid="category-name" class="break-words">{{ category.name }}</span></span>
+        <li data-testid="category-row" data-category-id="{{ category.id }}" data-colour="cat-{{ category.colour_index }}"{% if not category.is_other %} draggable="true"{% endif %} class="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 data-dragging:opacity-50 border-b border-ui-border px-2 py-2 last:border-b-0">
+          <div class="flex min-w-0 flex-1 basis-44 items-center gap-2">
+            {% if category.is_other %}
+            <span class="size-4 shrink-0" aria-hidden="true"></span>
+            {% else %}
+            <span data-drag-handle role="img" aria-label="Drag to reorder {{ category.name }}" class="grid size-4 shrink-0 cursor-grab place-items-center text-ui-subtle max-md:hidden">{{ icon("grip", 16) }}</span>
+            {% endif %}
+            <span class="cat-dot shrink-0 cat-{{ category.colour_index }}"></span>
+            <span data-testid="category-name" class="break-words">{{ category.name }}</span>
+          </div>
           <span data-testid="category-count" class="text-sm tabular-nums text-ui-muted">{{ "{:,}".format(category.transaction_count) }}</span>
+          <div class="ml-auto flex items-center">
+            {% if category.is_other %}
+            <button type="button" disabled data-testid="category-edit" aria-label="Edit {{ category.name }}" title="Other is used for transactions that don't match a rule" class="{{ icon_disabled }}">{{ icon("pencil", 16) }}</button>
+            <button type="button" disabled data-testid="category-delete" aria-label="Delete {{ category.name }}" title="Other is used for transactions that don't match a rule" class="{{ icon_disabled }}">{{ icon("trash", 16) }}</button>
+            {% else %}
+            {% for direction, label, glyph, blocked in [("up", "Move up", "arrow-up", category.id == movable[0].id), ("down", "Move down", "arrow-down", category.id == movable[-1].id)] %}
+            <form method="post" action="/categories/{{ category.id }}/move" class="contents">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="next" value="{{ current_url }}">
+              <input type="hidden" name="direction" value="{{ direction }}">
+              <button type="submit" aria-label="{{ label }} {{ category.name }}" title="{{ label }}"{% if blocked %} disabled{% endif %} class="{{ icon_disabled if blocked else icon_button }}">{{ icon(glyph, 16) }}</button>
+            </form>
+            {% endfor %}
+            {% set edit_url = "/categories/" ~ category.id ~ "/edit?" ~ ({"next": current_url} | urlencode) %}
+            {% set delete_url = "/categories/" ~ category.id ~ "/delete?" ~ ({"next": current_url} | urlencode) %}
+            <a href="{{ edit_url }}" hx-get="{{ edit_url }}" hx-target="#drawer" hx-swap="innerHTML" data-drawer-open data-testid="category-edit" aria-label="Edit {{ category.name }}" class="{{ icon_button }}">{{ icon("pencil", 16) }}</a>
+            <a href="{{ delete_url }}" hx-get="{{ delete_url }}" hx-target="#dialog" hx-swap="innerHTML" data-dialog-open data-testid="category-delete" aria-label="Delete {{ category.name }}" class="{{ icon_button }}">{{ icon("trash", 16) }}</a>
+            {% endif %}
+          </div>
+          {% if category.is_other %}
+          <span data-testid="category-reason" class="w-full pl-6 text-xs text-ui-muted">Other is used for transactions that don't match a rule</span>
+          {% endif %}
         </li>
         {% endfor %}
       </ul>
+      <form method="post" action="/categories/reorder" data-reorder-form class="hidden">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ current_url }}">
+      </form>
+
+      <form method="post" action="/categories" class="mt-6 flex flex-col gap-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="flex items-start gap-3">
+          <div class="min-w-0 flex-1">
+            <label for="new-category-name" class="sr-only">New category name</label>
+            <input id="new-category-name" name="name" type="text" value="{{ add_name }}" maxlength="40" placeholder="New category name" autocomplete="off"
+                   class="input {{ control_error_class if add_error else control_class }}"
+                   {% if add_error %}aria-invalid="true" aria-describedby="new-category-name-hint"{% endif %}>
+            {{ hint_line("new-category-name", add_error) }}
+          </div>
+          <button type="submit" class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10">Add</button>
+        </div>
+        {{ palette(add_colour, "Colour for the new category", false) }}
+        <p class="text-xs text-ui-muted">Deleting a category moves its transactions to Other.</p>
+      </form>
     </section>
 
     <section class="rounded-lg border border-ui-border bg-ui-surface px-6 py-6 shadow-sm max-md:px-4" aria-labelledby="rules-title">
@@ -62,13 +119,14 @@
             <th class="px-2 pb-2 font-semibold">Category</th>
             <th class="px-2 pb-2 font-semibold">Source</th>
             <th class="px-2 pb-2 text-right font-semibold">Matches</th>
+            <th class="px-2 pb-2"><span class="sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody class="max-md:block">
           {% for rule in listing.rows %}
-          <tr data-testid="rule-row" class="border-b border-ui-border last:border-b-0 max-md:mb-2 max-md:grid max-md:grid-cols-[1fr_auto] max-md:items-center max-md:gap-x-3 max-md:gap-y-1 max-md:rounded-lg max-md:border max-md:px-4 max-md:py-3 {{ 'bg-ui-accent-soft' if rule.newest else '' }} {{ 'text-ui-subtle' if not rule.enabled else '' }}">
+          <tr data-testid="rule-row"{% if rule.rule_id %} data-rule-id="{{ rule.rule_id }}"{% endif %}{% if rule.starter_key %} data-rule-key="{{ rule.starter_key }}"{% endif %} class="border-b border-ui-border last:border-b-0 max-md:mb-2 max-md:grid max-md:grid-cols-[1fr_auto] max-md:items-center max-md:gap-x-3 max-md:gap-y-1 max-md:rounded-lg max-md:border max-md:px-4 max-md:py-3 {{ 'bg-ui-accent-soft' if rule.newest else '' }} {{ 'text-ui-subtle' if not rule.enabled else '' }}">
             <td class="px-2 py-3 max-md:order-1 max-md:p-0">
-              <span data-testid="rule-keyword" class="inline-block break-all rounded-sm bg-ui-surface-muted px-2 py-0.5 font-mono text-sm {{ 'text-ui-text' if rule.enabled else 'text-ui-subtle' }}">{{ rule.keyword }}</span>
+              <span data-testid="rule-keyword" class="inline-block break-words max-md:break-all rounded-sm bg-ui-surface-muted px-2 py-0.5 font-mono text-sm {{ 'text-ui-text' if rule.enabled else 'text-ui-subtle' }}">{{ rule.keyword }}</span>
               {% if rule.kind %}<span class="block text-xs text-ui-muted">{{ rule.kind }} rule</span>{% endif %}
               {% if not rule.enabled %}<span class="ml-1 rounded-sm bg-ui-surface-muted px-1.5 py-px text-xs font-semibold text-ui-muted">Off</span>{% endif %}
             </td>
@@ -84,6 +142,23 @@
               {% endif %}
             </td>
             <td class="px-2 py-3 text-right max-md:order-2 max-md:p-0"><span data-testid="rule-matches">{{ rule.matches }}</span><span class="md:hidden text-xs text-ui-muted"> matches</span></td>
+            <td class="whitespace-nowrap px-2 py-3 text-right max-md:order-5 max-md:col-span-2 max-md:p-0">
+              <div class="flex items-center justify-end">
+                {% if rule.rule_id %}
+                {% set edit_url = "/categories/rules/" ~ rule.rule_id ~ "/edit?" ~ ({"next": current_url} | urlencode) %}
+                {% set delete_url = "/categories/rules/" ~ rule.rule_id ~ "/delete?" ~ ({"next": current_url} | urlencode) %}
+                <a href="{{ edit_url }}" hx-get="{{ edit_url }}" hx-target="#drawer" hx-swap="innerHTML" data-drawer-open data-testid="rule-edit" aria-label="Edit rule {{ rule.keyword }}" class="{{ icon_button }}">{{ icon("pencil", 16) }}</a>
+                <a href="{{ delete_url }}" hx-get="{{ delete_url }}" hx-target="#dialog" hx-swap="innerHTML" data-dialog-open data-testid="rule-delete" aria-label="Delete rule {{ rule.keyword }}" class="{{ icon_button }}">{{ icon("trash", 16) }}</a>
+                {% else %}
+                <form method="post" action="/categories/rules/starter/{{ rule.starter_key }}/enabled" class="contents">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="next" value="{{ current_url }}">
+                  <input type="hidden" name="enabled" value="{{ 'false' if rule.enabled else 'true' }}">
+                  <button type="submit" data-testid="rule-toggle" aria-label="{{ 'Turn off' if rule.enabled else 'Turn on' }} rule {{ rule.keyword }}" class="btn btn-sm h-8 min-h-8 border-ui-border-strong bg-ui-surface px-3 text-xs font-semibold max-md:h-11 max-md:min-h-11">{{ "Turn off" if rule.enabled else "Turn on" }}</button>
+                </form>
+                {% endif %}
+              </div>
+            </td>
           </tr>
           {% endfor %}
         </tbody>
@@ -116,4 +191,6 @@
     </section>
   </div>
 </div>
+<div id="drawer"></div>
+<div id="dialog"></div>
 {% endblock %}
