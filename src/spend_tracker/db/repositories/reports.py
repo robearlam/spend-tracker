@@ -1,0 +1,68 @@
+"""Spend aggregates for the dashboard, computed in SQL over the effective transaction columns.
+
+Spend is purchases minus refunds; repayments are money paid to the card and never count. Every
+query narrows by a ``date >= first AND date < after`` range on the raw column, so the date indexes
+are used; ``strftime`` appears only in SELECT and GROUP BY.
+"""
+
+import datetime as dt
+
+from sqlalchemy import ColumnElement, and_, case, func, select
+from sqlalchemy.orm import Session
+
+from spend_tracker.db.models import Transaction
+from spend_tracker.domain.transaction_type import TransactionType
+
+_SPENDING = (TransactionType.PURCHASE, TransactionType.REFUND)
+
+_SPEND = case(
+    (Transaction.type == TransactionType.PURCHASE, Transaction.amount_minor),
+    else_=-Transaction.amount_minor,
+)
+
+
+def _in_range(first: dt.date, after: dt.date) -> ColumnElement[bool]:
+    return and_(Transaction.date >= first, Transaction.date < after)
+
+
+def spend_by_month_and_category(
+    session: Session, first: dt.date, after: dt.date
+) -> list[tuple[str, int, int, int]]:
+    """``(YYYY-MM, category_id, spend, how many purchases and refunds)`` for the range."""
+    month = func.strftime("%Y-%m", Transaction.date)
+    rows = session.execute(
+        select(month, Transaction.category_id, func.sum(_SPEND), func.count(Transaction.id))
+        .where(_in_range(first, after), Transaction.type.in_(_SPENDING))
+        .group_by(month, Transaction.category_id)
+    )
+    return [(str(row[0]), int(row[1]), int(row[2]), int(row[3])) for row in rows]
+
+
+def top_merchants(
+    session: Session, first: dt.date, after: dt.date, limit: int
+) -> list[tuple[str, int, int]]:
+    """``(merchant, spend, how many purchases and refunds)``, largest spend first, then by name.
+
+    Only merchants with a positive spend in the range are listed.
+    """
+    spend = func.sum(_SPEND)
+    rows = session.execute(
+        select(Transaction.merchant, spend, func.count(Transaction.id))
+        .where(_in_range(first, after), Transaction.type.in_(_SPENDING))
+        .group_by(Transaction.merchant)
+        .having(spend > 0)
+        .order_by(spend.desc(), Transaction.merchant)
+        .limit(limit)
+    )
+    return [(str(row[0]), int(row[1]), int(row[2])) for row in rows]
+
+
+def month_counts(session: Session, first: dt.date, after: dt.date) -> tuple[int, int]:
+    """How many transactions the range holds, and how many of them are repayments."""
+    repayments = func.coalesce(
+        func.sum(case((Transaction.type == TransactionType.REPAYMENT, 1), else_=0)), 0
+    )
+    row = session.execute(
+        select(func.count(Transaction.id), repayments).where(_in_range(first, after))
+    ).one()
+    return int(row[0]), int(row[1])

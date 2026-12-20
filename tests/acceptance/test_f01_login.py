@@ -44,7 +44,6 @@ def test_f01_fresh_install_redirects_to_create_account_then_404(site: Site) -> N
     assert site.get("/setup").status_code == 404
 
 
-@pytest.mark.skip(reason=PENDING_FORMAT)
 def test_f01_gbp_amounts_are_shown_with_pound_sign(site: Site, builders: Builders) -> None:
     """PRD F1: currency GBP, import a purchase of 54.20 -> shown as £54.20 everywhere."""
     site.start(currency="GBP")

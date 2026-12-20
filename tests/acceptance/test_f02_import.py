@@ -6,8 +6,6 @@ pdfplumber adapter. The PRD's check against a local real statement is not a comm
 
 from pathlib import Path
 
-import pytest
-
 from tests.support import statements
 from tests.support.site import Site
 
@@ -15,7 +13,6 @@ PENDING_READER = "pending: F2 statement reader and import preview"
 UNREADABLE = "Couldn't read any transactions from this PDF"
 
 
-@pytest.mark.skip(reason=PENDING_READER)
 def test_f02_layout_a_example(site: Site, tmp_path: Path) -> None:
     """PRD F2: Layout A -> 7 transactions; October supermarket; November spend $93.35."""
     site.start()

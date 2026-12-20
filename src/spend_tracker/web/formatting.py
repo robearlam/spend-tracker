@@ -47,6 +47,13 @@ def money(amount_minor: int, currency_code: str) -> str:
     return format_money(amount_minor, get_currency(currency_code))
 
 
+def percent(tenths: int) -> str:
+    """``247`` tenths of a percent as ``24.7%``; a negative one gets the real minus sign."""
+    sign = "\u2212" if tenths < 0 else ""
+    whole, fraction = divmod(abs(tenths), 10)
+    return f"{sign}{whole}.{fraction}%"
+
+
 def date(day: dt.date, date_format: str) -> str:
     """A date in the account's date format (``03/04/2026``, ``04/03/2026`` or ``2026-03-04``)."""
     return format_date(day, date_format)

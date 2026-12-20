@@ -13,7 +13,7 @@ from spend_tracker.db.repositories import transactions as queries
 from spend_tracker.db.repositories.transactions import TransactionFilters
 from spend_tracker.domain.categorisation import CategorisedBy
 from spend_tracker.domain.errors import TransactionNotFoundError, UnknownCategoryError
-from spend_tracker.domain.months import day_groups, month_bounds, month_of, parse_month, shift_month
+from spend_tracker.domain.months import clamp_month, day_groups, month_bounds, month_of, shift_month
 from spend_tracker.domain.thresholds import TRANSACTIONS_PAGE_SIZE
 from spend_tracker.domain.transaction_type import TransactionType
 from spend_tracker.services import rules
@@ -85,11 +85,7 @@ def _resolve_month(requested: str | None, first: dt.date, last: dt.date) -> str 
     """The month to show: ``None`` for all months, else the asked one or the latest with data."""
     if requested == ALL_MONTHS:
         return None
-    latest = month_of(last)
-    month = parse_month(requested)
-    if month is None or not month_of(first) <= month <= latest:
-        return latest
-    return month
+    return clamp_month(requested, first, last)
 
 
 def list_transactions(

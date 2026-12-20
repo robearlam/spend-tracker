@@ -1,0 +1,171 @@
+// The dashboard's two charts, drawn with the vendored Chart.js (CSP-safe: no inline code or styles).
+// Each chart sits in an element with data-chart='{...json...}' holding a <canvas>; the JSON is
+// built by the server (web/charts.py), tooltip text included, so money is formatted in one place.
+//   data-chart        the container: {"kind": "doughnut" | "bar", ...}
+//   data-chart-ready  set on the container once the chart is drawn (the skeleton is then removed)
+"use strict";
+
+const SKELETON_CLASSES = ["animate-pulse", "bg-ui-surface-muted", "rounded-full", "rounded-md"];
+const PHONE_CHART_WIDTH = 520;
+const charts = new Map();
+
+function cssColour(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function categoryColour(index) {
+  return cssColour(`--chart-${index}`);
+}
+
+// An axis tick such as "$4k" or "$850": the symbol and the amount in whole units.
+function compactTick(symbol, minor) {
+  const units = minor / 100;
+  if (units >= 1000) {
+    return `${symbol}${Number((units / 1000).toFixed(1))}k`;
+  }
+  return `${symbol}${Math.round(units)}`;
+}
+
+function doughnutConfig(data) {
+  return {
+    type: "doughnut",
+    data: {
+      labels: data.labels,
+      datasets: [
+        {
+          data: data.values,
+          backgroundColor: data.colours.map(categoryColour),
+          borderWidth: 0,
+        },
+      ],
+    },
+    options: {
+      animation: false,
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: "68%",
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (item) => `${data.labels[item.dataIndex]}: ${data.formatted[item.dataIndex]}`,
+          },
+        },
+      },
+    },
+  };
+}
+
+// Draws the outline round the whole stack of the selected month.
+function selectedOutline(data) {
+  return {
+    id: "selectedOutline",
+    afterDatasetsDraw(chart) {
+      const bars = chart.data.datasets
+        .map((_, index) => chart.getDatasetMeta(index).data[data.selected])
+        .filter((bar) => bar && Math.abs(bar.base - bar.y) > 0);
+      if (bars.length === 0) {
+        return;
+      }
+      const first = bars[0];
+      const top = Math.min(...bars.map((bar) => bar.y));
+      const bottom = Math.max(...bars.map((bar) => bar.base));
+      const gap = 2;
+      const context = chart.ctx;
+      context.save();
+      context.strokeStyle = cssColour("--color-text");
+      context.lineWidth = 2;
+      context.strokeRect(
+        first.x - first.width / 2 - gap,
+        top - gap,
+        first.width + gap * 2,
+        bottom - top + gap * 2,
+      );
+      context.restore();
+    },
+  };
+}
+
+function barConfig(data, container) {
+  const border = cssColour("--color-border");
+  const muted = cssColour("--color-text-subtle");
+  return {
+    type: "bar",
+    data: {
+      labels: data.months,
+      datasets: data.series.map((series) => ({
+        label: series.label,
+        data: series.values,
+        backgroundColor: categoryColour(series.colour),
+        borderWidth: 0,
+        maxBarThickness: 44,
+      })),
+    },
+    options: {
+      animation: false,
+      responsive: true,
+      maintainAspectRatio: false,
+      layout: { padding: { top: 6 } },
+      scales: {
+        x: {
+          stacked: true,
+          grid: { display: false },
+          border: { color: border },
+          ticks: {
+            color: muted,
+            maxRotation: 0,
+            autoSkip: false,
+            callback(value) {
+              const label = this.getLabelForValue(value);
+              return container.clientWidth < PHONE_CHART_WIDTH ? label.charAt(0) : label;
+            },
+          },
+        },
+        y: {
+          stacked: true,
+          beginAtZero: true,
+          border: { display: false },
+          grid: { color: border, borderDash: [4, 4] },
+          ticks: { color: muted, callback: (value) => compactTick(data.symbol, value) },
+        },
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          mode: "index",
+          intersect: false,
+          filter: (item) => item.raw !== 0,
+          callbacks: {
+            label: (item) =>
+              `${data.series[item.datasetIndex].label}: ${
+                data.series[item.datasetIndex].formatted[item.dataIndex]
+              }`,
+          },
+        },
+      },
+    },
+    plugins: [selectedOutline(data)],
+  };
+}
+
+function drawChart(container) {
+  const canvas = container.querySelector("canvas");
+  if (!(canvas instanceof HTMLCanvasElement) || typeof Chart === "undefined") {
+    return;
+  }
+  const data = JSON.parse(container.dataset.chart ?? "{}");
+  charts.get(container)?.destroy();
+  const config = data.kind === "bar" ? barConfig(data, container) : doughnutConfig(data);
+  charts.set(container, new Chart(canvas, config));
+  container.classList.remove(...SKELETON_CLASSES);
+  container.setAttribute("data-chart-ready", "");
+}
+
+function drawAll() {
+  document.querySelectorAll("[data-chart]").forEach(drawChart);
+}
+
+drawAll();
+
+// The colours come from the CSS variables, which swap with the colour scheme: draw again.
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawAll);

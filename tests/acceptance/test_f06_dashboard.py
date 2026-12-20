@@ -1,7 +1,5 @@
 """PRD Feature 6: monthly dashboard and charts."""
 
-import pytest
-
 from tests.support.builders import Builders
 from tests.support.html import money_text
 from tests.support.site import Site
@@ -9,7 +7,6 @@ from tests.support.site import Site
 PENDING = "pending: F6 monthly dashboard"
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_january_2024_totals_by_calendar_month(site: Site, builders: Builders) -> None:
     """PRD F6: the five example transactions -> January 2024 total $56.19, repayment not counted."""
     site.start()

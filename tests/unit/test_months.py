@@ -5,11 +5,14 @@ from datetime import date
 import pytest
 
 from spend_tracker.domain.months import (
+    clamp_month,
     day_groups,
     month_bounds,
     month_of,
+    months_between,
     parse_month,
     shift_month,
+    short_month_name,
 )
 
 
@@ -90,6 +93,45 @@ def test_a_leap_day_is_not_in_a_non_leap_february() -> None:
 )
 def test_shift_month_crosses_year_boundaries(month: str, delta: int, expected: str) -> None:
     assert shift_month(month, delta) == expected
+
+
+@pytest.mark.parametrize(
+    ("requested", "expected"),
+    [
+        ("2026-10", "2026-10"),  # in range
+        ("2026-09", "2026-09"),  # the first month
+        ("2026-11", "2026-11"),  # the last month
+        ("2026-08", "2026-11"),  # before the first
+        ("2026-12", "2026-11"),  # after the last
+        ("2026-13", "2026-11"),  # malformed
+        ("all", "2026-11"),
+        ("", "2026-11"),
+        (None, "2026-11"),
+    ],
+)
+def test_clamp_month_falls_back_to_the_latest_month(requested: str | None, expected: str) -> None:
+    assert clamp_month(requested, date(2026, 9, 14), date(2026, 11, 28)) == expected
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "expected"),
+    [
+        ("2026-11", "2026-11", ["2026-11"]),
+        ("2026-11", "2027-02", ["2026-11", "2026-12", "2027-01", "2027-02"]),
+        ("2026-11", "2026-10", []),
+    ],
+)
+def test_months_between_is_inclusive_and_crosses_year_ends(
+    start: str, end: str, expected: list[str]
+) -> None:
+    assert months_between(start, end) == expected
+
+
+@pytest.mark.parametrize(
+    ("month", "name"), [("2026-01", "Jan"), ("2026-11", "Nov"), ("2026-12", "Dec")]
+)
+def test_short_month_name(month: str, name: str) -> None:
+    assert short_month_name(month) == name
 
 
 def test_day_groups_join_consecutive_rows_of_one_day_in_order() -> None:

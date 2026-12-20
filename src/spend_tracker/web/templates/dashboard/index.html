@@ -1,29 +1,162 @@
 {% extends "frame.html" %}
 {% from "macros/icons.html" import icon %}
+{% from "macros/field.html" import control_class %}
+{% from "macros/month_picker.html" import month_picker %}
+{% from "macros/stat_card.html" import total_stat, delta_stat, delta_inline, count_stat %}
 {% block title %}Dashboard{% endblock %}
 
+{#- `report` (a MonthlyDashboard), `links`, `doughnut` and `bars` (the charts' JSON), `currency` and
+    `date_format` come from the route. Every item is in the page once: what differs on a phone is
+    only hidden or reordered with CSS, so a reader of the page never sees an item twice. -#}
+{% block scripts %}
+<script src="/static/vendor/chart.umd.min.js" defer></script>
+<script src="/static/js/charts.js" defer></script>
+{% endblock %}
+
 {% block content %}
-<h1 class="text-2xl font-bold leading-tight">Dashboard</h1>
-<section class="rounded-lg border border-ui-border bg-ui-surface shadow-sm">
-  <div class="px-6 pb-10 pt-12 text-center">
-    <div class="mx-auto mb-4 grid size-16 place-items-center rounded-full bg-ui-accent-soft text-ui-accent">{{ icon("upload-doc", 28) }}</div>
-    <h2 class="mb-2 text-xl font-bold">No spending to show yet</h2>
-    <p class="mx-auto mb-6 max-w-120 text-ui-muted">Import your credit card statement PDFs to see where your money goes. You can upload a year's worth at once to build your history.</p>
-    <a class="btn btn-primary h-10 min-h-10 px-5" href="/import">Import statements</a>
+{% set picker = report.picker %}
+{% set panel = "rounded-lg border border-ui-border bg-ui-surface p-4 shadow-sm md:px-6 md:py-5" %}
+{% set head = "mb-4 flex items-center justify-between" %}
+<div class="flex items-center justify-between gap-4 max-md:flex-col max-md:items-stretch">
+  <h1 class="text-2xl font-bold leading-tight">Dashboard</h1>
+  {% if picker %}
+  {{ month_picker(picker.month | month_label, links.month(picker.previous) if picker.previous else none, links.month(picker.next) if picker.next else none) }}
+  {% endif %}
+</div>
+
+{% if not report.has_any_transactions %}
+{% include "dashboard/_empty.html" %}
+{% else %}
+{#- M2 slot: the "N transactions need review" callout goes here, above the stat cards. -#}
+
+{% set month_name = report.month | month_label %}
+<section class="grid gap-4 md:grid-cols-2 lg:grid-cols-4" aria-label="Summary">
+  {% call total_stat(report.total_minor, report.purchase_refund_count, currency) %}
+  <div class="mt-4 grid grid-cols-2 gap-4 border-t border-ui-border pt-4 md:hidden">
+    {{ delta_inline("vs " ~ (report.previous_month | month_label), report.versus_previous, currency) }}
+    {{ delta_inline("vs 12-month avg", report.versus_average, currency) }}
   </div>
-  <div class="grid gap-4 border-t border-ui-border p-6 md:grid-cols-3">
-    <div class="flex gap-3">
-      <span class="grid size-7 shrink-0 place-items-center rounded-full bg-ui-surface-muted text-sm font-semibold text-ui-muted">1</span>
-      <div><b class="block">Import statements</b><span class="text-sm text-ui-muted">Upload one or many PDFs and check the preview before saving.</span></div>
-    </div>
-    <div class="flex gap-3">
-      <span class="grid size-7 shrink-0 place-items-center rounded-full bg-ui-surface-muted text-sm font-semibold text-ui-muted">2</span>
-      <div><b class="block">Review flagged payments</b><span class="text-sm text-ui-muted">Tell us what unusual or unknown payments were.</span></div>
-    </div>
-    <div class="flex gap-3">
-      <span class="grid size-7 shrink-0 place-items-center rounded-full bg-ui-surface-muted text-sm font-semibold text-ui-muted">3</span>
-      <div><b class="block">See where to cut back</b><span class="text-sm text-ui-muted">Monthly charts, subscriptions and plain-language insights.</span></div>
-    </div>
-  </div>
+  {% endcall %}
+  {{ delta_stat("vs " ~ (report.previous_month | month_label), report.versus_previous, "from", currency) }}
+  {{ delta_stat("vs 12-month average", report.versus_average, "average", currency) }}
+  {#- M2 slot: the Budgets stat card takes this place and this fourth column. -#}
+  {{ count_stat(report.transaction_count, report.repayment_count) }}
 </section>
+
+<div class="grid gap-4 md:gap-6 lg:grid-cols-12">
+  <section class="group {{ panel }} lg:col-span-7" data-expandable aria-labelledby="category-heading">
+    <div class="{{ head }}"><h2 id="category-heading" class="text-md font-bold">Spend by category</h2><span class="text-sm text-ui-muted max-md:hidden">{{ month_name }}</span></div>
+    {% if not report.has_spending %}
+    <p class="py-10 text-center text-ui-muted">No spending in this month</p>
+    {% else %}
+    {% set slices = report.chart_categories | length %}
+    <div class="flex items-start gap-6 max-md:flex-col max-md:items-stretch">
+      <div class="relative size-42 shrink-0 animate-pulse rounded-full bg-ui-surface-muted max-md:mx-auto max-md:size-40" data-chart='{{ doughnut | tojson }}'>
+        <canvas aria-hidden="true"></canvas>
+        <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+          <b class="text-lg tabular-nums">{{ report.total_minor | money(currency) }}</b>
+          <span class="text-xs text-ui-muted">{{ slices }} categor{{ "y" if slices == 1 else "ies" }}</span>
+        </div>
+      </div>
+      <table class="w-full border-collapse tabular-nums">
+        <caption class="sr-only">Spend by category in {{ month_name }}</caption>
+        <thead class="max-md:hidden">
+          <tr class="text-left text-xs uppercase tracking-[.04em] text-ui-muted">
+            <th class="border-b border-ui-border px-2 pb-2 font-semibold">Category</th>
+            <th class="border-b border-ui-border px-2 pb-2 text-right font-semibold">Spend</th>
+            <th class="border-b border-ui-border px-2 pb-2 text-right font-semibold">Share</th>
+          </tr>
+        </thead>
+        <tbody class="max-md:block">
+          {% for each in report.categories %}
+          <tr data-testid="category-row" class="border-b border-ui-border last:border-b-0 max-md:items-center max-md:gap-3 max-md:py-3 {{ 'max-md:hidden max-md:group-data-[expanded]:flex' if loop.index > 5 else 'max-md:flex' }}">
+            <td class="whitespace-nowrap px-2 py-2 md:w-full max-md:flex-1 max-md:p-0"><span class="cat-dot cat-{{ each.colour_index }} mr-2 align-middle"></span><span data-testid="category-name">{{ each.name }}</span></td>
+            <td class="whitespace-nowrap px-2 py-2 text-right max-md:order-3 max-md:w-20 max-md:p-0 max-md:font-bold" data-testid="category-spend">{{ each.spend_minor | money(currency) }}</td>
+            <td class="whitespace-nowrap px-2 py-2 text-right text-ui-muted max-md:order-2 max-md:w-14 max-md:p-0">{{ each.share_tenths | percent if each.share_tenths is not none else "—" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if report.categories | length > 5 %}
+    <button type="button" data-expand-toggle data-more="Show all {{ report.categories | length }} categories" data-less="Show fewer" aria-expanded="false"
+            class="mt-2 hidden min-h-11 w-full cursor-pointer items-center justify-center gap-1 font-semibold text-ui-accent-text max-md:flex"><span data-expand-label>Show all {{ report.categories | length }} categories</span><span aria-hidden="true" class="text-xs">▾</span></button>
+    {% endif %}
+    {% endif %}
+  </section>
+
+  <section class="group {{ panel }} max-md:order-3 lg:col-span-5" data-expandable aria-labelledby="merchants-heading">
+    <div class="{{ head }}"><h2 id="merchants-heading" class="text-md font-bold">Top merchants</h2><span class="text-sm text-ui-muted max-md:hidden">{{ month_name }}</span></div>
+    {% if not report.top_merchants %}
+    <p class="py-10 text-center text-ui-muted">No spending in this month</p>
+    {% else %}
+    <ol class="flex flex-col gap-3 tabular-nums max-md:gap-0">
+      {% for merchant in report.top_merchants %}
+      <li data-testid="merchant-row" class="grid grid-cols-[20px_1fr_auto] items-center gap-x-3 gap-y-0.5 max-md:border-b max-md:border-ui-border max-md:py-3 {{ 'max-md:hidden max-md:group-data-[expanded]:grid' if loop.index > 5 else '' }}">
+        <span class="text-sm text-ui-subtle md:row-span-2">{{ loop.index }}</span>
+        <span class="truncate text-sm font-medium"><span data-testid="merchant-name">{{ merchant.name }}</span><span class="ml-1 text-xs font-normal text-ui-subtle max-md:hidden">{{ merchant.count }}×</span></span>
+        <span class="text-sm font-semibold" data-testid="merchant-spend">{{ merchant.spend_minor | money(currency) }}</span>
+        <span class="col-span-2 col-start-2 h-1.5 overflow-hidden rounded-full bg-ui-surface-muted max-md:hidden" aria-hidden="true"><i class="block h-full w-0 rounded-full bg-ui-accent" data-percent="{{ merchant.bar_percent }}"></i></span>
+      </li>
+      {% endfor %}
+    </ol>
+    {% if report.top_merchants | length > 5 %}
+    <button type="button" data-expand-toggle data-more="Show top {{ report.top_merchants | length }}" data-less="Show top 5" aria-expanded="false"
+            class="mt-2 hidden min-h-11 w-full cursor-pointer items-center justify-center gap-1 font-semibold text-ui-accent-text max-md:flex"><span data-expand-label>Show top {{ report.top_merchants | length }}</span><span aria-hidden="true" class="text-xs">▾</span></button>
+    {% endif %}
+    {% endif %}
+  </section>
+
+  <section class="{{ panel }} flex flex-col gap-4 max-md:order-2 md:grid md:grid-cols-[auto_1fr] md:items-center lg:col-span-12" aria-labelledby="over-time-heading">
+    <div class="flex items-baseline justify-between"><h2 id="over-time-heading" class="text-md font-bold">Spend over time</h2><span class="text-sm text-ui-muted md:hidden">12 months</span></div>
+    {% if not report.over_time.has_spending %}
+    <p class="py-10 text-center text-ui-muted md:col-span-2">No spending in this month</p>
+    {% else %}
+    <ul class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ui-muted max-md:order-last md:justify-end" aria-label="Legend">
+      {% for series in report.over_time.series %}
+      <li class="flex items-center gap-1.5"><span class="cat-dot cat-{{ series.colour_index }}"></span>{{ series.label }}</li>
+      {% endfor %}
+    </ul>
+    <div class="relative h-60 animate-pulse rounded-md bg-ui-surface-muted max-md:h-44 md:col-span-2" data-chart='{{ bars | tojson }}'>
+      <canvas aria-hidden="true"></canvas>
+    </div>
+    <table class="sr-only">
+      <caption>Spend by month and category, the 12 months to {{ month_name }}</caption>
+      <thead><tr><th scope="col">Month</th>{% for series in report.over_time.series %}<th scope="col">{{ series.label }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for month in report.over_time.months %}
+        {% set index = loop.index0 %}
+        <tr><th scope="row">{{ month | month_label }}</th>{% for series in report.over_time.series %}<td>{{ series.values_minor[index] | money(currency) }}</td>{% endfor %}</tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </section>
+</div>
+
+<section class="{{ panel }}" aria-labelledby="transactions-heading">
+  <div class="flex flex-wrap items-center justify-between gap-3 max-md:flex-col max-md:items-stretch">
+    <h2 id="transactions-heading" class="text-md font-bold">Transactions</h2>
+    <form method="get" action="/dashboard" role="search" class="flex flex-wrap items-center gap-3 max-md:flex-col max-md:items-stretch"
+          hx-get="/dashboard" hx-target="#dashboard-transactions" hx-swap="outerHTML" hx-push-url="true"
+          hx-trigger="input changed delay:300ms from:input[name=q], change from:select[name=category], submit">
+      <input type="hidden" name="month" value="{{ report.month }}">
+      <div class="relative w-70 max-md:w-full">
+        <input type="search" name="q" value="{{ report.transactions.search }}" placeholder="Search descriptions" aria-label="Search descriptions" autocomplete="off"
+               class="input {{ control_class }} pl-10">
+        <span class="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ui-subtle">{{ icon("search", 16) }}</span>
+      </div>
+      <select name="category" aria-label="Category" class="select {{ control_class }} md:w-50 max-md:hidden">
+        <option value="">All categories</option>
+        {% for option in report.transactions.categories %}
+        <option value="{{ option.id }}"{% if option.id == report.transactions.category_id %} selected{% endif %}>{{ option.name }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="sr-only">Search</button>
+    </form>
+  </div>
+  {% include "dashboard/_transactions.html" %}
+</section>
+{#- M2 slot: the top-3 recommendations card goes after the transactions card. -#}
+{% endif %}
 {% endblock %}

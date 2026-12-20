@@ -465,7 +465,27 @@ class Site:
         raise pending("Feature 8, deleting transactions")
 
     def dashboard(self, month: str | None = None) -> Dashboard:
-        raise pending("Feature 6, dashboard")
+        """The dashboard for ``month`` (``YYYY-MM``; None means the latest month with data).
+
+        ``by_category`` maps each category-table row's name to its spend as displayed, and
+        ``top_merchants`` lists the merchant names best first. Delivered by T010."""
+        params = {"month": month} if month else None
+        response = self.client.get("/dashboard", params=params, follow_redirects=False)
+        assert response.status_code == 200, f"Dashboard answered {response.status_code}"
+        html = response.text
+        totals = elements_with_testid(html, "total")
+        return Dashboard(
+            text=visible_text(html),
+            total=totals[0].text if totals else "",
+            by_category={
+                row.child_text("category-name"): row.child_text("category-spend")
+                for row in elements_with_testid(html, "category-row")
+            },
+            top_merchants=[
+                row.child_text("merchant-name")
+                for row in elements_with_testid(html, "merchant-row")
+            ],
+        )
 
     # -- categories and rules (pending: Feature 4) -----------------------------------------
 

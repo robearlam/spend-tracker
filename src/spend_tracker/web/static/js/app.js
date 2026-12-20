@@ -352,6 +352,41 @@ document.addEventListener("htmx:afterSettle", (event) => {
 
 document.querySelectorAll("[data-edit-form]").forEach(syncEditForm);
 
+// Dashboard bars: [data-percent="53"] gets that width. A style attribute would break the CSP, but
+// setting the width through the DOM is allowed. Done on load and after HTMX swaps content in.
+function applyPercentWidths(root) {
+  root.querySelectorAll("[data-percent]").forEach((element) => {
+    if (element instanceof HTMLElement) {
+      element.style.width = `${Number(element.dataset.percent) || 0}%`;
+    }
+  });
+}
+
+applyPercentWidths(document);
+
+document.addEventListener("htmx:afterSettle", (event) => {
+  const target = event.target;
+  if (target instanceof Element) {
+    applyPercentWidths(target);
+  }
+});
+
+// Phone lists: a card with [data-expandable] shows its first rows only; its [data-expand-toggle]
+// button reveals the rest (the card then has data-expanded, which the markup's classes react to).
+// The button holds [data-expand-label] and carries data-more / data-less, its two texts.
+document.addEventListener("click", (event) => {
+  const target = event.target;
+  const button = target instanceof Element ? target.closest("[data-expand-toggle]") : null;
+  const card = button?.closest("[data-expandable]");
+  if (!(button instanceof HTMLElement) || !(card instanceof HTMLElement)) {
+    return;
+  }
+  const expanded = card.toggleAttribute("data-expanded");
+  button.setAttribute("aria-expanded", String(expanded));
+  const label = button.querySelector("[data-expand-label]") ?? button;
+  label.textContent = (expanded ? button.dataset.less : button.dataset.more) ?? "";
+});
+
 // Password hint: "At least 12 characters" turns into "16 characters (at least 12)" with a tick
 // while the password is long enough. [data-password-input] is the field; [data-password-hint]
 // the hint, holding [data-hint-icon] and [data-hint-text] and the data-default-text to restore.
