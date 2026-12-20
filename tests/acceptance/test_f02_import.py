@@ -44,7 +44,6 @@ def test_f02_layout_a_example(site: Site, tmp_path: Path) -> None:
     assert site.dashboard("2026-10").total == "$84.25"
 
 
-@pytest.mark.skip(reason=PENDING_READER)
 def test_f02_layout_b_example(site: Site, tmp_path: Path) -> None:
     """PRD F2: Layout B (text months, no balance, minus credits), period 01 Nov to 30 Nov 2026."""
     site.start()
@@ -57,7 +56,6 @@ def test_f02_layout_b_example(site: Site, tmp_path: Path) -> None:
     ]
 
 
-@pytest.mark.skip(reason=PENDING_READER)
 def test_f02_layout_c_example(site: Site, tmp_path: Path) -> None:
     """PRD F2: Layout C (ISO dates, parentheses credits) -> purchase 16.99 and refund $42.00."""
     site.start()
@@ -68,7 +66,6 @@ def test_f02_layout_c_example(site: Site, tmp_path: Path) -> None:
     ]
 
 
-@pytest.mark.skip(reason=PENDING_READER)
 def test_f02_foreign_currency_amount_is_ignored(site: Site, tmp_path: Path) -> None:
     """PRD F2: `... EXAMPLE APP STORE USD 10.00 $15.40 $1,207.25` -> one purchase of $15.40."""
     site.start(currency="AUD")
@@ -79,7 +76,6 @@ def test_f02_foreign_currency_amount_is_ignored(site: Site, tmp_path: Path) -> N
     ]
 
 
-@pytest.mark.skip(reason=PENDING_READER)
 def test_f02_numeric_dates_are_read_month_first_for_us_users(site: Site, tmp_path: Path) -> None:
     """PRD F2: `03/04/2026  EXAMPLE CAFE  5.50` for a MM/DD/YYYY user -> 4 March 2026."""
     site.start(currency="USD")
@@ -87,7 +83,6 @@ def test_f02_numeric_dates_are_read_month_first_for_us_users(site: Site, tmp_pat
     assert [row.iso_date for row in site.upload(path).to_import] == ["2026-03-04"]
 
 
-@pytest.mark.skip(reason=PENDING_READER)
 def test_f02_numeric_dates_are_read_day_first_for_other_users(site: Site, tmp_path: Path) -> None:
     """PRD F2: `03/04/2026  EXAMPLE CAFE  5.50` for a DD/MM/YYYY user -> 3 April 2026."""
     site.start(currency="AUD")

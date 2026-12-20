@@ -1,0 +1,124 @@
+"""Import: upload statement PDFs, check the preview, confirm or cancel."""
+
+from typing import Annotated
+
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+
+from spend_tracker.domain.errors import SpendTrackerError, UnreadablePdfError
+from spend_tracker.services import imports
+from spend_tracker.services.session import Session
+from spend_tracker.web import uploads
+from spend_tracker.web.dependencies import SessionDep
+from spend_tracker.web.templating import templates
+
+router = APIRouter()
+
+
+def _render_upload(
+    request: Request,
+    session: Session,
+    *,
+    error: str = "",
+    unreadable_names: list[str] | None = None,
+    status_code: int = 200,
+) -> HTMLResponse:
+    """The upload page, with an error (and the names of files that could not be read) if any."""
+    settings = imports.display_settings(session)
+    return templates.TemplateResponse(
+        request,
+        "imports/index.html",
+        {
+            "active": "import",
+            "error": error,
+            "unreadable_names": unreadable_names or [],
+            "recent": imports.recent_imports(session),
+            "currency": settings.currency,
+            "date_format": settings.date_format,
+        },
+        status_code=status_code,
+    )
+
+
+@router.get("/import", response_class=HTMLResponse)
+def upload_page(request: Request, session: SessionDep) -> HTMLResponse:
+    return _render_upload(request, session)
+
+
+@router.post("/import", response_model=None)
+def upload(
+    request: Request,
+    session: SessionDep,
+    files: Annotated[list[UploadFile | str] | None, File()] = None,
+) -> Response:
+    state = request.app.state
+    try:
+        view = imports.preview_import(
+            session, state.clock, state.pdf_extractor, uploads.read_uploads(files)
+        )
+    except SpendTrackerError as error:
+        return _render_upload(request, session, error=error.message, status_code=400)
+    if view.preview_id is None:
+        return _render_upload(
+            request,
+            session,
+            error=UnreadablePdfError().message,
+            unreadable_names=[file.name for file in view.files],
+        )
+    return RedirectResponse(f"/import/preview/{view.preview_id}", status_code=303)
+
+
+@router.get("/import/preview/{preview_id}", response_class=HTMLResponse, response_model=None)
+def preview_page(request: Request, session: SessionDep, preview_id: str) -> Response:
+    try:
+        view = imports.get_preview(session, request.app.state.clock, preview_id)
+    except SpendTrackerError as error:
+        return _render_upload(request, session, error=error.message, status_code=404)
+    settings = imports.display_settings(session)
+    return templates.TemplateResponse(
+        request,
+        "imports/preview.html",
+        {
+            "active": "import",
+            "view": view,
+            "category": imports.import_category(session),
+            "unreadable_message": UnreadablePdfError().message,
+            "currency": settings.currency,
+            "date_format": settings.date_format,
+        },
+    )
+
+
+@router.post("/import/confirm", response_model=None)
+def confirm(
+    request: Request, session: SessionDep, preview_id: Annotated[str, Form()] = ""
+) -> Response:
+    try:
+        batch_id = imports.confirm_import(session, request.app.state.clock, preview_id)
+    except SpendTrackerError as error:
+        return _render_upload(request, session, error=error.message, status_code=400)
+    return RedirectResponse(f"/import/done/{batch_id}", status_code=303)
+
+
+@router.post("/import/cancel", response_model=None)
+def cancel(session: SessionDep, preview_id: Annotated[str, Form()] = "") -> Response:
+    imports.cancel_import(session, preview_id)
+    return RedirectResponse("/import", status_code=303)
+
+
+@router.get("/import/done/{batch_id}", response_class=HTMLResponse)
+def done_page(request: Request, session: SessionDep, batch_id: int) -> HTMLResponse:
+    summary = imports.get_import_summary(session, batch_id)
+    if summary is None:
+        raise HTTPException(status_code=404)
+    settings = imports.display_settings(session)
+    return templates.TemplateResponse(
+        request,
+        "imports/done.html",
+        {
+            "active": "import",
+            "summary": summary,
+            "currency": settings.currency,
+            "date_format": settings.date_format,
+        },
+    )

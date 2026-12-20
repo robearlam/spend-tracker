@@ -11,6 +11,7 @@ from starlette.requests import HTTPConnection, Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from spend_tracker.domain.thresholds import MAX_UPLOAD_BODY_BYTES
 from spend_tracker.services import auth
 from spend_tracker.web import csrf
 
@@ -38,6 +39,14 @@ CSRF_FAILURE_PAGE = (
     "</body></html>"
 )
 
+TOO_LARGE_PAGE = (
+    '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+    "<title>Too large · Spend Tracker</title></head><body>"
+    "<h1>Too large</h1>"
+    "<p>That upload is too big. Go back and choose fewer or smaller files.</p>"
+    "</body></html>"
+)
+
 # Paths that stay reachable before the first account exists.
 OPEN_BEFORE_SETUP = ("/healthz", "/static", "/setup")
 
@@ -50,16 +59,26 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 
+class BodyTooLargeError(Exception):
+    """A form body is bigger than ``MAX_UPLOAD_BODY_BYTES``."""
+
+
 async def _read_body(receive: Receive) -> bytes:
-    body = b""
+    """Buffer the request body, refusing one larger than the upload cap while it streams in."""
+    chunks: list[bytes] = []
+    size = 0
     while True:
         message = await receive()
         if message["type"] != "http.request":
             break
-        body += message.get("body", b"")
+        chunk: bytes = message.get("body", b"")
+        size += len(chunk)
+        if size > MAX_UPLOAD_BODY_BYTES:
+            raise BodyTooLargeError
+        chunks.append(chunk)
         if not message.get("more_body", False):
             break
-    return body
+    return b"".join(chunks)
 
 
 def _replay(body: bytes, receive: Receive) -> Receive:
@@ -109,7 +128,14 @@ class CsrfMiddleware:
             submitted = connection.headers.get(csrf.HEADER_NAME)
             content_type = connection.headers.get("content-type", "")
             if submitted is None and content_type.startswith(FORM_CONTENT_TYPES):
-                body = await _read_body(receive)
+                declared = connection.headers.get("content-length", "")
+                try:
+                    if declared.isdigit() and int(declared) > MAX_UPLOAD_BODY_BYTES:
+                        raise BodyTooLargeError
+                    body = await _read_body(receive)
+                except BodyTooLargeError:
+                    await HTMLResponse(TOO_LARGE_PAGE, status_code=413)(scope, receive, send)
+                    return
                 submitted = await _form_token(scope, body, receive)
                 receive = _replay(body, receive)
             logged_in = csrf.current_session(state)

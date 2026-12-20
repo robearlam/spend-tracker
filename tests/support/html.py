@@ -1,5 +1,6 @@
 """Small helpers for reading what a page shows the user."""
 
+from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
 MINUS = "\u2212"
@@ -156,6 +157,83 @@ class _IdCollector(HTMLParser):
         element_id = dict(attrs).get("id")
         if element_id:
             self.ids.add(element_id)
+
+
+_VOID_TAGS = frozenset({"input", "br", "hr", "img", "meta", "link", "source", "wbr", "col"})
+
+
+@dataclass
+class PageElement:
+    """An element carrying ``data-testid``: its text, the ``<time>`` elements inside it and the
+    test-id'd elements nested in it (in page order). Pages are read through these, not regexes."""
+
+    testid: str
+    attrs: dict[str, str]
+    parts: list[str] = field(default_factory=list)
+    times: list[tuple[str, str]] = field(default_factory=list)  # (datetime attribute, shown text)
+    nested: list["PageElement"] = field(default_factory=list)
+
+    @property
+    def text(self) -> str:
+        return " ".join(" ".join(self.parts).split())
+
+    def child_text(self, testid: str) -> str:
+        """The text of the first nested element with this test id, or an empty string."""
+        for element in self.nested:
+            if element.testid == testid:
+                return element.text
+        return ""
+
+
+class _TestIdParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.elements: list[PageElement] = []
+        self._stack: list[tuple[str, PageElement | None]] = []
+        self._time: tuple[str, list[str]] | None = None
+
+    def _open(self) -> list[PageElement]:
+        return [element for _, element in self._stack if element is not None]
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = {name: value or "" for name, value in attrs}
+        if tag == "time" and "datetime" in attributes:
+            self._time = (attributes["datetime"], [])
+        if tag in _VOID_TAGS:
+            return
+        testid = attributes.get("data-testid")
+        element: PageElement | None = None
+        if testid is not None:
+            element = PageElement(testid, attributes)
+            for parent in self._open():
+                parent.nested.append(element)
+            self.elements.append(element)
+        self._stack.append((tag, element))
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "time" and self._time is not None:
+            iso, parts = self._time
+            shown = " ".join(" ".join(parts).split())
+            for element in self._open():
+                element.times.append((iso, shown))
+            self._time = None
+        for index in range(len(self._stack) - 1, -1, -1):
+            if self._stack[index][0] == tag:
+                del self._stack[index:]
+                return
+
+    def handle_data(self, data: str) -> None:
+        if self._time is not None:
+            self._time[1].append(data)
+        for element in self._open():
+            element.parts.append(data)
+
+
+def elements_with_testid(html: str, testid: str) -> list[PageElement]:
+    """Every element on a page whose ``data-testid`` is ``testid``, in page order."""
+    parser = _TestIdParser()
+    parser.feed(html)
+    return [element for element in parser.elements if element.testid == testid]
 
 
 def visible_text(html: str) -> str:

@@ -7,6 +7,7 @@ from jinja2 import pass_context
 from starlette.requests import HTTPConnection
 
 from spend_tracker.version import get_version
+from spend_tracker.web import formatting
 from spend_tracker.web.csrf import current_session, token_for_request
 
 WEB_DIR = Path(__file__).parent
@@ -39,3 +40,7 @@ def signed_in_username(context: dict[str, object]) -> str:
 
 
 templates.env.globals["signed_in_username"] = signed_in_username
+
+templates.env.filters["money"] = formatting.money
+templates.env.filters["date"] = formatting.date
+templates.env.filters["month_label"] = formatting.month_label

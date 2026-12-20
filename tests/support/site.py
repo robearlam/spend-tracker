@@ -26,7 +26,7 @@ from httpx import Response
 
 from spend_tracker.domain.currencies import default_date_format
 from tests.fakes.clock import FakeClock
-from tests.support.html import form_value, visible_text
+from tests.support.html import elements_with_testid, form_value, visible_text
 
 USERNAME = "owner"
 PASSWORD = "correct-horse-1234"  # noqa: S105
@@ -121,6 +121,46 @@ class Insights:
             if snippet.lower() in f"{recommendation.title} {recommendation.text}".lower():
                 return recommendation
         raise AssertionError(f"No recommendation mentions {snippet!r}")
+
+
+def _tx_rows(html: str) -> list[TxRow]:
+    """The import preview's ``tx-row`` elements, read through their ``data-testid`` attributes."""
+    rows: list[TxRow] = []
+    for element in elements_with_testid(html, "tx-row"):
+        iso_date, shown_date = element.times[0] if element.times else ("", "")
+        rows.append(
+            TxRow(
+                description=element.child_text("description"),
+                merchant=element.child_text("merchant"),
+                amount=element.child_text("amount"),
+                kind=element.child_text("kind"),
+                category=element.child_text("category"),
+                iso_date=iso_date,
+                date=shown_date,
+            )
+        )
+    return rows
+
+
+def read_preview(html: str) -> Preview:
+    """What the user sees after uploading: the preview page, or the upload page with its error."""
+    date_columns = elements_with_testid(html, "date-column")
+    tokens = _hidden_value(html, "preview_id")
+    return Preview(
+        text=visible_text(html),
+        to_import=_tx_rows(html),
+        unreadable=[e.text for e in elements_with_testid(html, "unreadable-line")],
+        warnings=[e.text for e in elements_with_testid(html, "warning")],
+        date_column=date_columns[0].text if date_columns else "",
+        token=tokens,
+    )
+
+
+def _hidden_value(html: str, name: str) -> str:
+    try:
+        return form_value(html, name)
+    except AssertionError:
+        return ""
 
 
 class Site:
@@ -235,11 +275,28 @@ class Site:
 
     def upload(self, *files: Path) -> Preview:
         """Upload statement PDFs (one multipart request) and read the preview."""
-        raise pending("Feature 2, import preview")
+        page = self.client.get("/import", follow_redirects=False)
+        token = form_value(page.text, "csrf_token")
+        response: Response = self.client.post(
+            "/import",
+            data={"csrf_token": token},
+            files=[("files", (path.name, path.read_bytes(), "application/pdf")) for path in files],
+            follow_redirects=True,
+        )
+        return read_preview(response.text)
 
     def confirm(self, preview: Preview) -> str:
         """Press the Import button; returns the text of the done page."""
-        raise pending("Feature 2, import confirm")
+        page = self.client.get(f"/import/preview/{preview.token}", follow_redirects=False)
+        response: Response = self.client.post(
+            "/import/confirm",
+            data={
+                "csrf_token": form_value(page.text, "csrf_token"),
+                "preview_id": form_value(page.text, "preview_id"),
+            },
+            follow_redirects=True,
+        )
+        return visible_text(response.text)
 
     def swap_date_column(self, preview: Preview) -> Preview:
         """Column check: switch to the other date column and re-read the preview."""

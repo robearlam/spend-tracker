@@ -6,13 +6,18 @@ full-page screenshot to ``factory/screens/<name>.png`` (git-ignored) in the ligh
 skipped as pending; the delivering task adds its route here and drops the pending mark.
 """
 
+import re
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from playwright.sync_api import Page
 
-from tests.support.browser import create_account, log_in
-from tests.support.site import USERNAME
+from tests.fakes.clock import FakeClock
+from tests.support.browser import create_account, log_in, log_in_existing
+from tests.support.builders import Builders, DesignStatements
+from tests.support.site import USERNAME, Site
 
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_DIR = ROOT / "factory" / "screens"
@@ -25,10 +30,17 @@ DELIVERED = {
     "create-account": "/setup",  # rendered before any account exists
     "login": "/login",  # rendered after one failed attempt, as the mockup shows it
     "dashboard-empty": "/dashboard",  # rendered after logging in
+    "import-upload": "/import",  # two statements chosen, with earlier imports listed
+    "import-preview": "/import",  # two statements read, before anything is saved
+    "import-error": "/import",  # a scanned PDF that could not be read
+    "import-done": "/import",  # the preview confirmed
 }
 
 # Screens that need a logged-in session first.
 NEEDS_LOGIN = {"dashboard-empty"}
+
+# Screens that need the mockups' fictional history imported first (``seed_design_dataset``).
+NEEDS_SEED = {"import-upload", "import-preview", "import-error", "import-done"}
 
 # Screens still to build: mockup name -> the feature that delivers it.
 PENDING = {
@@ -37,10 +49,6 @@ PENDING = {
     "transactions": "F4 transactions",
     "transaction-edit": "F4 transactions",
     "transactions-phone": "F4 transactions",
-    "import-upload": "F2 import",
-    "import-preview": "F2 import",
-    "import-error": "F2 import",
-    "import-done": "F2 import",
     "review": "F5 review",
     "review-empty": "F5 review",
     "review-phone": "F5 review",
@@ -70,17 +78,59 @@ def _fail_a_login(page: Page) -> None:
     password.fill("not-the-pass12")  # the mockup shows a typed password in the focused field
 
 
+def _no_app_factory(**_: object) -> TestClient:
+    raise RuntimeError("Seeding never restarts the app")
+
+
+def _seed(live_app: FastAPI, tmp_path: Path) -> DesignStatements:
+    """Import the mockups' fictional history into the app the browser is about to open."""
+    site = Site(TestClient(live_app), _no_app_factory, FakeClock(), tmp_path / "data")
+    directory = tmp_path / "seed"
+    directory.mkdir()
+    return Builders(site, directory).seed_design_dataset()
+
+
+def _choose_and_read(page: Page, files: list[Path]) -> None:
+    page.locator("input[type=file]").set_input_files(files)
+    page.get_by_role("button", name="Read statements").click()
+
+
+def _drive_import_screen(name: str, page: Page, seeded: DesignStatements) -> None:
+    """Leave the browser on the import screen ``name``, reached by using the pages."""
+    log_in_existing(page)
+    page.goto("/import")
+    if name == "import-upload":
+        page.locator("input[type=file]").set_input_files(seeded.new_statements)
+        page.get_by_text("2 files selected").wait_for()
+    elif name == "import-error":
+        _choose_and_read(page, [seeded.scanned])
+        page.get_by_role("alert").wait_for()
+    else:
+        _choose_and_read(page, seeded.new_statements)
+        page.wait_for_url("**/import/preview/**")
+        if name == "import-done":
+            page.get_by_role("button", name=re.compile(r"^Import \d+ transactions$")).click()
+            page.wait_for_url("**/import/done/**")
+
+
 @pytest.mark.screens
 @pytest.mark.browser
 @pytest.mark.parametrize("name", SCREENS)
-def test_screen(name: str, page: Page) -> None:
+def test_screen(name: str, page: Page, live_app: FastAPI, tmp_path: Path) -> None:
     width = PHONE_WIDTH if name.endswith("-phone") else DESKTOP_WIDTH
     page.set_viewport_size({"width": width, "height": VIEWPORT_HEIGHT})
     if name == "login":
         _fail_a_login(page)  # leaves the page on /login with the error showing
+    elif name in NEEDS_SEED:
+        _drive_import_screen(name, page, _seed(live_app, tmp_path))
     else:
         if name in NEEDS_LOGIN:
             log_in(page)
         page.goto(DELIVERED[name])
+    if name == "import-preview":
+        # The sticky action bar sits at the foot of the viewport: grow the viewport to the page
+        # so it ends the page, as in the mockup.
+        height = page.evaluate("document.documentElement.scrollHeight")
+        page.set_viewport_size({"width": width, "height": height})
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    page.screenshot(path=OUTPUT_DIR / f"{name}.png", full_page=True)
+    page.screenshot(path=OUTPUT_DIR / f"{name}.png", full_page=True, animations="disabled")

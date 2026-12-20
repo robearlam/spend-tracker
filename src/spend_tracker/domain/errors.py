@@ -1,6 +1,11 @@
 """Errors with user-facing messages. The wording is the PRD's, character for character."""
 
-from spend_tracker.domain.thresholds import LOGIN_LOCKOUT_MINUTES, MIN_PASSWORD_LENGTH
+from spend_tracker.domain.thresholds import (
+    LOGIN_LOCKOUT_MINUTES,
+    MAX_UPLOAD_FILE_BYTES,
+    MAX_UPLOAD_FILES,
+    MIN_PASSWORD_LENGTH,
+)
 
 
 class SpendTrackerError(Exception):
@@ -44,6 +49,36 @@ class LockedOutError(SpendTrackerError):
 class UnreadablePdfError(SpendTrackerError):
     def __init__(self) -> None:
         super().__init__("Couldn't read any transactions from this PDF")
+
+
+class TooManyFilesError(SpendTrackerError):
+    def __init__(self) -> None:
+        super().__init__(f"You can upload up to {MAX_UPLOAD_FILES} files at a time")
+
+
+class FileTooLargeError(SpendTrackerError):
+    def __init__(self, name: str) -> None:
+        super().__init__(f"{name} is larger than {MAX_UPLOAD_FILE_BYTES // (1024 * 1024)} MB")
+
+
+class NotAPdfError(SpendTrackerError):
+    def __init__(self, name: str) -> None:
+        super().__init__(f"{name} isn't a PDF")
+
+
+class NoFilesError(SpendTrackerError):
+    def __init__(self) -> None:
+        super().__init__("Choose at least one PDF")
+
+
+class PreviewExpiredError(SpendTrackerError):
+    def __init__(self) -> None:
+        super().__init__("This preview has expired. Upload your statements again.")
+
+
+class NothingToImportError(SpendTrackerError):
+    def __init__(self) -> None:
+        super().__init__("There is nothing to import")
 
 
 class AccountExistsError(SpendTrackerError):
