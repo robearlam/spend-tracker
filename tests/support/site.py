@@ -150,6 +150,22 @@ def _tx_rows(html: str) -> list[TxRow]:
     return rows
 
 
+def _duplicate_rows(html: str) -> list[TxRow]:
+    """The import preview's skipped ``duplicate-row`` elements."""
+    rows: list[TxRow] = []
+    for element in elements_with_testid(html, "duplicate-row"):
+        iso_date, shown_date = element.times[0] if element.times else ("", "")
+        rows.append(
+            TxRow(
+                description=element.child_text("description"),
+                amount=element.child_text("amount"),
+                iso_date=iso_date,
+                date=shown_date,
+            )
+        )
+    return rows
+
+
 def _listed_rows(html: str) -> list[TxRow]:
     """The transactions list's ``tx-row`` elements (a row's ``data-kind`` and ``data-id``)."""
     rows: list[TxRow] = []
@@ -179,6 +195,7 @@ def read_preview(html: str) -> Preview:
     return Preview(
         text=visible_text(html),
         to_import=_tx_rows(html),
+        duplicates=_duplicate_rows(html),
         unreadable=[e.text for e in elements_with_testid(html, "unreadable-line")],
         warnings=[e.text for e in elements_with_testid(html, "warning")],
         date_column=date_columns[0].text if date_columns else "",

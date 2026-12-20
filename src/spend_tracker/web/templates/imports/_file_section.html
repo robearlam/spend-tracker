@@ -74,6 +74,7 @@
       {{ pill("Unreadable", "warn") }}
       {% else %}
       {{ pill(file.rows | length ~ " to import", "ok" if file.rows else "") }}
+      {% if file.duplicates %}{{ pill(file.duplicates | length ~ (" duplicate" if file.duplicates | length == 1 else " duplicates"), "") }}{% endif %}
       {% if has_lines %}{{ pill(file.unreadable_lines | length ~ " unreadable", "warn") }}{% endif %}
       {% endif %}
     </div>
@@ -149,6 +150,24 @@
       {{ tx_table(file.rows[VISIBLE_ROWS:], false) }}
     </details>
     {% endif %}
+  </div>
+  {% endif %}
+
+  {% if file.duplicates %}
+  <div class="border-t border-ui-border px-5 py-4 max-md:px-4">
+    <h3 class="mb-2 text-sm font-semibold">Duplicates skipped · {{ file.duplicates | length }}</h3>
+    <table class="w-full border-collapse text-sm tabular-nums text-ui-muted">
+      <tbody class="max-md:block">
+        {% for row in file.duplicates %}
+        <tr data-testid="duplicate-row" class="border-b border-ui-border last:border-b-0 max-md:grid max-md:grid-cols-[1fr_auto] max-md:items-center max-md:gap-x-3 max-md:gap-y-1 max-md:py-2">
+          <td class="w-28 px-2 py-2 max-md:order-1 max-md:p-0"><time datetime="{{ row.date.isoformat() }}">{{ row.date | date(date_format) }}</time></td>
+          <td class="px-2 py-2 max-md:order-3 max-md:col-span-2 max-md:p-0"><span data-testid="description" class="block break-words font-mono">{{ row.description }}</span></td>
+          <td class="w-40 px-2 py-2 text-xs max-md:order-4 max-md:p-0">Already imported</td>
+          <td class="w-32 px-2 py-2 text-right max-md:order-2 max-md:p-0"><span data-testid="amount">{{ row.amount_minor | money(currency) }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
   {% endif %}
 

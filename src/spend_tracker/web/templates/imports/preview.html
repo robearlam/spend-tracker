@@ -11,8 +11,10 @@
     <p class="text-ui-muted">Nothing has been saved yet. Check the numbers match your statements, then import.</p>
   </div>
 
-  <div class="grid gap-3 md:grid-cols-3">
+  {% set duplicates = view.duplicate_count %}
+  <div class="grid gap-3 md:grid-cols-4">
     {{ stat_card(to_import | string, "to import", "ok") }}
+    {{ stat_card(duplicates | string, "duplicate skipped" if duplicates == 1 else "duplicates skipped") }}
     {{ stat_card(unreadable_lines | string, "line couldn't be read" if unreadable_lines == 1 else "lines couldn't be read", "warn" if unreadable_lines else "") }}
     {{ stat_card(view.purchases_minor | money(currency), "purchases to import") }}
   </div>

@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from spend_tracker.db.models import Account, Category, ImportBatch, PendingImport, Transaction
 from spend_tracker.db.repositories import layouts as layout_store
 from spend_tracker.db.repositories import transactions as transaction_queries
+from spend_tracker.domain.duplicates import RowKey, duplicate_flags, row_key
 from spend_tracker.domain.errors import (
     NoFilesError,
     NotAPdfError,
@@ -115,6 +116,7 @@ class PreviewFile:
     unreadable_lines: list[PreviewLine] = field(default_factory=list)
     warnings: list[TotalsMismatch] = field(default_factory=list)
     held: HeldReading | None = None
+    duplicates: list[PreviewRow] = field(default_factory=list)  # rows already in the database
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +133,10 @@ class PreviewView:
     @property
     def to_import_count(self) -> int:
         return sum(len(file.rows) for file in self.files)
+
+    @property
+    def duplicate_count(self) -> int:
+        return sum(len(file.duplicates) for file in self.files)
 
     @property
     def unreadable_line_count(self) -> int:
@@ -305,6 +311,41 @@ def _purge_expired(session: Session, clock: Clock) -> None:
         logger.info("Purged %d expired previews", purged)
 
 
+def _classify(session: Session, files: list[PreviewFile]) -> list[PreviewFile]:
+    """Split each readable file's rows into new ones and duplicates of stored transactions.
+
+    Rows are taken in file order then row order; for N identical rows against M stored, the
+    first M (in that order) are the duplicates.
+    """
+    keyed = [
+        (file_index, row, row_key(row.date, row.amount_minor, row.description))
+        for file_index, file in enumerate(files)
+        if not file.unreadable
+        for row in file.rows
+    ]
+    if not keyed:
+        return files
+    dates = [key[0] for _, _, key in keyed]
+    existing: dict[RowKey, int] = {}
+    for date, amount_minor, description, count in transaction_queries.original_row_counts(
+        session, min(dates), max(dates)
+    ):
+        key = row_key(date, amount_minor, description)
+        existing[key] = existing.get(key, 0) + count
+    flags = duplicate_flags([key for _, _, key in keyed], existing)
+
+    fresh: dict[int, list[PreviewRow]] = {}
+    skipped: dict[int, list[PreviewRow]] = {}
+    for (file_index, row, _), is_duplicate in zip(keyed, flags, strict=True):
+        (skipped if is_duplicate else fresh).setdefault(file_index, []).append(row)
+    return [
+        file
+        if file.unreadable
+        else replace(file, rows=fresh.get(index, []), duplicates=skipped.get(index, []))
+        for index, file in enumerate(files)
+    ]
+
+
 def preview_import(
     session: Session,
     clock: Clock,
@@ -343,12 +384,13 @@ def preview_import(
             )
         )
     session.commit()
-    view = PreviewView(preview_id=preview_id, files=files)
+    view = PreviewView(preview_id=preview_id, files=_classify(session, files))
     logger.info(
-        "Import preview created: %d files, %d readable, %d transactions",
+        "Import preview created: %d files, %d readable, %d transactions, %d duplicates",
         len(files),
         len(readable),
         view.to_import_count,
+        view.duplicate_count,
     )
     return view
 
@@ -503,7 +545,7 @@ def _live_pending(session: Session, clock: Clock, preview_id: str) -> PendingImp
 
 def get_preview(session: Session, clock: Clock, preview_id: str) -> PreviewView:
     pending = _live_pending(session, clock, preview_id)
-    return PreviewView(preview_id=pending.id, files=_decode(pending.payload))
+    return PreviewView(preview_id=pending.id, files=_classify(session, _decode(pending.payload)))
 
 
 CORRECTIONS = ("swap_date", "no_balance")
@@ -567,8 +609,9 @@ def confirm_import(session: Session, clock: Clock, preview_id: str) -> int:
     ``NothingToImportError`` when it holds no rows. One commit, so it is all or nothing.
     """
     pending = _live_pending(session, clock, preview_id)
-    files = [file for file in _decode(pending.payload) if not file.unreadable]
+    files = [file for file in _classify(session, _decode(pending.payload)) if not file.unreadable]
     rows = [row for file in files for row in file.rows]
+    duplicate_count = sum(len(file.duplicates) for file in files)
     if not rows:
         raise NothingToImportError
     if _delete_pending(session, PendingImport.id == preview_id) != 1:
@@ -582,7 +625,7 @@ def confirm_import(session: Session, clock: Clock, preview_id: str) -> int:
         period_start=min((start for start, _ in periods), default=None),
         period_end=max((end for _, end in periods), default=None),
         imported_count=len(rows),
-        duplicate_count=0,
+        duplicate_count=duplicate_count,
     )
     session.add(batch)
     session.flush()
@@ -618,7 +661,12 @@ def confirm_import(session: Session, clock: Clock, preview_id: str) -> int:
                 held.corrections.has_balance_column,
             )
     session.commit()
-    logger.info("Import confirmed: batch %d, %d transactions", batch.id, len(rows))
+    logger.info(
+        "Import confirmed: batch %d, %d transactions, %d duplicates skipped",
+        batch.id,
+        len(rows),
+        duplicate_count,
+    )
     return batch.id
 
 
