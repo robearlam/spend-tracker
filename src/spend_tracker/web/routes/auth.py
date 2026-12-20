@@ -31,6 +31,12 @@ def login_form(request: Request) -> Response:
     return _render(request, "", "")
 
 
+@router.get("/login/forgot", response_class=HTMLResponse)
+def forgot_password(request: Request) -> HTMLResponse:
+    """How to recover a forgotten password: a command run on the machine hosting the app."""
+    return templates.TemplateResponse(request, "auth/forgot.html", {})
+
+
 @router.post("/login", response_model=None)
 def login(
     request: Request,

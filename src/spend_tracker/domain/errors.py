@@ -84,3 +84,13 @@ class NothingToImportError(SpendTrackerError):
 class AccountExistsError(SpendTrackerError):
     def __init__(self) -> None:
         super().__init__("An account already exists")
+
+
+class IncorrectPasswordError(SpendTrackerError):
+    def __init__(self) -> None:
+        super().__init__("Current password is incorrect")
+
+
+class NoAccountError(SpendTrackerError):
+    def __init__(self) -> None:
+        super().__init__("No account exists yet. Open the app in a browser to create one.")

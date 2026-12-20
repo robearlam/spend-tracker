@@ -1,0 +1,88 @@
+{% extends "frame.html" %}
+{% from "macros/icons.html" import icon %}
+{% from "macros/field.html" import field, select_field %}
+{% from "macros/alert.html" import success_alert %}
+{% block title %}Settings{% endblock %}
+
+{% block content %}
+{% set card = "rounded-lg border border-ui-border bg-ui-surface p-6 shadow-sm max-md:p-4" %}
+{% set save_button = "btn h-11 min-h-11 px-5 font-semibold md:h-10 md:min-h-10 max-md:w-full" %}
+<div class="mx-auto flex w-full max-w-190 flex-col gap-5">
+  <h1 class="text-2xl font-bold leading-tight">Settings</h1>
+
+  {% if saved_message %}{{ success_alert(saved_message) }}{% endif %}
+
+  <section class="{{ card }}" aria-labelledby="about-title">
+    <h2 id="about-title" class="mb-4 text-(length:--text-md) font-bold">About</h2>
+    <dl class="grid grid-cols-1 gap-x-4 gap-y-1 text-sm md:grid-cols-[160px_1fr] md:gap-y-2">
+      <dt class="text-ui-muted">Version</dt>
+      <dd class="mb-2 md:mb-0"><span class="rounded-sm bg-ui-surface-muted px-2 font-mono font-semibold" data-testid="version">v{{ app_version }}</span></dd>
+      <dt class="text-ui-muted">Database</dt>
+      <dd class="mb-2 tabular-nums md:mb-0" data-testid="database-summary">
+        {%- if view.transaction_count -%}
+        {{ "{:,}".format(view.transaction_count) }} transaction{{ "" if view.transaction_count == 1 else "s" }} · {{ view.first_date | date(view.date_format) }} – {{ view.last_date | date(view.date_format) }}
+        {%- else -%}
+        No transactions yet
+        {%- endif -%}
+      </dd>
+      <dt class="text-ui-muted">Upgrading</dt>
+      <dd>See the README in the project repository for the upgrade command for Docker or the container.</dd>
+    </dl>
+  </section>
+
+  <section class="{{ card }}" aria-labelledby="display-title">
+    <h2 id="display-title" class="mb-1 text-(length:--text-md) font-bold">Display</h2>
+    <p class="mb-4 text-sm text-ui-muted">Changing these only changes how amounts and dates are shown. Nothing stored is changed.</p>
+    <form method="post" action="/settings" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="date_format_set_by_user" value="{{ values.date_format_set_by_user }}" data-date-format-flag>
+      <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
+        {{ select_field("currency", "Currency", currency_options, values.currency, error=errors.currency, attrs={"data-currency-select": ""}) }}
+        {{ select_field("date_format", "Date format", date_format_options, values.date_format, error=errors.date_format, attrs={"data-date-format-select": ""}) }}
+      </div>
+      <div class="flex justify-end">
+        <button type="submit" class="{{ save_button }} border-ui-border-strong bg-ui-surface">Save</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="{{ card }} flex items-center justify-between gap-5 max-md:flex-col max-md:items-stretch" aria-labelledby="export-title">
+    <div>
+      <h2 id="export-title" class="mb-1 text-(length:--text-md) font-bold">Export your data</h2>
+      <p class="text-sm text-ui-muted">Download every transaction as a CSV file (date, description, amount, type, category, note). Use it as a backup or in a spreadsheet.</p>
+    </div>
+    <button type="button" class="btn h-11 min-h-11 shrink-0 gap-2 border-ui-border-strong bg-ui-surface px-4 font-semibold md:h-10 md:min-h-10" disabled aria-disabled="true">
+      {{ icon("download", 16) }}<span>Export all transactions as CSV</span>
+    </button>
+  </section>
+
+  <section class="{{ card }}" aria-labelledby="password-title">
+    <h2 id="password-title" class="mb-1 text-(length:--text-md) font-bold">Change password</h2>
+    <p class="mb-4 text-sm text-ui-muted">Signed in as <b class="font-semibold text-ui-text">{{ view.username }}</b>. Passwords need at least 12 characters.</p>
+    <form method="post" action="/settings/password" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="grid grid-cols-1 items-start gap-x-3 md:grid-cols-3">
+        {{ field("current_password", "Current password", type="password", error=errors.current_password, attrs={"autocomplete": "current-password"}) }}
+        {{ field("new_password", "New password", type="password", error=errors.new_password, hint="At least 12 characters", live=true,
+                 attrs={"autocomplete": "new-password", "data-password-input": ""}) }}
+        {{ field("confirm_new_password", "Confirm new password", type="password", error=errors.confirm_new_password,
+                 attrs={"autocomplete": "new-password"}) }}
+      </div>
+      <div class="flex justify-end">
+        <button type="submit" class="btn btn-primary h-11 min-h-11 px-5 font-semibold md:h-10 md:min-h-10 max-md:w-full">Change password</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="{{ card }} flex items-center justify-between gap-5 max-md:flex-col max-md:items-stretch" aria-labelledby="session-title">
+    <div>
+      <h2 id="session-title" class="mb-1 text-(length:--text-md) font-bold">Session</h2>
+      <p class="text-sm text-ui-muted">You stay signed in on this browser until you log out or for 30 days without use.</p>
+    </div>
+    <form method="post" action="/logout" hx-boost="false">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-4 font-semibold md:h-10 md:min-h-10 max-md:w-full">Log out</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

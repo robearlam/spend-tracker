@@ -73,6 +73,37 @@ def tag_attribute(html: str, tag: str, attribute: str) -> str | None:
     return finder.value
 
 
+class _LinkFinder(HTMLParser):
+    def __init__(self, text: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self._wanted = text
+        self._href: str | None = None
+        self._parts: list[str] = []
+        self.href: str | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "a":
+            self._href = dict(attrs).get("href")
+            self._parts = []
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "a" and self._href is not None:
+            if self.href is None and " ".join("".join(self._parts).split()) == self._wanted:
+                self.href = self._href
+            self._href = None
+
+    def handle_data(self, data: str) -> None:
+        if self._href is not None:
+            self._parts.append(data)
+
+
+def link_href(html: str, text: str) -> str | None:
+    """The ``href`` of the first ``<a>`` on a page whose text is ``text``, or None."""
+    finder = _LinkFinder(text)
+    finder.feed(html)
+    return finder.href
+
+
 def select_options(html: str, name: str) -> list[tuple[str, str, bool]]:
     """The ``(value, label, selected)`` options of the ``<select name=...>`` on a page."""
     finder = _SelectFinder(name)

@@ -106,3 +106,18 @@
 
 - T005 (RUN-2026-12-20-T005-QA): Whole-upload refusal on the first non-PDF stays (carry-forward 3) — the plan decided that any invalid file refuses the whole upload with one message; reporting every bad file is a possible later refinement, not a defect
 - T005 (RUN-2026-12-20-T005-QA): CSRF body cap of 24 x 10 MB + 1 MB stays as planned (carry-forward 1) — it bounds a path that was unbounded before this task; a tighter cap for unauthenticated or non-import posts is a follow-up, not a reason to block
+
+## T003 Plan (RUN-2026-12-20-T003-PLAN)
+
+- T003 (RUN-2026-12-20-T003-PLAN): A wrong current password on Settings does not count toward the login lockout — the caller is already authenticated and the lockout (ADR-006) guards the login form only
+- T003 (RUN-2026-12-20-T003-PLAN): Settings saves redirect (303) to /settings?saved=display or ?saved=password and the page shows a success alert for those two whitelisted values — no toast infrastructure exists yet and post/redirect/get is the design standard
+- T003 (RUN-2026-12-20-T003-PLAN): The Display card's Save button is secondary (outline) so Change password stays the one primary button in the view, as in the mockup
+- T003 (RUN-2026-12-20-T003-PLAN): date_format_set_by_user is sticky on Settings: stored value OR submitted flag OR a format differing from the currency's suggestion sets it true; it is never reset to false — same rule as create-account, so the prefill JS from T001 is reused unchanged
+- T003 (RUN-2026-12-20-T003-PLAN): The Export card is rendered with a disabled, aria-disabled button until T013 supplies /settings/export.csv — the task allows it to be inert and the layout must match settings.png
+- T003 (RUN-2026-12-20-T003-PLAN): reset-password checks an account exists before prompting (stderr message, exit 1), validates too-short before mismatch (same order as create-account), writes errors to stderr, and --username is a boolean flag printing Username: <name> first — matches the design standard CLI section
+- T003 (RUN-2026-12-20-T003-PLAN): Move the currency and date-format select option lists from routes/setup.py to web/form_options.py so Settings and Setup share them — avoids one route importing another and duplicating the lists
+- T003 (RUN-2026-12-20-T003-PLAN): AT-016 (reset keeps transactions) stays skipped for T006; T003 enables the five other pending Feature 1 password tests (wrong current, other sessions logged out, forgot help page, reset mismatch, reset too short) by deleting their skip decorators only
+
+## T003 QA (RUN-2026-12-20-T003-QA)
+
+- T003 (RUN-2026-12-20-T003-QA): Wrong current password on Settings stays outside the login lockout; no attempt limit added — PRD F1 lockout text covers login attempts only, the caller is already authenticated, and the plan recorded this decision. Revisit as a hardening follow-up if wanted.
