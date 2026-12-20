@@ -256,3 +256,17 @@
 ## T012 QA (RUN-2026-12-21-T012-QA)
 
 - T012 (RUN-2026-12-21-T012-QA): Edited badge stays after an edit that restores the original values — the recorded decision sets edited when a save changes date, amount, type or merchant and only Revert clears it; the user can press Revert to original, so no change requested
+
+## T014 Plan (RUN-2026-12-21-T014-PLAN)
+
+- T014 (RUN-2026-12-21-T014-PLAN): Healthcheck uses Python urllib against /healthz — slim image has no curl and extra packages widen the attack surface
+- T014 (RUN-2026-12-21-T014-PLAN): Compose defaults SPEND_TRACKER_SECURE_COOKIES to false and SECRET_KEY to empty — an empty bool would fail settings parsing while an empty secret falls back to /data/secret_key
+- T014 (RUN-2026-12-21-T014-PLAN): Create and chown /data to app before VOLUME — a new named volume inherits ownership so UID 10001 can write without root
+- T014 (RUN-2026-12-21-T014-PLAN): CI Docker check is a separate non-required docker job, validate untouched — validate is a required check by name
+- T014 (RUN-2026-12-21-T014-PLAN): Static Docker/compose tests use text and regex checks with no new YAML dependency — keeps dependencies minimal
+- T014 (RUN-2026-12-21-T014-PLAN): Builder runs build_assets.py with the dev group then re-syncs --no-dev --no-editable — puts compiled assets in the wheel and keeps dev tools out of runtime
+- T014 (RUN-2026-12-21-T014-PLAN): Remove unused PENDING constant along with the skip decorators in test_f09_docker.py — it is dead code and not an assertion; THIRD_PARTY_NOTICES licences come from installed metadata, not memory
+
+## T014 QA (RUN-2026-12-21-T014-QA)
+
+- T014 (RUN-2026-12-21-T014-QA): Compose publishes the port on all interfaces and README documents docker compose pull as the upgrade path; kept as specified — PRD F9/F10 and the plan prescribe SPEND_TRACKER_PORT:8000 mapping and pull-based upgrade; localhost binding and a publish workflow are follow-ups, not blockers
