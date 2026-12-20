@@ -11,9 +11,10 @@ from spend_tracker.app import create_app
 from spend_tracker.config import Settings
 from spend_tracker.db.engine import SessionFactory, make_engine
 from spend_tracker.db.migrate import upgrade_head
-from spend_tracker.services.ports import Clock
+from spend_tracker.services.ports import Clock, PdfExtractor
 from spend_tracker.services.session import Session
 from tests.fakes.clock import FakeClock
+from tests.fakes.pdf import FakePdfExtractor
 from tests.support.builders import Builders
 from tests.support.site import Site
 
@@ -28,13 +29,23 @@ def fake_clock() -> FakeClock:
 
 
 @pytest.fixture
+def fake_pdf() -> FakePdfExtractor:
+    return FakePdfExtractor()
+
+
+@pytest.fixture
 def app_factory(tmp_path: Path) -> Iterator[AppFactory]:
     """Build the real app on a temp data dir; the factory's overrides are the shared fakes."""
     clients: list[TestClient] = []
 
-    def build(*, clock: Clock | None = None, secure_cookies: bool = False) -> TestClient:
+    def build(
+        *,
+        clock: Clock | None = None,
+        pdf_extractor: PdfExtractor | None = None,
+        secure_cookies: bool = False,
+    ) -> TestClient:
         settings = Settings(data_dir=tmp_path / "data", secure_cookies=secure_cookies)
-        app = create_app(settings, clock=clock)
+        app = create_app(settings, clock=clock, pdf_extractor=pdf_extractor)
         client = TestClient(app)
         client.__enter__()  # runs the lifespan, so migrations are applied
         clients.append(client)

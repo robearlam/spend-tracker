@@ -29,6 +29,11 @@ class InvalidAccountDetailsError(SpendTrackerError):
         self.field_errors = field_errors
 
 
+class UnreadablePdfError(SpendTrackerError):
+    def __init__(self) -> None:
+        super().__init__("Couldn't read any transactions from this PDF")
+
+
 class AccountExistsError(SpendTrackerError):
     def __init__(self) -> None:
         super().__init__("An account already exists")
