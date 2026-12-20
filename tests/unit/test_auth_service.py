@@ -1,12 +1,15 @@
 """The account service against a real migrated SQLite database."""
 
 import logging
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 import pytest
 from argon2 import PasswordHasher
-from sqlalchemy import select
+from sqlalchemy import Engine, select
 
+from spend_tracker.db.engine import SessionFactory
 from spend_tracker.db.models import Account, Category, LoginAttempt, UserSession
 from spend_tracker.domain.categories import DEFAULT_CATEGORIES
 from spend_tracker.domain.errors import (
@@ -254,6 +257,33 @@ def test_a_success_does_not_clear_earlier_failures(
     _fail(db_session, fake_clock, 2)
     with pytest.raises(LockedOutError):
         auth.login(db_session, fake_clock, "owner", PASSWORD)
+
+
+def test_concurrent_wrong_logins_check_at_most_five_passwords(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    _create(db_session)
+    engine = db_session.get_bind()
+    assert isinstance(engine, Engine)
+    factory = SessionFactory(engine)
+    barrier = threading.Barrier(12)
+
+    def attempt() -> str:
+        with factory() as session:
+            barrier.wait()
+            try:
+                auth.login(session, fake_clock, "owner", "not-the-password-1")
+            except InvalidCredentialsError:
+                return "checked"
+            except LockedOutError:
+                return "locked"
+            return "logged in"
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        outcomes = [f.result() for f in [pool.submit(attempt) for _ in range(12)]]
+    assert outcomes.count("checked") == 5
+    assert outcomes.count("locked") == 7
+    assert _attempts(db_session) == 5
 
 
 def test_old_attempts_are_pruned(db_session: Session, fake_clock: FakeClock) -> None:

@@ -1,6 +1,7 @@
 """Account use cases."""
 
 import logging
+import threading
 from dataclasses import dataclass
 
 from argon2 import PasswordHasher
@@ -31,6 +32,9 @@ _hasher = PasswordHasher()  # argon2id with the library's defaults
 # Verified against when the username is unknown, so both failures cost about the same.
 _DUMMY_HASH = _hasher.hash("not-a-real-password")
 
+# Serialises the lockout check with recording the attempt (one process serves the one user).
+_attempt_lock = threading.Lock()
+
 
 @dataclass(frozen=True, slots=True)
 class AccountSummary:
@@ -57,14 +61,22 @@ def login(session: Session, clock: Clock, username: str, password: str) -> sessi
     anything) and ``InvalidCredentialsError`` for a wrong username or password.
     """
     now = clock.now()
-    session.execute(delete(LoginAttempt).where(LoginAttempt.attempted_at <= now - RETENTION))
-    failures = list(
-        session.scalars(select(LoginAttempt.attempted_at).order_by(LoginAttempt.attempted_at))
-    )
-    if is_locked(failures, now):
+    # The check and the recording of this attempt happen together under one lock, before the slow
+    # password check, so concurrent requests cannot all pass the check before any is counted.
+    # The attempt is recorded as a failure and removed again if the password turns out right.
+    with _attempt_lock:
+        session.execute(delete(LoginAttempt).where(LoginAttempt.attempted_at <= now - RETENTION))
+        failures = list(
+            session.scalars(select(LoginAttempt.attempted_at).order_by(LoginAttempt.attempted_at))
+        )
+        if is_locked(failures, now):
+            session.commit()
+            logger.warning("Login refused while locked")
+            raise LockedOutError
+        attempt = LoginAttempt(attempted_at=now)
+        session.add(attempt)
         session.commit()
-        logger.warning("Login refused while locked")
-        raise LockedOutError
+        attempt_id = attempt.id
 
     account = session.scalars(select(Account).where(Account.username == username.strip())).first()
     if account is None:
@@ -73,11 +85,10 @@ def login(session: Session, clock: Clock, username: str, password: str) -> sessi
     else:
         matched = _password_matches(account.password_hash, password)
     if account is None or not matched:
-        session.add(LoginAttempt(attempted_at=now))
-        session.commit()
         logger.warning("Failed login attempt")
         raise InvalidCredentialsError
 
+    session.execute(delete(LoginAttempt).where(LoginAttempt.id == attempt_id))
     if _hasher.check_needs_rehash(account.password_hash):
         account.password_hash = _hasher.hash(password)
     return sessions.start(session, clock, account.id)
