@@ -3,6 +3,7 @@
 from fastapi.testclient import TestClient
 
 from spend_tracker.version import get_version
+from tests.support.site import Site
 
 
 def test_healthz_returns_ok(client: TestClient) -> None:
@@ -11,7 +12,8 @@ def test_healthz_returns_ok(client: TestClient) -> None:
     assert response.text == "ok"
 
 
-def test_dashboard_renders_inside_the_shared_frame(client: TestClient) -> None:
+def test_dashboard_renders_inside_the_shared_frame(site: Site, client: TestClient) -> None:
+    site.create_account()
     response = client.get("/")
     assert response.status_code == 200
     assert "No spending to show yet" in response.text
@@ -20,7 +22,8 @@ def test_dashboard_renders_inside_the_shared_frame(client: TestClient) -> None:
         assert label in response.text
 
 
-def test_every_response_carries_the_security_headers(client: TestClient) -> None:
+def test_every_response_carries_the_security_headers(site: Site, client: TestClient) -> None:
+    site.create_account()
     for path in ("/", "/healthz", "/missing"):
         headers = client.get(path).headers
         assert "script-src 'self'" in headers["content-security-policy"]
@@ -29,7 +32,8 @@ def test_every_response_carries_the_security_headers(client: TestClient) -> None
         assert headers["referrer-policy"] == "same-origin"
 
 
-def test_page_has_no_inline_script_or_style(client: TestClient) -> None:
+def test_page_has_no_inline_script_or_style(site: Site, client: TestClient) -> None:
+    site.create_account()
     html = client.get("/").text
     assert "style=" not in html
     assert "<script>" not in html

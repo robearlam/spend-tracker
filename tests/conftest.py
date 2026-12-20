@@ -9,7 +9,10 @@ from fastapi.testclient import TestClient
 
 from spend_tracker.app import create_app
 from spend_tracker.config import Settings
+from spend_tracker.db.engine import SessionFactory, make_engine
+from spend_tracker.db.migrate import upgrade_head
 from spend_tracker.services.ports import Clock
+from spend_tracker.services.session import Session
 from tests.fakes.clock import FakeClock
 from tests.support.builders import Builders
 from tests.support.site import Site
@@ -29,8 +32,9 @@ def app_factory(tmp_path: Path) -> Iterator[AppFactory]:
     """Build the real app on a temp data dir; the factory's overrides are the shared fakes."""
     clients: list[TestClient] = []
 
-    def build(*, clock: Clock | None = None) -> TestClient:
-        app = create_app(Settings(data_dir=tmp_path / "data"), clock=clock)
+    def build(*, clock: Clock | None = None, secure_cookies: bool = False) -> TestClient:
+        settings = Settings(data_dir=tmp_path / "data", secure_cookies=secure_cookies)
+        app = create_app(settings, clock=clock)
         client = TestClient(app)
         client.__enter__()  # runs the lifespan, so migrations are applied
         clients.append(client)
@@ -44,6 +48,16 @@ def app_factory(tmp_path: Path) -> Iterator[AppFactory]:
 @pytest.fixture
 def client(app_factory: AppFactory, fake_clock: FakeClock) -> TestClient:
     return app_factory(clock=fake_clock)
+
+
+@pytest.fixture
+def db_session(tmp_path: Path) -> Iterator[Session]:
+    """A session on a real SQLite file migrated to head (for service unit tests)."""
+    engine = make_engine(tmp_path / "unit" / "test.db")
+    upgrade_head(engine)
+    with SessionFactory(engine)() as session:
+        yield session
+    engine.dispose()
 
 
 @pytest.fixture

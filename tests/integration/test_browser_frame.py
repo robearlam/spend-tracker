@@ -3,10 +3,14 @@
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.support.browser import create_account
+
 pytestmark = pytest.mark.browser
 
 
 def test_dashboard_is_styled_and_has_no_console_errors(page: Page) -> None:
+    # Account creation ends on /login, which is a 404 until login exists; listen after that.
+    create_account(page)
     problems: list[str] = []
     page.on(
         "console",

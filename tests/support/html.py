@@ -30,6 +30,134 @@ class _TextExtractor(HTMLParser):
             self.parts.append(data)
 
 
+class _FieldFinder(HTMLParser):
+    def __init__(self, name: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self._name = name
+        self.value: str | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag != "input" or self.value is not None:
+            return
+        attributes = dict(attrs)
+        if attributes.get("name") == self._name:
+            self.value = attributes.get("value") or ""
+
+
+def form_value(html: str, name: str) -> str:
+    """The value of the ``<input name=...>`` on a page (e.g. the hidden ``csrf_token``)."""
+    finder = _FieldFinder(name)
+    finder.feed(html)
+    if finder.value is None:
+        raise AssertionError(f"No input named {name!r} on the page")
+    return finder.value
+
+
+class _AttributeFinder(HTMLParser):
+    def __init__(self, tag: str, attribute: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self._tag = tag
+        self._attribute = attribute
+        self.value: str | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == self._tag and self.value is None:
+            self.value = dict(attrs).get(self._attribute)
+
+
+def tag_attribute(html: str, tag: str, attribute: str) -> str | None:
+    """The attribute of the first ``<tag>`` on a page, or None."""
+    finder = _AttributeFinder(tag, attribute)
+    finder.feed(html)
+    return finder.value
+
+
+def select_options(html: str, name: str) -> list[tuple[str, str, bool]]:
+    """The ``(value, label, selected)`` options of the ``<select name=...>`` on a page."""
+    finder = _SelectFinder(name)
+    finder.feed(html)
+    return finder.options
+
+
+class _SelectFinder(HTMLParser):
+    def __init__(self, name: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self._name = name
+        self._inside = False
+        self._current: list[str] | None = None
+        self._value = ""
+        self._selected = False
+        self.options: list[tuple[str, str, bool]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        if tag == "select":
+            self._inside = attributes.get("name") == self._name
+        elif tag == "option" and self._inside:
+            self._current = []
+            self._value = attributes.get("value") or ""
+            self._selected = "selected" in attributes
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "select":
+            self._inside = False
+        elif tag == "option" and self._current is not None:
+            label = " ".join("".join(self._current).split())
+            self.options.append((self._value, label, self._selected))
+            self._current = None
+
+    def handle_data(self, data: str) -> None:
+        if self._current is not None:
+            self._current.append(data)
+
+
+class _LabelFinder(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._for: str | None = None
+        self._text: list[str] = []
+        self.labels: dict[str, str] = {}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "label":
+            self._for = dict(attrs).get("for") or ""
+            self._text = []
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "label" and self._for is not None:
+            self.labels[" ".join("".join(self._text).split())] = self._for
+            self._for = None
+
+    def handle_data(self, data: str) -> None:
+        if self._for is not None:
+            self._text.append(data)
+
+
+def labels(html: str) -> dict[str, str]:
+    """Label text -> the ``for`` id it points at, for every ``<label>`` on a page."""
+    finder = _LabelFinder()
+    finder.feed(html)
+    return finder.labels
+
+
+def element_ids(html: str) -> set[str]:
+    """Every ``id`` attribute on a page."""
+    collector = _IdCollector()
+    collector.feed(html)
+    return collector.ids
+
+
+class _IdCollector(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.ids: set[str] = set()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        element_id = dict(attrs).get("id")
+        if element_id:
+            self.ids.add(element_id)
+
+
 def visible_text(html: str) -> str:
     """The text of a page with scripts and styles dropped and whitespace collapsed."""
     extractor = _TextExtractor()

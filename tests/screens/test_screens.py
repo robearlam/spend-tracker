@@ -11,6 +11,8 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page
 
+from tests.support.browser import create_account
+
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_DIR = ROOT / "factory" / "screens"
 DESKTOP_WIDTH = 1440
@@ -19,12 +21,15 @@ VIEWPORT_HEIGHT = 900
 
 # Delivered screens: mockup name -> the path that renders it.
 DELIVERED = {
-    "dashboard-empty": "/",
+    "create-account": "/setup",  # rendered before any account exists
+    "dashboard-empty": "/",  # rendered after an account is created
 }
+
+# Screens that need an account first.
+NEEDS_ACCOUNT = {"dashboard-empty"}
 
 # Screens still to build: mockup name -> the feature that delivers it.
 PENDING = {
-    "create-account": "F1 accounts",
     "login": "F1 accounts",
     "dashboard": "F6 dashboard",
     "dashboard-phone": "F6 dashboard",
@@ -59,6 +64,8 @@ SCREENS = [
 def test_screen(name: str, page: Page) -> None:
     width = PHONE_WIDTH if name.endswith("-phone") else DESKTOP_WIDTH
     page.set_viewport_size({"width": width, "height": VIEWPORT_HEIGHT})
+    if name in NEEDS_ACCOUNT:
+        create_account(page)
     page.goto(DELIVERED[name])
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=OUTPUT_DIR / f"{name}.png", full_page=True)
