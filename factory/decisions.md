@@ -101,3 +101,8 @@
 - T005 (RUN-2026-12-20-T005-BUILD): The upload route types its files as a list of UploadFile or str, and the web helper drops anything that is not a named file — browsers send an empty string part when no file is chosen, which FastAPI would otherwise reject with 422 instead of the Choose at least one PDF message
 - T005 (RUN-2026-12-20-T005-BUILD): The Read statements row (file count and button) is hidden by app.js until a file is chosen and stays visible without JavaScript — matches the import-error mockup, which shows the drop zone alone, while the no-JS form still has its submit button
 - T005 (RUN-2026-12-20-T005-BUILD): Screens that need the seeded history are driven through the real pages (choose files, Read statements, Import) and the preview screenshot grows the viewport to the page height first so the sticky action bar ends the page as in the mockup; all screenshots use animations disabled so button transitions are not caught half way
+
+## T005 QA (RUN-2026-12-20-T005-QA)
+
+- T005 (RUN-2026-12-20-T005-QA): Whole-upload refusal on the first non-PDF stays (carry-forward 3) — the plan decided that any invalid file refuses the whole upload with one message; reporting every bad file is a possible later refinement, not a defect
+- T005 (RUN-2026-12-20-T005-QA): CSRF body cap of 24 x 10 MB + 1 MB stays as planned (carry-forward 1) — it bounds a path that was unbounded before this task; a tighter cap for unauthenticated or non-import posts is a follow-up, not a reason to block
