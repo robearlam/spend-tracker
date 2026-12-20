@@ -51,3 +51,7 @@
 - T004 (RUN-2026-12-20-T004-BUILD): A whole number printed with a foreign symbol or code is kept as a money token so it is dropped as foreign and stays out of the description — otherwise a yen amount on an AUD statement would leak into the description
 - T004 (RUN-2026-12-20-T004-BUILD): A trailing currency code is read as a suffix only when no number follows it, so 10.00 AUD 15.40 does not swallow the next amount's code — the ambiguous case 10.00 USD 15.40 AUD is not supported and is left to the unreadable list
 - T004 (RUN-2026-12-20-T004-BUILD): The local reference statement run is recorded as not run — the file lies outside the project and the sandbox forbids naming or reading paths outside it, so nothing was read or named
+
+## T004 QA (RUN-2026-12-20-T004-QA)
+
+- T004 (RUN-2026-12-20-T004-QA): Keep the plan's rules for first own-currency amount as the transaction amount and PAYMENT as a case-insensitive substring for repayments; not sent back to Build — both are written in the plan's reader rules, so the findings are spec questions, and T007's per-file layout overrides and the user's own category edits are the corrections for real statements.
