@@ -1,0 +1,120 @@
+[project]
+name = "spend-tracker"
+version = "0.1.0"
+description = "A free, self-hostable, single-user web app for tracking credit card spending."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "alembic>=1.20.1",
+    "argon2-cffi>=25.1.0",
+    "fastapi>=0.168.3",
+    "jinja2>=3.1.6",
+    "pdfplumber>=0.11.11",
+    "pydantic-settings>=2.16.4",
+    "python-multipart>=0.0.37",
+    "sqlalchemy>=2.1.10",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[project.scripts]
+spend-tracker = "spend_tracker.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "bandit>=1.9.4",
+    "fpdf2>=2.9.0",
+    "httpx>=0.29.0",
+    "import-linter>=2.18",
+    "mypy>=2.5.0",
+    "nodejs-wheel>=24.19.0",
+    "pip-audit>=2.10.1",
+    "playwright>=1.66.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit", "tests/integration", "tests/acceptance"]
+addopts = "-ra --strict-markers --strict-config --ignore-glob=.env*"
+xfail_strict = true
+markers = [
+  "browser: drives a real browser (Playwright)",
+  "docker: needs Docker; runs only when SPEND_TRACKER_DOCKER_TESTS=1",
+  "screens: renders a designed screen for QA",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests", "scripts"]
+extend-exclude = ["src/spend_tracker/db/migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "N", "PT", "DTZ"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["spend_tracker"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+files = ["src", "tests", "scripts"]
+mypy_path = ["src"]
+explicit_package_bases = true
+namespace_packages = true
+exclude = ["src/spend_tracker/db/migrations/"]
+
+[[tool.mypy.overrides]]
+module = ["pdfplumber.*"]
+ignore_missing_imports = true
+
+[tool.importlinter]
+root_package = "spend_tracker"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers"
+type = "layers"
+layers = [
+  "spend_tracker.cli",
+  "spend_tracker.app",
+  "spend_tracker.web",
+  "spend_tracker.services",
+  "spend_tracker.db | spend_tracker.pdf",
+  "spend_tracker.domain | spend_tracker.config",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domain is pure"
+type = "forbidden"
+source_modules = ["spend_tracker.domain"]
+forbidden_modules = [
+  "sqlalchemy",
+  "alembic",
+  "fastapi",
+  "starlette",
+  "jinja2",
+  "pdfplumber",
+  "httpx",
+  "argon2",
+]
+
+[[tool.importlinter.contracts]]
+name = "Services are web-free"
+type = "forbidden"
+source_modules = ["spend_tracker.services"]
+forbidden_modules = ["fastapi", "starlette", "jinja2"]
+
+[[tool.importlinter.contracts]]
+name = "Web never touches the database or PDF adapter"
+type = "forbidden"
+source_modules = ["spend_tracker.web"]
+forbidden_modules = ["spend_tracker.db", "spend_tracker.pdf", "sqlalchemy"]

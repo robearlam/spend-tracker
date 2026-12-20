@@ -1,0 +1,30 @@
+# CI: one job, named exactly `validate` (main's branch protection requires it).
+# It runs every check through factory/validate, the same script used locally.
+# The app talks to no external service (ADR-003), so there are no service containers.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    name: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: actions/setup-python@v5   # factory/validate needs Python 3.11+
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Install Chromium for the browser tests
+        run: uv run playwright install --with-deps chromium
+      - name: Validate
+        run: factory/validate all
+      - name: Audit locked dependencies for known vulnerabilities
+        run: uv export --locked --no-hashes --format requirements-txt --no-emit-project | uv run pip-audit --strict -r /dev/stdin

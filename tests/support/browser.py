@@ -1,0 +1,112 @@
+"""Browser fixtures (Playwright sync API) and the live server they drive.
+
+Sandbox convention (ADR-003, D-050): when ``FACTORY_SANDBOX=1`` every test launches its own
+Chromium with ``--single-process`` and uses exactly one context in it; both are closed after the
+test. Otherwise one browser serves the whole session and each test gets a new context.
+"""
+
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+import uvicorn
+from playwright.sync_api import Browser, Page, Playwright, sync_playwright
+from playwright.sync_api import Error as PlaywrightError
+
+from spend_tracker.app import create_app
+from spend_tracker.config import Settings
+
+ROOT = Path(__file__).resolve().parents[2]
+COMPILED_CSS = ROOT / "src" / "spend_tracker" / "web" / "static" / "css" / "app.css"
+SANDBOX_ARGS = ["--single-process"]
+
+
+def _in_sandbox() -> bool:
+    return os.environ.get("FACTORY_SANDBOX") == "1"
+
+
+@pytest.fixture(scope="session")
+def built_assets() -> None:
+    """Compile the CSS and copy the vendored JS when they are missing."""
+    if COMPILED_CSS.exists():
+        return
+    script = ROOT / "scripts" / "build_assets.py"
+    subprocess.run([sys.executable, str(script)], cwd=ROOT, check=True)  # noqa: S603
+
+
+@pytest.fixture
+def live_server(tmp_path: Path, built_assets: None) -> Iterator[str]:
+    """The real app served by uvicorn on a free localhost port, with a temp data dir."""
+    app = create_app(Settings(data_dir=tmp_path / "data"))
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not server.started:
+        if time.monotonic() > deadline:
+            raise RuntimeError("The live server did not start")
+        time.sleep(0.02)  # polling a server thread's start-up, not waiting on the UI
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+        sock.close()
+
+
+@pytest.fixture(scope="session")
+def _playwright() -> Iterator[Playwright]:
+    with sync_playwright() as playwright:
+        yield playwright
+
+
+def _launch(playwright: Playwright, args: list[str]) -> Browser:
+    """Launch Chromium. Where it is not installed, skip locally but fail in CI."""
+    try:
+        return playwright.chromium.launch(args=args)
+    except PlaywrightError as error:
+        if "Executable doesn't exist" in str(error) and not os.environ.get("CI"):
+            pytest.skip("Chromium is not installed here: run `uv run playwright install chromium`")
+        raise
+
+
+@pytest.fixture(scope="session")
+def _shared_browser(_playwright: Playwright) -> Iterator[Browser | None]:
+    if _in_sandbox():
+        yield None
+        return
+    browser = _launch(_playwright, [])
+    try:
+        yield browser
+    finally:
+        browser.close()
+
+
+@pytest.fixture
+def browser(_playwright: Playwright, _shared_browser: Browser | None) -> Iterator[Browser]:
+    if _shared_browser is not None:
+        yield _shared_browser
+        return
+    own = _launch(_playwright, SANDBOX_ARGS)
+    try:
+        yield own
+    finally:
+        own.close()
+
+
+@pytest.fixture
+def page(browser: Browser, live_server: str) -> Iterator[Page]:
+    context = browser.new_context(base_url=live_server, color_scheme="light")
+    try:
+        yield context.new_page()
+    finally:
+        context.close()

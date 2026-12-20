@@ -1,0 +1,143 @@
+/* Spend Tracker design tokens. Light by default, dark follows the system setting. */
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces */
+  --color-bg: #f6f7f8;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f1f3f5;
+  --color-sidebar: #ffffff;
+  --color-border: #e3e6ea;
+  --color-border-strong: #cfd4da;
+
+  /* Text */
+  --color-text: #1b2228;
+  --color-text-muted: #5b6670;
+  --color-text-subtle: #8a949d;
+  --color-text-on-accent: #ffffff;
+
+  /* Accent (teal) */
+  --color-accent: #0f766e;
+  --color-accent-hover: #0b5f58;
+  --color-accent-soft: #e2f3f1;
+  --color-accent-text: #0f766e;
+
+  /* Status */
+  --color-positive: #15803d;      /* refunds, spend down */
+  --color-positive-soft: #e6f4ea;
+  --color-warning: #b45309;       /* over budget, flags, spend up */
+  --color-warning-soft: #fdf1e2;
+  --color-danger: #b91c1c;        /* errors only */
+  --color-danger-soft: #fbe9e9;
+  --color-info: #1d4ed8;
+  --color-info-soft: #e7eefc;
+
+  /* Chart palette, in category order */
+  --chart-1: #0f766e;  /* Groceries */
+  --chart-2: #e07a3f;  /* Eating Out & Takeaway */
+  --chart-3: #4f6bd8;  /* Bills & Utilities */
+  --chart-4: #9a5cc6;  /* Subscriptions */
+  --chart-5: #d9a520;  /* Transport & Fuel */
+  --chart-6: #6b8f3a;  /* Home & Maintenance */
+  --chart-7: #d45d8a;  /* Shopping */
+  --chart-8: #2b9fc4;  /* Fun & Entertainment */
+  --chart-9: #c0504d;  /* Health & Personal Care */
+  --chart-10: #3d7f6b; /* Travel & Holidays */
+  --chart-11: #a3742c; /* Gifts & Charity */
+  --chart-12: #6c757d; /* Fees & Interest */
+  --chart-13: #a8b0b8; /* Other */
+
+  /* Type */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 16px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+  --text-3xl: 36px;
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* Spacing (4px rhythm) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 999px;
+
+  /* Shadow */
+  --shadow-sm: 0 1px 2px rgba(16, 24, 32, 0.06);
+  --shadow-md: 0 2px 8px rgba(16, 24, 32, 0.08);
+  --shadow-lg: 0 12px 32px rgba(16, 24, 32, 0.16);
+
+  /* Layout */
+  --sidebar-width: 232px;
+  --content-max: 1200px;
+  --focus-ring: 0 0 0 3px rgba(15, 118, 110, 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #12171c;
+    --color-surface: #1a2027;
+    --color-surface-muted: #222a32;
+    --color-sidebar: #161c22;
+    --color-border: #2c353f;
+    --color-border-strong: #3b4550;
+
+    --color-text: #e6eaee;
+    --color-text-muted: #a3adb7;
+    --color-text-subtle: #76818c;
+    --color-text-on-accent: #04201d;
+
+    --color-accent: #2dd4bf;
+    --color-accent-hover: #5eead4;
+    --color-accent-soft: #123a37;
+    --color-accent-text: #5eead4;
+
+    --color-positive: #4ade80;
+    --color-positive-soft: #143424;
+    --color-warning: #fbbf24;
+    --color-warning-soft: #3a2c10;
+    --color-danger: #f87171;
+    --color-danger-soft: #3d1a1a;
+    --color-info: #93b4fd;
+    --color-info-soft: #1b2a4a;
+
+    --chart-1: #2dd4bf;
+    --chart-2: #f59e66;
+    --chart-3: #8aa2f5;
+    --chart-4: #c49af0;
+    --chart-5: #f2c94c;
+    --chart-6: #9ccc65;
+    --chart-7: #f08bb3;
+    --chart-8: #5cc8ec;
+    --chart-9: #ef8a87;
+    --chart-10: #6fc2a8;
+    --chart-11: #d6a75c;
+    --chart-12: #9aa4ae;
+    --chart-13: #5f6a75;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.6);
+    --focus-ring: 0 0 0 3px rgba(45, 212, 191, 0.4);
+  }
+}

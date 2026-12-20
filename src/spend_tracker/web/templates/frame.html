@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "macros/nav.html" import brand, nav %}
+{% from "macros/icons.html" import icon %}
+
+{#- The shared frame of every logged-in page: sidebar, phone top bar and nav drawer. -#}
+{% block body %}
+<div class="drawer">
+  <input id="nav-drawer" type="checkbox" class="drawer-toggle" aria-label="Toggle menu">
+  <div class="drawer-content flex min-h-screen flex-col">
+    <header class="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-ui-border bg-ui-sidebar px-4 md:hidden">
+      {{ brand("lg") }}
+      <label for="nav-drawer" class="btn btn-ghost btn-square size-11" aria-label="Open menu">{{ icon("menu", 22) }}</label>
+    </header>
+    <div class="flex flex-1">
+      <aside class="sticky top-0 hidden h-screen shrink-0 flex-col border-r border-ui-border bg-ui-sidebar px-3 py-5 md:flex md:w-16 lg:w-(--sidebar-width)">
+        <div class="px-3 pb-6">{{ brand() }}</div>
+        {{ nav(active, "responsive") }}
+        <div class="mt-auto hidden border-t border-ui-border px-3 pt-4 text-sm text-ui-muted lg:block">
+          <div class="text-xs text-ui-subtle">Spend Tracker v{{ app_version }}</div>
+        </div>
+      </aside>
+      <main class="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-8">
+        <div class="mx-auto flex max-w-(--content-max) flex-col gap-4 md:gap-6">
+          {% block content %}{% endblock %}
+          <p class="text-xs text-ui-subtle md:hidden">Spend Tracker v{{ app_version }}</p>
+        </div>
+      </main>
+    </div>
+  </div>
+  <div class="drawer-side z-20 md:hidden">
+    <label for="nav-drawer" aria-label="Close menu" class="drawer-overlay"></label>
+    <aside class="min-h-full w-72 bg-ui-sidebar p-3">
+      <div class="px-3 pb-6 pt-2">{{ brand() }}</div>
+      {{ nav(active, "always") }}
+    </aside>
+  </div>
+</div>
+{% endblock %}

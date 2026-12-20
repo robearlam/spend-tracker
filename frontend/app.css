@@ -1,0 +1,122 @@
+/* Tailwind entry (ADR-005). Every value comes from tokens.css. */
+@import "tailwindcss";
+@import "./tokens.css";
+
+@source "../src/spend_tracker/web/templates";
+@source "../src/spend_tracker/web/static/js";
+
+@plugin "daisyui" {
+  themes: false;
+}
+
+/* The one theme. Light and dark both come from the token values swapping under
+   prefers-color-scheme. --color-accent is owned by tokens.css and is not redefined here. */
+@plugin "daisyui/theme" {
+  name: "spendtracker";
+  default: true;
+  color-scheme: light dark;
+  --color-base-100: var(--color-surface);
+  --color-base-200: var(--color-bg);
+  --color-base-300: var(--color-border);
+  --color-base-content: var(--color-text);
+  --color-primary: var(--color-accent);
+  --color-primary-content: var(--color-text-on-accent);
+  --color-secondary: var(--color-text-muted);
+  --color-secondary-content: var(--color-surface);
+  --color-neutral: var(--color-text);
+  --color-neutral-content: var(--color-surface);
+  /* info and warning already exist under the same names in tokens.css, so only their
+     content colours are set here (a self-referencing variable would be invalid). */
+  --color-info-content: var(--color-surface);
+  --color-success: var(--color-positive);
+  --color-success-content: var(--color-surface);
+  --color-warning-content: var(--color-surface);
+  --color-error: var(--color-danger);
+  --color-error-content: var(--color-surface);
+  --radius-selector: var(--radius-sm);
+  --radius-field: var(--radius-md);
+  --radius-box: var(--radius-lg);
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+/* Token-only utilities: text-ui-muted, bg-ui-surface, border-ui-border, bg-chart-3 ...
+   The names are new on purpose so nothing refers to itself. */
+@theme inline {
+  --color-ui-bg: var(--color-bg);
+  --color-ui-surface: var(--color-surface);
+  --color-ui-surface-muted: var(--color-surface-muted);
+  --color-ui-sidebar: var(--color-sidebar);
+  --color-ui-border: var(--color-border);
+  --color-ui-border-strong: var(--color-border-strong);
+  --color-ui-text: var(--color-text);
+  --color-ui-muted: var(--color-text-muted);
+  --color-ui-subtle: var(--color-text-subtle);
+  --color-ui-on-accent: var(--color-text-on-accent);
+  --color-ui-accent: var(--color-accent);
+  --color-ui-accent-hover: var(--color-accent-hover);
+  --color-ui-accent-soft: var(--color-accent-soft);
+  --color-ui-accent-text: var(--color-accent-text);
+  --color-ui-positive: var(--color-positive);
+  --color-ui-positive-soft: var(--color-positive-soft);
+  --color-ui-warning: var(--color-warning);
+  --color-ui-warning-soft: var(--color-warning-soft);
+  --color-ui-danger: var(--color-danger);
+  --color-ui-danger-soft: var(--color-danger-soft);
+  --color-ui-info: var(--color-info);
+  --color-ui-info-soft: var(--color-info-soft);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-7: var(--chart-7);
+  --color-chart-8: var(--chart-8);
+  --color-chart-9: var(--chart-9);
+  --color-chart-10: var(--chart-10);
+  --color-chart-11: var(--chart-11);
+  --color-chart-12: var(--chart-12);
+  --color-chart-13: var(--chart-13);
+}
+
+@layer base {
+  body {
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--leading-normal);
+  }
+
+  :focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+}
+
+/* Category colours: a category stores its palette index, never a hex value. */
+.cat-1 { --cat-color: var(--chart-1); }
+.cat-2 { --cat-color: var(--chart-2); }
+.cat-3 { --cat-color: var(--chart-3); }
+.cat-4 { --cat-color: var(--chart-4); }
+.cat-5 { --cat-color: var(--chart-5); }
+.cat-6 { --cat-color: var(--chart-6); }
+.cat-7 { --cat-color: var(--chart-7); }
+.cat-8 { --cat-color: var(--chart-8); }
+.cat-9 { --cat-color: var(--chart-9); }
+.cat-10 { --cat-color: var(--chart-10); }
+.cat-11 { --cat-color: var(--chart-11); }
+.cat-12 { --cat-color: var(--chart-12); }
+.cat-13 { --cat-color: var(--chart-13); }
+
+.cat-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+  background: var(--cat-color);
+}

@@ -1,0 +1,34 @@
+{% from "macros/icons.html" import icon %}
+
+{% set nav_items = [
+  ("dashboard", "/", "Dashboard"),
+  ("transactions", "/transactions", "Transactions"),
+  ("import", "/import", "Import"),
+  ("review", "/review", "Review"),
+  ("insights", "/insights", "Insights"),
+  ("categories", "/categories", "Categories & Rules"),
+  ("settings", "/settings", "Settings"),
+] %}
+
+{#- The brand mark and name. -#}
+{% macro brand(size="md") -%}
+<a href="/" class="flex items-center gap-2 font-bold text-ui-text no-underline">
+  <span class="grid place-items-center rounded-sm bg-ui-accent text-ui-on-accent {{ 'size-7' if size == 'md' else 'size-8' }}">{{ icon("brand", 16) }}</span>
+  <span class="{{ 'hidden lg:inline' if size == 'md' else '' }}">Spend Tracker</span>
+</a>
+{%- endmacro %}
+
+{#- The navigation list. `labels` is "responsive" (labels from lg up) or "always". -#}
+{% macro nav(active, labels="always") -%}
+<nav aria-label="Main" class="flex flex-col gap-0.5">
+  {% for key, href, label in nav_items %}
+  <a href="{{ href }}"
+     class="flex min-h-11 items-center gap-3 rounded-md px-3 py-2 font-medium no-underline transition-colors duration-150 ease-out md:min-h-9 {{ 'bg-ui-accent-soft text-ui-accent-text' if key == active else 'text-ui-muted hover:bg-ui-surface-muted' }}"
+     {% if key == active %}aria-current="page"{% endif %}
+     title="{{ label }}">
+    {{ icon(key) }}
+    <span class="{{ 'hidden lg:inline' if labels == 'responsive' else '' }}">{{ label }}</span>
+  </a>
+  {% endfor %}
+</nav>
+{%- endmacro %}

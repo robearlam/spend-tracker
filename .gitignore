@@ -1,5 +1,4 @@
-# .factory/ ignores itself. Add the stack's build output and dependencies below
-# (the Skeleton phase does this).
+# .factory/ ignores itself. Python and front-end dependencies and build output are below.
 .DS_Store
 # Secrets never go in git (D-046); .env.example documents the variables.
 .env
@@ -7,3 +6,28 @@
 !.env.example
 # Screens rendered by `factory/validate screens` for QA (D-041).
 factory/screens/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Front-end dependencies and compiled assets (built by scripts/build_assets.py)
+node_modules/
+src/spend_tracker/web/static/css/
+src/spend_tracker/web/static/vendor/
+
+# Local data and maintainer-only files
+data/
+*.db
+*.db-shm
+*.db-wal
+.hygiene-denylist
