@@ -1,0 +1,15 @@
+services:
+  app:
+    image: ghcr.io/robearlam/spend-tracker:${SPEND_TRACKER_VERSION:-latest}
+    build: .
+    ports:
+      - "${SPEND_TRACKER_PORT:-8000}:8000"
+    volumes:
+      - spend-tracker-data:/data
+    environment:
+      SPEND_TRACKER_SECRET_KEY: ${SPEND_TRACKER_SECRET_KEY:-}
+      SPEND_TRACKER_SECURE_COOKIES: ${SPEND_TRACKER_SECURE_COOKIES:-false}
+    restart: unless-stopped
+
+volumes:
+  spend-tracker-data:
