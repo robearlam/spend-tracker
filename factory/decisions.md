@@ -567,3 +567,17 @@
 ## T031 QA (RUN-2026-12-21-T031-QA)
 
 - T031 (RUN-2026-12-21-T031-QA): Keep the root-only .env, .env.* and !.env.example entries in .dockerignore for T031; making them recursive is a candidate follow-up, not a reason to send work back — the plan deliberately left these lines alone, the builder stage only copies frontend into a discarded stage, nothing nested reaches the runtime image, and this behaviour predates the task
+
+## T032 Plan (RUN-2026-12-21-T032-PLAN)
+
+- T032 (RUN-2026-12-21-T032-PLAN): Leave tests/acceptance and tests/unit/test_starter_rules.py unchanged and report them — acceptance inputs are frozen, PRD examples use those names, and the starter file is a pending human ruling
+- T032 (RUN-2026-12-21-T032-PLAN): Missing-denylist warning only when CI is set, to stderr, never failing — task asks for a warning, local runs stay quiet; maintainer step documented in RELEASING.md
+
+## T032 Build (RUN-2026-12-21-T032-BUILD)
+
+- T032 (RUN-2026-12-21-T032-BUILD): Starter-dependent tests take the rule from the shipped data through tests/support/starter.py instead of quoting a brand — services read the shipped starter file with no injection point, so a fictional name cannot exercise them, and the plan's other two options (synthetic rule, teach first) do not apply
+- T032 (RUN-2026-12-21-T032-BUILD): Left PAYPAL in test_merchant.py unchanged — it is a payment-processor prefix the merchant normaliser strips, so the test needs the real prefix; reported for the human ruling alongside the starter file
+
+## T032 QA (RUN-2026-12-21-T032-QA)
+
+- T032 (RUN-2026-12-21-T032-QA): Accept remaining real names in acceptance tests, test_starter_rules.py, starter_rules.toml and one payment-processor prefix in test_merchant.py as non-blocking spec questions; the human ruling on starter file and PRD examples stays open — frozen or data-tied files cannot be edited by this task, and the processor prefix is the input the merchant normaliser is meant to strip
