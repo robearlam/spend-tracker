@@ -8,10 +8,20 @@ currency (``{name}`` in full, ``{name:compact}`` without cents when the amount i
 
 import datetime as dt
 import enum
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 
-from spend_tracker.domain.thresholds import FEE_KEYWORDS, INSIGHTS_MIN_MONTHS
+from spend_tracker.domain.reports import divide_rounded
+from spend_tracker.domain.thresholds import (
+    CREEP_MIN_MINOR,
+    CREEP_PERCENT,
+    FEE_KEYWORDS,
+    INSIGHTS_MIN_MONTHS,
+    RISER_COUNT,
+    RISER_MIN_INCREASE_MINOR,
+    SMALL_PURCHASE_MAX_MINOR,
+    SMALL_PURCHASE_MIN_COUNT,
+)
 
 FEES_KEY = "fees"
 
@@ -21,7 +31,8 @@ _GENERAL_TIP = "Paying on time and staying under your limit avoids these charges
 
 
 class InsightKind(enum.StrEnum):
-    """The seven rules. Only ``fees`` is produced so far; the rest arrive with later tasks."""
+    """The seven rules. ``fees``, ``creep``, ``small_purchases`` and ``risers`` are produced so
+    far; the rest arrive with later tasks."""
 
     CREEP = "creep"
     SUBSCRIPTIONS = "subscriptions"
@@ -77,6 +88,172 @@ class FeeCharge:
     description: str
     amount_minor: int
     in_fee_category: bool
+
+
+@dataclass(frozen=True, slots=True)
+class MonthSeries:
+    """One category's or merchant's spend: the selected month, and each window month (oldest
+    first). ``key`` is the category id as text, or the merchant name."""
+
+    key: str
+    name: str
+    month_minor: int
+    history_minor: tuple[int, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AboveAverage:
+    """A category or merchant whose month is above its monthly average."""
+
+    key: str
+    name: str
+    month_minor: int
+    average_minor: int
+    excess_minor: int
+    percent: int  # whole percent above the average; 0 when there is no positive average
+
+
+@dataclass(frozen=True, slots=True)
+class MonthPurchase:
+    """A purchase in the selected month (refunds and repayments are left out)."""
+
+    id: int
+    merchant: str
+    amount_minor: int
+
+
+@dataclass(frozen=True, slots=True)
+class SmallPurchases:
+    merchant: str
+    count: int
+    total_minor: int
+    transaction_ids: tuple[int, ...]
+
+
+def _literal(text: str) -> str:
+    """``text`` escaped so a title template shows it unchanged (braces doubled)."""
+    return text.replace("{", "{{").replace("}", "}}")
+
+
+def monthly_average(history: Sequence[int]) -> int:
+    """The average of the monthly totals in hundredths; a negative month counts as 0, and an
+    empty history averages 0."""
+    if not history:
+        return 0
+    return divide_rounded(sum(max(value, 0) for value in history), len(history))
+
+
+def _above(series: MonthSeries) -> AboveAverage:
+    average = monthly_average(series.history_minor)
+    excess = series.month_minor - average
+    percent = divide_rounded(excess * 100, average) if average > 0 else 0
+    return AboveAverage(series.key, series.name, series.month_minor, average, excess, percent)
+
+
+def category_creep(series: Sequence[MonthSeries]) -> list[AboveAverage]:
+    """Categories well above their average: more than ``CREEP_PERCENT`` and at least
+    ``CREEP_MIN_MINOR`` over it. Biggest excess first, then by name."""
+    found = []
+    for each in series:
+        above = _above(each)
+        if (
+            above.month_minor > 0
+            and above.average_minor > 0
+            and above.excess_minor * 100 > above.average_minor * CREEP_PERCENT
+            and above.excess_minor >= CREEP_MIN_MINOR
+        ):
+            found.append(above)
+    return sorted(found, key=lambda above: (-above.excess_minor, above.name))
+
+
+def creep_recommendation(found: AboveAverage, transaction_ids: Sequence[int]) -> Recommendation:
+    return Recommendation(
+        kind=InsightKind.CREEP,
+        key=found.key,
+        title=(
+            f"{_literal(found.name)} is {{excess:compact}} ({found.percent}%) "
+            "above your 12-month average"
+        ),
+        detail="{month_total} this month \u00b7 average {average}",
+        amounts=(
+            ("excess", found.excess_minor),
+            ("month_total", found.month_minor),
+            ("average", found.average_minor),
+            ("saving", found.excess_minor * 12),
+        ),
+        saving_minor=found.excess_minor * 12,
+        transaction_ids=tuple(transaction_ids),
+    )
+
+
+def frequent_small_purchases(purchases: Sequence[MonthPurchase]) -> list[SmallPurchases]:
+    """Merchants with at least ``SMALL_PURCHASE_MIN_COUNT`` purchases under
+    ``SMALL_PURCHASE_MAX_MINOR`` in the month. Most purchases first, then by name."""
+    by_merchant: dict[str, list[MonthPurchase]] = {}
+    for purchase in purchases:
+        if purchase.amount_minor < SMALL_PURCHASE_MAX_MINOR:
+            by_merchant.setdefault(purchase.merchant, []).append(purchase)
+    found = [
+        SmallPurchases(
+            merchant=merchant,
+            count=len(each),
+            total_minor=sum(p.amount_minor for p in each),
+            transaction_ids=tuple(p.id for p in each),
+        )
+        for merchant, each in by_merchant.items()
+        if len(each) >= SMALL_PURCHASE_MIN_COUNT
+    ]
+    return sorted(found, key=lambda small: (-small.count, small.merchant))
+
+
+def small_purchases_recommendation(found: SmallPurchases) -> Recommendation:
+    saving = found.total_minor * 6  # half the month's total, over twelve months
+    return Recommendation(
+        kind=InsightKind.SMALL_PURCHASES,
+        key=found.merchant,
+        title=(
+            f"{found.count} purchases at {_literal(found.merchant)} this month "
+            "({month_total:compact})"
+        ),
+        detail="Halving that would save about {saving:compact}/year",
+        amounts=(("month_total", found.total_minor), ("saving", saving)),
+        saving_minor=saving,
+        transaction_ids=found.transaction_ids,
+    )
+
+
+def biggest_risers(series: Sequence[MonthSeries], skip: Collection[str]) -> list[AboveAverage]:
+    """The ``RISER_COUNT`` merchants whose month is furthest above their average (by at least
+    ``RISER_MIN_INCREASE_MINOR``), skipping ``skip`` and merchants with no earlier spend."""
+    found = []
+    for each in series:
+        if each.key in skip or not any(value > 0 for value in each.history_minor):
+            continue
+        above = _above(each)
+        if above.excess_minor >= RISER_MIN_INCREASE_MINOR:
+            found.append(above)
+    found.sort(key=lambda above: (-above.excess_minor, above.name))
+    return found[:RISER_COUNT]
+
+
+def riser_recommendation(found: AboveAverage, transaction_ids: Sequence[int]) -> Recommendation:
+    return Recommendation(
+        kind=InsightKind.RISERS,
+        key=found.key,
+        title=(
+            f"You spent {{increase:compact}} more at {_literal(found.name)} "
+            "than your 12-month average"
+        ),
+        detail="{month_total} this month \u00b7 average {average}",
+        amounts=(
+            ("increase", found.excess_minor),
+            ("month_total", found.month_minor),
+            ("average", found.average_minor),
+            ("saving", found.excess_minor * 12),
+        ),
+        saving_minor=found.excess_minor * 12,
+        transaction_ids=tuple(transaction_ids),
+    )
 
 
 def rank(items: Iterable[Recommendation]) -> list[Recommendation]:

@@ -40,7 +40,6 @@ def _dollars(text: str) -> int:
     return int(match.group(1).replace(",", ""))
 
 
-@pytest.mark.skip(reason=PENDING_RULES)
 def test_f07_category_creep(site: Site, builders: Builders) -> None:
     """PRD F7: Eating Out averages $200/month, this month $290 -> $90 (45%) above, $1,080/year."""
     site.start()
@@ -97,7 +96,6 @@ def test_f07_price_rise_on_a_recurring_payment(site: Site, builders: Builders) -
     assert rise.saving == "$24/year"
 
 
-@pytest.mark.skip(reason=PENDING_RULES)
 def test_f07_frequent_small_purchases(site: Site, builders: Builders) -> None:
     """PRD F7: 20 purchases at EXAMPLE CAFE, $5.50 each -> halving would save about $660/year."""
     site.start()

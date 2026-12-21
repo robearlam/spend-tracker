@@ -50,5 +50,11 @@
   </div>
   {% endif %}
 </section>
+
+{% if report.enough_history %}
+<div class="grid gap-6 lg:grid-cols-2">
+  {% include "insights/_above_usual.html" %}
+</div>
+{% endif %}
 {% endif %}
 {% endblock %}

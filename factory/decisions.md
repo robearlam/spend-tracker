@@ -391,3 +391,20 @@
 ## T020 QA (RUN-2026-12-21-T020-QA)
 
 - T020 (RUN-2026-12-21-T020-QA): Fees saving stays the 12-month net total ending at the selected month, although the title shows only the month's total — the task scope fixes the saving as the 12-month total; a clarifying label is a possible follow-up, not a Build rework
+
+## T021 Plan (RUN-2026-12-21-T021-PLAN)
+
+- T021 (RUN-2026-12-21-T021-PLAN): Category creep and riser averages use the dashboard's average_window: up to 12 calendar months before the selected month, none before the first month with data, months without spend count as 0 — reuses the existing 12-month average definition so Dashboard and Insights agree
+- T021 (RUN-2026-12-21-T021-PLAN): A negative monthly category or merchant total counts as 0 in the average, and a category whose selected-month total is 0 or negative never creeps — applies the task's 'negative category totals are ignored' the same way the charts clamp them
+- T021 (RUN-2026-12-21-T021-PLAN): Category creep needs a positive 12-month average; the 20 percent test is the exact integer comparison excess*100 > average*20 on the rounded average, and the shown percent is whole, rounded half away from zero — 'N% above' is undefined with no history, and the PRD says more than 20% with whole percentages in insights
+- T021 (RUN-2026-12-21-T021-PLAN): Frequent small purchases: the count, the amount shown and the saving all use only that merchant's purchases under 25.00 in the month, refunds ignored; saving = total x 6 — equals the PRD's month total in its example and keeps the title's count and amount consistent
+- T021 (RUN-2026-12-21-T021-PLAN): A biggest riser must have positive spend in at least one month of its averaging window — otherwise a one-off purchase at a new merchant would claim its whole amount x 12 as a saving
+- T021 (RUN-2026-12-21-T021-PLAN): Biggest risers skip, before the top 3 are picked, any merchant with a selected-month transaction in a category that has a category-creep recommendation (task assumption) and any merchant that already has a frequent-small-purchases recommendation — the same money is not counted twice in the total, and up to 3 risers still show
+- T021 (RUN-2026-12-21-T021-PLAN): Biggest riser saving is increase x 12 (task assumption), worded 'You spent X more at MERCHANT than your 12-month average' with 'M this month · average A' — the PRD gives neither; this mirrors the creep wording and the mockup's detail line
+- T021 (RUN-2026-12-21-T021-PLAN): Creep results appear in the ranked Recommendations list and also in the mockup's 'Above your usual' card below it, shown only with enough history, in a two-column grid whose second slot is left for T023 Budgets, with data-testid above-usual instead of recommendation; small purchases and risers appear only in the ranked list — the design standard puts the ranked list above the mockup sections, the mockup has no section for rules 4 and 6, and the test driver must not count creep twice
+- T021 (RUN-2026-12-21-T021-PLAN): Recommendation keys: creep uses the category id, small purchases and risers use the effective merchant name; names, counts and percentages are put into title templates literally with braces escaped — stable keys for T024 dismissing, and insight_text formats every integer placeholder as money
+- T021 (RUN-2026-12-21-T021-PLAN): Correct the thresholds.py comments on RISER_COUNT and RISER_MIN_INCREASE_MINOR to say merchants against their 12-month monthly average, values unchanged — the current comments say categories and previous month, which contradicts PRD rule 6
+
+## T021 Build (RUN-2026-12-21-T021-BUILD)
+
+- T021 (RUN-2026-12-21-T021-BUILD): Category creep skips the Other category (is_other) — Other is the catch-all for unmatched payments, so its growth is not a spending habit; and AT-061/AT-065 (frozen) put unmatched history and cafe purchases in Other, where a creep card would otherwise shadow the small-purchases card. The plan assumed Other had no history there.
