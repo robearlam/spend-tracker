@@ -36,4 +36,6 @@ Taken from the PRD's Delivery Milestones, unchanged. Each milestone ends with a 
 
 **Exit criteria:** AT-073 to AT-081 enabled and passing. The workflow is checked structurally; the factory never runs a release.
 
-**Size:** small (about 3 tasks). Planned when M2 finishes.
+**Scope notes (from the M2 review, 2026-12-21):** planned as 7 tasks, T028 to T034: E9 releases (T028 bump script, T029 workflow and release docs, T030 version shown and upgrades, T031 release-ready image and README) and E10 hardening of M2 follow-ups (T032 to T034). T032 to T034 are independent of E9 and can run in any order after it.
+
+**Size:** small to medium (7 tasks; the roadmap's first estimate was about 3, because the M2 follow-ups and the T027 Docker follow-ups are worth clearing before a public release).

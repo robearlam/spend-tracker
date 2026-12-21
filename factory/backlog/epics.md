@@ -16,7 +16,7 @@ The skeleton already serves `/healthz` and an empty dashboard inside the designe
 
 Every acceptance test starts pending and is turned on (decorator deleted, nothing else) by the task named in the table. Tests that need several features are turned on by the last task they need. The shared driver `tests/support/site.py` has stub methods; each task implements the ones its tests call, and its docstring says which task owns it.
 
-Milestone 2 (planned when M1 finished, 2026-12-21) adds three epics, E6 to E8, with tasks T015 to T027; the tests are listed below. Milestone 3 is planned when M2 finishes; its tests are written and listed without a task.
+Milestone 2 (planned when M1 finished, 2026-12-21) adds three epics, E6 to E8, with tasks T015 to T027; the tests are listed below. Milestone 3 (planned when M2 finished, 2026-12-21) adds E9 and E10 with tasks T028 to T034.
 
 ## Acceptance Tests
 
@@ -96,7 +96,15 @@ Tests are in `tests/acceptance/`, one module per feature (`test_f01_login.py` an
 | AT-070 | Recommendations are ranked by annual saving with a total | T022 |
 | AT-071 | A dismissed subscription returns only when its price changes | T024 |
 | AT-072 | Insights show amounts in the account currency | T020 |
-| AT-073 to AT-081 | Feature 10: version bump, release workflow, version shown | M3 (not yet planned) |
+| AT-073 | Minor bump 1.2.0 to 1.3.0 | T028 |
+| AT-074 | Patch bump 1.3.0 to 1.3.1 | T028 |
+| AT-075 | Major bump 1.3.0 to 2.0.0 | T028 |
+| AT-076 | The bump rewrites the version in `pyproject.toml` | T028 |
+| AT-077 | Pushing to `main` does not release | T029 |
+| AT-078 | Failing tests stop the release | T029 |
+| AT-079 | The workflow tags, publishes and creates the release | T029 |
+| AT-080 | Footer and Settings show the running version | T030 |
+| AT-081 | Upgrading keeps all transactions | T030 |
 
 ## E1 — Accounts and access
 
@@ -145,3 +153,15 @@ Tasks: T020 (Insights page, ranking, fees and interest, money wording), T021 (ca
 Goal: clear the M1 follow-ups that matter, mostly security and correctness, without changing behaviour the acceptance tests freeze.
 
 Tasks: T015 (rule, merchant and search matching), T025 (request limits, set-up robustness, caching headers), T026 (reader and correction edge cases), T027 (Docker defaults and README).
+
+## E9 — Versioning and releases
+
+Goal: the maintainer can cut a semantic-version release from GitHub Actions that publishes the Docker image to GHCR and creates a GitHub Release, and the running version is visible in the app. Covers Feature 10. The factory writes the workflow and checks it structurally; it never runs a release.
+
+Tasks: T028 (version bump script), T029 (release workflow, RELEASING.md, CHANGELOG.md), T030 (running version shown, upgrades keep data), T031 (release-ready image, compose file and README; T027 follow-ups).
+
+## E10 — Hardening from Milestone 2
+
+Goal: clear the M2 follow-ups that matter before the first public release, without changing behaviour the acceptance tests freeze.
+
+Tasks: T032 (public repository hygiene), T033 (review and insights tidy-up), T034 (budget and dismiss form hardening, request edge cases).

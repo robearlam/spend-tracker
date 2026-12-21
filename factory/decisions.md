@@ -514,3 +514,7 @@
 ## T027 QA (RUN-2026-12-21-T027-QA)
 
 - T027 (RUN-2026-12-21-T027-QA): Criterion 6 digest pin not met: treated as a spec question, non-blocking. Build deferred it by recorded decision because the registry was unreachable and a digest must not be guessed; the tag-only FROM lines and update comment stay, and a follow-up pins both lines and adds the digest test. CI-on-main check also unverified (gh denied); Ship relies on the PR docker job.
+
+## Milestone Review (RUN-2026-12-21-PROJECT-REVIEWM2)
+
+- Milestone Review (RUN-2026-12-21-PROJECT-REVIEWM2): M3 planned as 7 tasks (T028 to T034) in epics E9 and E10 — Feature 10 splits into bump script, workflow, version display and image/README; M2 and T027 follow-ups worth clearing before a public release became three hardening tasks; PRD-call follow-ups dropped and listed as questions

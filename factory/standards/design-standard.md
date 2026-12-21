@@ -133,3 +133,12 @@ States per screen are listed in `factory/design/design.md` ("State shown / other
 - **Form fields:** edit drawer `category_id`, `note`, `note_included`, `remember_rule`, `rule_keyword`, `next`; password forms `current_password`, `new_password`, `confirm_new_password`; import correction `preview_id`, `file_index`, `correction` (`swap_date` or `no_balance`). Success banners use the whitelisted `?saved=display` and `?saved=password`.
 - **Routes added:** `/import/correct`, `/import/history`, `/import/history/{batch_id}/delete`, `/transactions/{id}/revert`, `/transactions/{id}/delete`, `/categories/aliases/{id}/delete`, `/settings/export.csv`. Query parameters of `/transactions`: `month` (`YYYY-MM` or `all`), `q`, `category`, `type`, `page`.
 - **Tailwind:** the token file overrides Tailwind's type scale, so `text-sm` is 13 px and `text-2xl` 28 px; the 16 px token size is written `text-(length:--text-md)`.
+
+## 6. Hooks and test ids added in M2
+
+- **Review:** `review-card` (with `data-id`), `review-reason` (with `data-code`), `review-count`, `to-review-count`, `flag-card`, `flag-line`, `nothing-unusual`, `review-callout`, `review-callout-text`, `mark-reviewed`, `reload-note`. Element ids `#review-list`, `#review-card-{id}`, `category-{id}`, `note-{id}`; a hidden `sr-only` span with `data-testid="category"` carries a card's saved category name.
+- **Toasts:** `toast`, `toast-detail`, `toast-error`; hooks `data-toast`, `data-toast-undo`, region `#toasts`. The `category_select` macro takes an optional `field_id`.
+- **Insights:** `recommendation`, `recommendation-title`, `recommendation-saving`, `insights-total`, `insights-section-empty`, `insights-history-note`, `above-usual`, `subscription-row`, `subscription-merchant`, `subscription-category`, `subscription-monthly`, `subscription-annual`, `subscription-new`, `subscription-rise`, `subscriptions-total`, `recurring-empty`, `price-rise-row`, `price-rises-empty`, `dismiss-recommendation`.
+- **Dashboard:** `dashboard-recommendation`, `dashboard-recommendation-saving`, `dashboard-recommendations-empty`.
+- **Budgets:** `budget-input`, `budget-row`, `budget-name`, `budget-over`, `budget-left`, `budgets-summary`, `budgets-empty`, `category-budget`, `transaction-count`, `suggest-budgets`, `suggest-form`, `budget-suggestion`, `budget-suggestion-category`, `budget-suggestion-amount`, `budget-suggestions-empty`.
+- **Import preview:** `correction-notice`.
