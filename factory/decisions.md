@@ -614,3 +614,7 @@
 
 - T034 (RUN-2026-12-21-T034-BUILD): Kept hx-sync this:drop on the budget cell though one Enter already sends one request in Chromium — the change and submit triggers both fire, but htmx drops the queued second request once the first swap replaces the form; hx-sync makes that explicit instead of relying on it. hx-preserve on the suggest form and htmx's id-based focus restoration both work as planned, so no app.js fallback was added.
 - T034 (RUN-2026-12-21-T034-BUILD): A bad category id with an amount in the bulk save sends a never-existing id (-1) to the service along with the real rows — the service then validates every real row, reports their errors, and saves nothing, with no change to its contract; the route hides the unknown-id error and shows the form-level message instead.
+
+## T034 QA (RUN-2026-12-21-T034-QA)
+
+- T034 (RUN-2026-12-21-T034-QA): Finding 1 (hx-sync drop loses a second edit during an in-flight save) is non-blocking, left as built — the plan's Risks accepts it, the swap shows the server value again so it is visible rather than silent, and hx-sync replace would send two POSTs per Enter and break criterion 1
