@@ -598,3 +598,7 @@
 
 - T033 (RUN-2026-12-21-T033-BUILD): Dismiss judges non-subscription entries with the subscription dismissals applied — a price rise is listed only when its subscription is not covered, so dismissing a covered subscription must let its rise be dismissed too
 - T033 (RUN-2026-12-21-T033-BUILD): I4 fees key needed no code change — existing dismiss and undo route tests already cover the fees round trip; added a service-level and domain pin of key fees
+
+## T033 QA (RUN-2026-12-21-T033-QA)
+
+- T033 (RUN-2026-12-21-T033-QA): Finding 1/2 (monthly_charges picks the smallest charge when the largest is out of band; a same-month rise is hidden until next month) is the behaviour plan S2 specifies and Risks accepts, so it is a spec question and not a defect; no change this task. A merchant billed a small side charge beside the subscription would show the side charge as the month's charge; a candidate follow-up can pick the charge nearest the run's amount instead — the plan's rule and its test were followed as written
