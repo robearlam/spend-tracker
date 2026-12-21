@@ -31,10 +31,12 @@ from spend_tracker.domain.insights import (
     Recommendation,
     biggest_risers,
     category_creep,
+    covered_merchants,
     creep_recommendation,
     enough_history,
     fees_recommendation,
     frequent_small_purchases,
+    history_note,
     price_rise_recommendation,
     rank,
     riser_recommendation,
@@ -134,6 +136,7 @@ class InsightsReport:
     total_saving_minor: int
     months_of_data: int
     enough_history: bool
+    history_note: str  # shown when ``enough_history`` is False
     above_usual: list[AboveUsual]  # the creep categories, for the "Above your usual" card
     subscriptions: list[SubscriptionLine]  # biggest monthly cost first
     subscriptions_monthly_minor: int
@@ -157,6 +160,7 @@ def _empty_report() -> InsightsReport:
         total_saving_minor=0,
         months_of_data=0,
         enough_history=False,
+        history_note=history_note(),
         above_usual=[],
         subscriptions=[],
         subscriptions_monthly_minor=0,
@@ -186,10 +190,7 @@ def _fees_item(session: Session, selected: str) -> InsightItem | None:
         for row in rows
         if row.type == TransactionType.PURCHASE and month_first <= row.date < after
     ]
-    charges = [
-        FeeCharge(row.id, row.date, row.description, row.amount_minor, row.in_fee_category)
-        for row in in_month
-    ]
+    charges = [FeeCharge(row.id, row.date, row.description, row.amount_minor) for row in in_month]
     recommendation = fees_recommendation(charges, window_total)
     if recommendation is None:
         return None
@@ -243,9 +244,7 @@ def _history_items(
             history_minor=tuple(category_totals.get((m, category_id), 0) for m in window),
         )
         for category_id in sorted(category_ids)
-        if category_id in categories
-        and category_id not in other_ids
-        and category_totals.get((selected, category_id), 0) > 0
+        if category_id not in other_ids and category_totals.get((selected, category_id), 0) > 0
     ]
     merchants = sorted({row.merchant for row in month_rows})
     merchant_series = [
@@ -354,10 +353,14 @@ def _subscription_items(
     }
     other_ids = set(session.scalars(select(Category.id).where(Category.is_other.is_(True))))
 
-    recommendations = subscriptions_recommendations(
-        subscriptions, {key: value[0] for key, value in categories.items()}, other_ids
-    )
-    recommendations += [price_rise_recommendation(rise) for rise in rises]
+    category_names = {key: value[0] for key, value in categories.items()}
+    recommendations = subscriptions_recommendations(subscriptions, category_names, other_ids)
+    # A call-out or a new note already counts the merchant's full (risen) annual cost, so its
+    # price-rise entry would count the rise twice. The Price rises card still lists it.
+    covered = covered_merchants(subscriptions, category_names, other_ids)
+    recommendations += [
+        price_rise_recommendation(rise) for rise in rises if rise.merchant not in covered
+    ]
     items = [
         InsightItem(
             recommendation,
@@ -382,7 +385,6 @@ def _subscription_items(
             rise_percent=rise_percent.get(sub.merchant),
         )
         for sub in sorted(subscriptions, key=lambda each: (-each.monthly_minor, each.merchant))
-        if sub.category_id in categories
     ]
     rise_lines = [
         PriceRiseLine(
@@ -524,6 +526,7 @@ def _build(
         total_saving_minor=total_saving(item.recommendation for item in found.items),
         months_of_data=found.months_of_data,
         enough_history=found.ready,
+        history_note=history_note(),
         above_usual=found.above_usual,
         subscriptions=found.subscriptions,
         subscriptions_monthly_minor=sum(line.monthly_minor for line in found.subscriptions),
@@ -573,7 +576,16 @@ def dismiss(session: Session, kind: str, key: str, month: str | None) -> Dismiss
     the browser). Raises ``RecommendationNotFoundError`` when no such entry exists.
     """
     parsed = _kind_of(kind)
-    found = _ranked_items(session, month, {})
+    # A dismissed subscription decides whether its price rise is listed (see
+    # ``_subscription_items``), so the others are judged with those dismissals applied.
+    hidden: dict[tuple[str, str], int] = {}
+    if parsed != InsightKind.SUBSCRIPTIONS:
+        hidden = {
+            pair: amount
+            for pair, amount in dismissals.all_dismissals(session).items()
+            if pair[0] == str(InsightKind.SUBSCRIPTIONS)
+        }
+    found = _ranked_items(session, month, hidden)
     if found is None:
         raise RecommendationNotFoundError
     name: str

@@ -88,7 +88,6 @@ class FeeCharge:
     date: dt.date
     description: str
     amount_minor: int
-    in_fee_category: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -261,6 +260,35 @@ def _plural(count: int, singular: str, plural: str) -> str:
     return singular if count == 1 else plural
 
 
+def subscription_groups(
+    subscriptions: Sequence[Subscription],
+    category_names: Mapping[int, str],
+    other_ids: Collection[int],
+) -> tuple[dict[int, list[Subscription]], list[Subscription]]:
+    """The call-out groups (category id to its two or more subscriptions, never "Other") and the
+    new subscriptions that are not inside a call-out. Both are in merchant order."""
+    ordered = sorted(subscriptions, key=lambda sub: sub.merchant)
+    by_category: dict[int, list[Subscription]] = {}
+    for sub in ordered:
+        if sub.category_id in category_names and sub.category_id not in other_ids:
+            by_category.setdefault(sub.category_id, []).append(sub)
+    call_outs = {key: each for key, each in by_category.items() if len(each) >= 2}
+    new_notes = [sub for sub in ordered if sub.is_new and sub.category_id not in call_outs]
+    return call_outs, new_notes
+
+
+def covered_merchants(
+    subscriptions: Sequence[Subscription],
+    category_names: Mapping[int, str],
+    other_ids: Collection[int],
+) -> set[str]:
+    """Merchants whose full annual cost a call-out or a "new this quarter" note already counts."""
+    call_outs, new_notes = subscription_groups(subscriptions, category_names, other_ids)
+    covered = {sub.merchant for each in call_outs.values() for sub in each}
+    covered |= {sub.merchant for sub in new_notes}
+    return covered
+
+
 def subscriptions_recommendations(
     subscriptions: Sequence[Subscription],
     category_names: Mapping[int, str],
@@ -291,16 +319,9 @@ def subscriptions_recommendations(
         )
     ]
 
-    by_category: dict[int, list[Subscription]] = {}
-    for sub in ordered:
-        if sub.category_id in category_names and sub.category_id not in other_ids:
-            by_category.setdefault(sub.category_id, []).append(sub)
-    called_out: set[int] = set()
-    for category_id in sorted(by_category):
-        each = by_category[category_id]
-        if len(each) < 2:
-            continue
-        called_out.add(category_id)
+    call_outs, new_notes = subscription_groups(ordered, category_names, other_ids)
+    for category_id in sorted(call_outs):
+        each = call_outs[category_id]
         category_monthly = sum(sub.monthly_minor for sub in each)
         category_annual = sum(sub.annual_minor for sub in each)
         found.append(
@@ -321,9 +342,7 @@ def subscriptions_recommendations(
             )
         )
 
-    for sub in ordered:
-        if not sub.is_new or sub.category_id in called_out:
-            continue
+    for sub in new_notes:
         found.append(
             Recommendation(
                 kind=InsightKind.SUBSCRIPTIONS,
@@ -377,6 +396,11 @@ def total_saving(items: Iterable[Recommendation]) -> int:
 def enough_history(months_with_data: int) -> bool:
     """Whether the rules that compare with earlier months may run."""
     return months_with_data >= INSIGHTS_MIN_MONTHS
+
+
+def history_note() -> str:
+    """What the page says when there is not enough history yet (the one copy of this text)."""
+    return f"Import at least {INSIGHTS_MIN_MONTHS} months of statements for recommendations"
 
 
 def fee_kinds(description: str) -> set[FeeKind]:

@@ -135,11 +135,49 @@ def test_the_band_is_ten_percent_of_the_lowest_rounded_half_up(
 
 
 def test_a_month_keeps_its_largest_charge_and_ties_go_to_the_lowest_id() -> None:
-    small = Charge(3, date(2026, 11, 2), "A", 500, 1)
+    small = Charge(3, date(2026, 11, 2), "A", 860, 1)  # within the band below 900
     large = Charge(5, date(2026, 11, 9), "B", 900, 1)
     twin = Charge(4, date(2026, 11, 20), "C", 900, 1)
     other = Charge(6, date(2026, 10, 1), "D", 100, 1)
     assert monthly_charges([small, large, twin, other]) == {"2026-11": twin, "2026-10": other}
+
+
+def test_a_larger_one_off_beside_the_regular_charge_is_ignored() -> None:
+    regular = Charge(3, date(2026, 11, 2), "A", 1699, 1)
+    one_off = Charge(5, date(2026, 11, 9), "B", 6000, 1)
+    twin = Charge(4, date(2026, 11, 12), "C", 1699, 1)
+    assert monthly_charges([one_off, regular, twin]) == {"2026-11": regular}
+
+
+def test_a_one_off_in_the_selected_month_does_not_change_the_subscription_cost() -> None:
+    prices = _series(_flat("2026-08", "2026-11", 1699))
+    one_off = Charge(99, date(2026, 11, 20), "EXAMPLE STREAM", 5000, 7)
+    sub = find_subscription("EXAMPLE STREAM", [*prices, one_off], "2026-11", date(2026, 5, 5))
+    assert sub is not None
+    assert sub.monthly_minor == 1699
+
+
+def test_a_spike_that_fell_back_is_not_a_price_rise() -> None:
+    prices = {**_flat("2026-05", "2026-09", 1699), "2026-10": 4000, "2026-11": 1750}
+    assert find_price_rise("EXAMPLE STREAM", _series(prices), "2026-11") is None
+
+
+def test_a_one_off_in_the_selected_month_is_not_a_price_rise() -> None:
+    regular = _series(_flat("2026-05", "2026-11", 1699))
+    one_off = Charge(99, date(2026, 11, 20), "EXAMPLE STREAM", 6000, 7)
+    assert find_price_rise("EXAMPLE STREAM", [*regular, one_off], "2026-11") is None
+
+
+def test_an_earlier_rise_is_still_found_behind_a_later_spike() -> None:
+    prices = {
+        **_flat("2026-03", "2026-05", 1699),
+        **_flat("2026-06", "2026-08", 1899),
+        "2026-09": 6000,
+        **_flat("2026-10", "2026-11", 1899),
+    }
+    rise = find_price_rise("EXAMPLE STREAM", _series(prices), "2026-11")
+    assert rise is not None
+    assert (rise.month, rise.before_minor, rise.now_minor) == ("2026-06", 1699, 1899)
 
 
 def test_three_of_four_months_is_recurring() -> None:

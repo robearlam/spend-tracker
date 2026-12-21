@@ -7,7 +7,6 @@ from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from spend_tracker.domain.errors import SpendTrackerError, TransactionNotFoundError
-from spend_tracker.domain.thresholds import REVIEW_PAGE_SIZE
 from spend_tracker.services import imports, review
 from spend_tracker.services.session import Session
 from spend_tracker.web.dependencies import SessionDep
@@ -61,13 +60,9 @@ def review_page(
     )
 
 
-def _list_state(before: int, page: int, result: review.CardResult) -> str:
-    """What the list needs once a card has left: nothing, the empty state, or a pointer onward.
-
-    ``before`` is how many cards were waiting before the save. The page held ``min(50, ...)`` of
-    them; if the card that left was the last one on it, the page is done."""
-    on_page = max(0, min(REVIEW_PAGE_SIZE, before - (page - 1) * REVIEW_PAGE_SIZE))
-    if on_page > 1:
+def _list_state(left_on_page: int, result: review.CardResult) -> str:
+    """What the list needs once cards have left: nothing, the empty state, or a pointer onward."""
+    if left_on_page > 0:
         return ""
     return "empty" if result.remaining == 0 else "reload"
 
@@ -91,7 +86,7 @@ def review_save(
     # (``note_included``): then an empty note means "clear it", and no field at all "keep it".
     note = (note or "") if note_included is not None else note
     chosen = _id_or_none(category_id)
-    before = review.unreviewed_count(session)
+    snapshot = review.page_snapshot(session, page_number)
     try:
         result = review.update_card(
             session,
@@ -124,6 +119,12 @@ def review_save(
     if not result.reviewed:
         card = review.review_card(session, settings.currency, transaction_id)
         return _render_card(request, session, card, settings, page_number, None)
+    siblings = review.sibling_changes(session, snapshot, transaction_id)
+    others = [id_ for id_ in snapshot.ids if id_ != transaction_id]
+    left_on_page = len(others) - len(siblings.removed)
+    changed_cards = [
+        review.review_card(session, settings.currency, id_) for id_ in siblings.changed
+    ]
     response = templates.TemplateResponse(
         request,
         "review/_reviewed.html",
@@ -131,7 +132,12 @@ def review_save(
             "summary": result.summary,
             "transaction_id": transaction_id,
             "currency": settings.currency,
-            "list_state": _list_state(before, page_number, result),
+            "date_format": settings.date_format,
+            "page_number": page_number,
+            "removed_ids": siblings.removed,
+            "changed_cards": changed_cards,
+            "reload_url": _page_url(page_number),
+            "list_state": _list_state(left_on_page, result),
         },
     )
     response.headers["HX-Trigger"] = json.dumps({"review-changed": {"count": result.remaining}})

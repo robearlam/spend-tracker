@@ -124,6 +124,15 @@ def test_under_three_months_the_message_shows_and_with_three_it_does_not(
     assert elements_with_testid(html, "recommendation")
 
 
+def test_the_savings_say_which_twelve_months_they_cover(with_fees: Site) -> None:
+    html = _page(with_fees)
+    [card] = elements_with_testid(html, "recommendation")
+    assert card.child_text("recommendation-saving") == "$42.18/year"
+    assert "estimated saving, 12 months to November 2026" in card.text
+    assert elements_with_testid(html, "insights-total")[0].text == "$42.18/year"
+    assert "12 months to November 2026" in visible_text(html).split("Potential saving", 1)[1]
+
+
 def test_each_linked_transaction_opens_the_transactions_page_for_its_own_month(
     with_fees: Site,
 ) -> None:

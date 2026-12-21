@@ -29,15 +29,18 @@
     {% endif %}
   </div>
 
-  {% if listing.items and pager.page_count > 1 %}
-  {% set step = "btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10" %}
-  <nav class="flex items-center justify-between gap-3 text-sm text-ui-muted" aria-label="Pages">
-    <span class="tabular-nums" data-testid="range">{{ pager.first }}–{{ pager.last }} of {{ "{:,}".format(pager.total) }}</span>
-    <span class="flex gap-2">
-      {% if pager.page > 1 %}<a href="{{ page_url(pager.page - 1) }}" rel="prev" class="{{ step }}">Previous</a>{% endif %}
-      {% if pager.page < pager.page_count %}<a href="{{ page_url(pager.page + 1) }}" rel="next" class="{{ step }}">Next</a>{% endif %}
-    </span>
-  </nav>
-  {% endif %}
+  {#- Always present, so a save can blank a stale pager out of band. -#}
+  <div id="review-pager" data-testid="review-pager">
+    {% if listing.items and pager.page_count > 1 %}
+    {% set step = "btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10" %}
+    <nav class="flex items-center justify-between gap-3 text-sm text-ui-muted" aria-label="Pages">
+      <span class="tabular-nums" data-testid="range">{{ pager.first }}–{{ pager.last }} of {{ "{:,}".format(pager.total) }}</span>
+      <span class="flex gap-2">
+        {% if pager.page > 1 %}<a href="{{ page_url(pager.page - 1) }}" rel="prev" class="{{ step }}">Previous</a>{% endif %}
+        {% if pager.page < pager.page_count %}<a href="{{ page_url(pager.page + 1) }}" rel="next" class="{{ step }}">Next</a>{% endif %}
+      </span>
+    </nav>
+    {% endif %}
+  </div>
 </div>
 {% endblock %}

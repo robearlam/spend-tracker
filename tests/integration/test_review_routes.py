@@ -2,13 +2,14 @@
 
 import json
 import re
+from datetime import UTC, datetime
 
 import pytest
 from fastapi import FastAPI
 from httpx import Response
 from sqlalchemy import update
 
-from spend_tracker.db.models import Transaction
+from spend_tracker.db.models import Flag, Transaction
 from tests.support.builders import Builders
 from tests.support.html import (
     element_ids,
@@ -601,6 +602,166 @@ def test_a_note_saved_here_shows_in_the_transactions_list_and_on_the_dashboard(
     [row] = started.transactions("2026-11")
     assert row.note == "big family shop"
     assert "big family shop" in visible_text(started.client.get("/dashboard").text)
+
+
+TWINS = [
+    ("2026-11-03", "ACME WIDGETS PTY", "45.00"),
+    ("2026-11-05", "ACME WIDGETS PTY", "12.50"),
+    ("2026-11-09", "BOLT AND NUT CO", "8.20"),
+]
+
+
+def _add_flag(site: Site, transaction_id: str, code: str, params: dict[str, int | str]) -> None:
+    app = site.client.app
+    assert isinstance(app, FastAPI)
+    with app.state.session_factory() as session:
+        session.add(
+            Flag(
+                transaction_id=int(transaction_id),
+                code=code,
+                params=params,
+                created_at=datetime(2026, 12, 1, tzinfo=UTC),
+            )
+        )
+        session.commit()
+
+
+def _teach(site: Site, target: TxRow, **extra: str) -> Response:
+    data = {
+        "category_id": _category_value(site, "Shopping"),
+        "remember_rule": "on",
+        "rule_keyword": target.merchant,
+        **extra,
+    }
+    return _post(site, f"/review/{target.id}", data, htmx=True)
+
+
+def test_an_unknown_flag_code_does_not_break_the_page(started: Site, builders: Builders) -> None:
+    builders.import_rows(UNKNOWN)
+    target = _card(started, "GADGET HUT 77")
+    _add_flag(started, target.id, "legacy_code", {})
+
+    response = started.client.get("/review")
+
+    assert response.status_code == 200
+    assert "GADGET HUT 77" in visible_text(response.text)
+    assert len(elements_with_testid(response.text, "review-card")) == 3
+
+
+def test_always_categorise_removes_the_twin_card_without_a_reload(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows(TWINS)
+    twins = [i for i in started.review_items() if i.description == "ACME WIDGETS PTY"]
+    saved, twin = twins
+
+    response = _teach(started, saved)
+
+    assert f'<div id="review-card-{twin.id}" hx-swap-oob="delete"></div>' in response.text
+    assert started.review_count() == 1
+    assert json.loads(response.headers["HX-Trigger"]) == {"review-changed": {"count": 1}}
+    assert _post(started, f"/review/{twin.id}", {"reviewed": "1"}, htmx=True).status_code == 404
+    assert 'id="review-list"' not in response.text  # BOLT AND NUT CO is still on the page
+
+
+def test_a_sibling_with_another_flag_is_re_rendered_with_its_new_category(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows(TWINS)
+    saved, twin = [i for i in started.review_items() if i.description == "ACME WIDGETS PTY"]
+    _add_flag(started, twin.id, "new_merchant", {"threshold_minor": 15000})
+
+    response = _teach(started, saved)
+
+    assert 'hx-swap-oob="delete"' not in response.text
+    [card] = elements_with_testid(response.text, "review-card")
+    assert card.attrs["id"] == f"review-card-{twin.id}"
+    assert card.attrs["hx-swap-oob"] == "true"
+    assert card.child_text("category") == "Shopping"
+    assert started.review_count() == 2
+
+
+def test_the_twin_going_too_empties_the_list_and_the_pager(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows(TWINS[:2])
+    saved, _ = started.review_items()
+
+    response = _teach(started, saved)
+
+    assert 'id="review-list" hx-swap-oob="true"' in response.text
+    assert "All caught up" in visible_text(response.text)
+    assert 'id="review-pager"' in response.text
+    assert 'data-testid="review-pager" hx-swap-oob="true"></div>' in response.text
+
+
+def _fifty_one() -> list[tuple[str, str, str]]:
+    return [
+        (f"2026-11-{1 + index % 28:02d}", f"UNKNOWN SHOP {index:03d}", "5.00")
+        for index in range(51)
+    ]
+
+
+def test_the_reload_note_on_page_two_points_at_page_two_and_blanks_the_pager(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows(_fifty_one())
+    last = started.client.get("/review?page=2").text
+    target_id = elements_with_testid(last, "review-card")[0].attrs["data-id"]
+
+    response = _post(started, f"/review/{target_id}", {"reviewed": "1", "page": "2"}, htmx=True)
+
+    assert link_href(response.text, "Reload") == "/review?page=2"
+    assert 'id="review-pager" data-testid="review-pager" hx-swap-oob="true"></div>' in (
+        response.text
+    )
+
+
+def test_the_reload_note_on_page_one_points_at_page_one(started: Site, builders: Builders) -> None:
+    # Fifty cards of one merchant fill page 1; one older card of another is left for page 2.
+    rows = [
+        (f"2026-11-{1 + index % 28:02d}", "ACME WIDGETS PTY", f"{5 + index}.00")
+        for index in range(50)
+    ]
+    builders.import_rows([*rows, ("2026-10-01", "BOLT AND NUT CO", "8.20")])
+    first = started.review_items()[0]
+    assert first.description == "ACME WIDGETS PTY"
+
+    response = _teach(started, first, page="1")
+
+    assert link_href(response.text, "Reload") == "/review"
+    assert response.text.count('hx-swap-oob="delete"') == 49
+    assert 'id="review-pager" data-testid="review-pager" hx-swap-oob="true"></div>' in (
+        response.text
+    )
+    assert started.review_count() == 1
+
+
+def test_a_normal_get_still_shows_the_pager_and_a_plain_post_still_redirects(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows(_fifty_one())
+
+    html = started.client.get("/review").text
+
+    [pager] = elements_with_testid(html, "review-pager")
+    assert "Next" in pager.text
+    assert elements_with_testid(html, "range")
+    target = _card(started, "UNKNOWN SHOP 000")
+    plain = _post(started, f"/review/{target.id}", {"reviewed": "1"})
+    assert (plain.status_code, plain.headers["location"]) == (303, "/review")
+
+
+def test_an_edit_to_a_repayment_takes_the_card_and_the_badge_away(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows(UNKNOWN)
+    row = next(r for r in started.transactions() if r.description == "GADGET HUT 77")
+
+    started.edit_transaction(row, kind="Repayment")
+
+    assert "GADGET HUT 77" not in [i.description for i in started.review_items()]
+    assert started.review_count() == 2
 
 
 def test_teaching_a_merchant_from_the_edit_drawer_clears_its_cards(

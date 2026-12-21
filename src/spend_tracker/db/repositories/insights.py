@@ -18,7 +18,6 @@ class FeeRow:
     description: str  # the printed (original) description
     amount_minor: int
     type: str
-    in_fee_category: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,7 +194,6 @@ def fee_candidates(
             Transaction.original_description,
             Transaction.amount_minor,
             Transaction.type,
-            Transaction.category_id,
         )
         .where(
             and_(Transaction.date >= first, Transaction.date < after),
@@ -211,7 +209,6 @@ def fee_candidates(
             description=str(row[2]),
             amount_minor=int(row[3]),
             type=str(row[4]),
-            in_fee_category=fees_category_id is not None and row[5] == fees_category_id,
         )
         for row in rows
     ]

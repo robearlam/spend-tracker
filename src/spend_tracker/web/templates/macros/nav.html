@@ -45,6 +45,8 @@
 {#- The navigation list. `labels` is "responsive" (labels from lg up) or "always". -#}
 {#- The amber count of flagged payments on the Review item. White on amber is the one allowed
     exception to "colours from tokens"; below lg (icon-only sidebar) it sits over the icon's corner. -#}
+{#- The badge's `text-[10px]` is deliberate: there is no 10px token (the smallest, `--text-xs`, is
+    12px) and 12px would overflow the 16px badge. Both badge macros keep it. -#}
 {% macro review_badge(count, labels="always") -%}
 <span data-testid="review-count" class="grid h-5 min-w-5 place-items-center rounded-full bg-ui-warning px-1.5 text-xs font-bold leading-none text-white tabular-nums {{ 'ml-auto max-lg:absolute max-lg:right-0.5 max-lg:top-0.5 max-lg:ml-0 max-lg:h-4 max-lg:min-w-4 max-lg:px-1 max-lg:text-[10px]' if labels == 'responsive' else 'ml-auto' }}">{{ count }}</span>
 {%- endmacro %}

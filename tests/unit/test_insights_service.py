@@ -409,6 +409,75 @@ def test_a_price_rise_has_a_line_and_marks_the_subscription(
     assert report.total_saving_minor == 2400
 
 
+def _rise_in_a_callout(seed: Seeder) -> None:
+    long_run = ("2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10")
+    _monthly(seed, "EXAMPLE STREAM", 1699, long_run)
+    _monthly(seed, "EXAMPLE STREAM", 1899, ("2026-11",))
+    _monthly(seed, "EXAMPLE MUSIC", 1399, ("2026-05", *MONTHS))
+
+
+def test_a_price_rise_inside_a_callout_is_not_counted_twice(
+    seed: Seeder, db_session: Session
+) -> None:
+    _rise_in_a_callout(seed)
+    report = _report(db_session)
+    category_id = db_session.scalars(
+        select(Category.id).where(Category.name == "Subscriptions")
+    ).one()
+    assert sorted(item.recommendation.key for item in report.items) == sorted(
+        ["audit", f"category:{category_id}"]
+    )
+    assert report.total_saving_minor == (1899 + 1399) * 12
+    assert report.total_saving_minor == sum(
+        item.recommendation.saving_minor or 0 for item in report.items
+    )
+    [line] = report.price_rises
+    assert line.merchant == "EXAMPLE STREAM"
+    assert (
+        next(s for s in report.subscriptions if s.merchant == "EXAMPLE STREAM").rise_percent == 12
+    )
+
+
+def test_a_rise_hidden_by_a_callout_comes_back_once_its_subscription_is_dismissed(
+    seed: Seeder, db_session: Session
+) -> None:
+    _rise_in_a_callout(seed)
+    insights.dismiss(db_session, "subscriptions", "EXAMPLE STREAM", "2026-11")
+    report = _report(db_session)
+    rise = next(item for item in report.items if item.recommendation.kind == "price_rise")
+    assert rise.recommendation.saving_minor == 2400
+    assert report.total_saving_minor == sum(
+        item.recommendation.saving_minor or 0 for item in report.items
+    )
+    insights.dismiss(db_session, "price_rise", "EXAMPLE STREAM", "2026-11")
+    assert all(item.recommendation.kind != "price_rise" for item in _report(db_session).items)
+
+
+def test_the_fees_entry_has_a_stable_key_and_can_be_dismissed_and_restored(
+    seed: Seeder, db_session: Session
+) -> None:
+    for month in ("2026-09", "2026-10", "2026-11"):
+        seed.add(f"{month}-03", 5000, "EXAMPLE FRESHWAY 3021")
+    seed.add("2026-11-15", 4218, "INTEREST CHARGED", category="Fees & Interest")
+    [item] = [i for i in _report(db_session).items if i.recommendation.kind == "fees"]
+    assert item.recommendation.key == "fees"
+
+    insights.dismiss(db_session, "fees", "fees", "2026-11")
+    assert not [i for i in _report(db_session).items if i.recommendation.kind == "fees"]
+
+    insights.undismiss(db_session, "fees", "fees")
+    assert [
+        i.recommendation.key for i in _report(db_session).items if i.recommendation.key == "fees"
+    ]
+
+
+def test_the_history_note_is_on_the_report(seed: Seeder, db_session: Session) -> None:
+    seed.add("2026-11-05", 1699, "EXAMPLE STREAM", category="Subscriptions")
+    assert _report(db_session).history_note == (
+        "Import at least 3 months of statements for recommendations"
+    )
+
+
 def test_one_month_of_data_shows_the_note_and_no_audit(seed: Seeder, db_session: Session) -> None:
     seed.add("2026-11-05", 1699, "EXAMPLE STREAM", category="Subscriptions")
     report = _report(db_session)
