@@ -1,0 +1,74 @@
+"""Queries behind the Insights page. Reads only; each narrows by a date range in SQL."""
+
+import datetime as dt
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy.orm import Session
+
+from spend_tracker.db.models import Transaction
+from spend_tracker.domain.transaction_type import TransactionType
+
+
+@dataclass(frozen=True, slots=True)
+class FeeRow:
+    id: int
+    date: dt.date
+    description: str  # the printed (original) description
+    amount_minor: int
+    type: str
+    in_fee_category: bool
+
+
+def months_with_data_until(session: Session, after: dt.date) -> int:
+    """How many distinct calendar months before ``after`` (exclusive) hold a transaction."""
+    month = func.strftime("%Y-%m", Transaction.date)
+    count = session.scalar(select(func.count(func.distinct(month))).where(Transaction.date < after))
+    return int(count or 0)
+
+
+def fee_candidates(
+    session: Session,
+    first: dt.date,
+    after: dt.date,
+    keywords: Sequence[str],
+    fees_category_id: int | None,
+) -> list[FeeRow]:
+    """Purchases and refunds in ``[first, after)`` that are in the fees category (when it exists)
+    or whose printed description holds one of the keywords (case-insensitive), oldest first."""
+    matches: list[ColumnElement[bool]] = [
+        func.upper(Transaction.original_description).contains(word.upper(), autoescape=True)
+        for word in keywords
+    ]
+    if fees_category_id is not None:
+        matches.append(Transaction.category_id == fees_category_id)
+    if not matches:
+        return []
+    rows = session.execute(
+        select(
+            Transaction.id,
+            Transaction.date,
+            Transaction.original_description,
+            Transaction.amount_minor,
+            Transaction.type,
+            Transaction.category_id,
+        )
+        .where(
+            and_(Transaction.date >= first, Transaction.date < after),
+            Transaction.type.in_((TransactionType.PURCHASE, TransactionType.REFUND)),
+            or_(*matches),
+        )
+        .order_by(Transaction.date, Transaction.id)
+    )
+    return [
+        FeeRow(
+            id=int(row[0]),
+            date=row[1],
+            description=str(row[2]),
+            amount_minor=int(row[3]),
+            type=str(row[4]),
+            in_fee_category=fees_category_id is not None and row[5] == fees_category_id,
+        )
+        for row in rows
+    ]

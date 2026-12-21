@@ -44,6 +44,8 @@ DELIVERED = {
     "review": "/review",  # the history, plus payments no rule could categorise
     "review-phone": "/review",  # the same, as stacked cards
     "review-empty": "/review",  # nothing imported, so nothing to review
+    "insights": "/insights",  # the history, plus an interest charge in the latest month
+    "insights-phone": "/insights",  # the same, as a single column
 }
 
 # Screens that need a logged-in session first.
@@ -80,11 +82,12 @@ BUSY_NOVEMBER = [
 # Screens that also need the barber the mockups show (taught to the app for "categories").
 NEEDS_BARBER = {"transaction-edit", "categories"}
 
+# Screens that show the Insights page: the history plus an interest charge (date, text, amount).
+NEEDS_FEES = {"insights", "insights-phone"}
+INTEREST_CHARGE = ("2026-11-26", "INTEREST CHARGED", "42.18")
+
 # Screens still to build: mockup name -> the feature that delivers it.
-PENDING = {
-    "insights": "F7 insights",
-    "insights-phone": "F7 insights",
-}
+PENDING: dict[str, str] = {}
 
 SCREENS = [
     *(pytest.param(name, id=name) for name in DELIVERED),
@@ -142,6 +145,16 @@ def _seed_flags(live_app: FastAPI, tmp_path: Path) -> None:
     builders = Builders(site, directory)
     builders.seed_design_dataset()
     builders.import_rows(FLAGGED_PAYMENTS)
+
+
+def _seed_fees(live_app: FastAPI, tmp_path: Path) -> None:
+    """The history, plus an interest charge in November, so the Insights page has a card."""
+    site = Site(TestClient(live_app), _no_app_factory, FakeClock(), tmp_path / "data")
+    directory = tmp_path / "seed"
+    directory.mkdir()
+    builders = Builders(site, directory)
+    builders.seed_design_dataset()
+    builders.import_rows([INTEREST_CHARGE])
 
 
 def _seed_busy_month(live_app: FastAPI, tmp_path: Path) -> None:
@@ -213,6 +226,10 @@ def test_screen(name: str, page: Page, live_app: FastAPI, tmp_path: Path) -> Non
             page.goto(DELIVERED[name])
     elif name in NEEDS_FLAGS:
         _seed_flags(live_app, tmp_path)
+        log_in_existing(page)
+        page.goto(DELIVERED[name])
+    elif name in NEEDS_FEES:
+        _seed_fees(live_app, tmp_path)
         log_in_existing(page)
         page.goto(DELIVERED[name])
     elif name in NEEDS_BUSY_MONTH:

@@ -534,7 +534,7 @@ task = "T021"
 id = "AT-066"
 title = "F7: fees and interest with the pay-in-full tip"
 path = "tests/acceptance/test_f07_insights.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T020"
 
@@ -542,7 +542,7 @@ task = "T020"
 id = "AT-067"
 title = "F7: under three months of data limits the recommendations"
 path = "tests/acceptance/test_f07_insights.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T020"
 
@@ -582,7 +582,7 @@ task = "T024"
 id = "AT-072"
 title = "F7: insights show amounts in the account currency"
 path = "tests/acceptance/test_f07_insights.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T020"
 

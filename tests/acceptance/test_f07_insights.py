@@ -109,7 +109,6 @@ def test_f07_frequent_small_purchases(site: Site, builders: Builders) -> None:
     assert "Halving that would save about $660/year" in text
 
 
-@pytest.mark.skip(reason=PENDING_RULES)
 def test_f07_fees_and_interest_with_the_pay_in_full_tip(site: Site, builders: Builders) -> None:
     """PRD F7: `INTEREST CHARGED 42.18` this month -> fees recommendation with the tip."""
     site.start()
@@ -119,7 +118,6 @@ def test_f07_fees_and_interest_with_the_pay_in_full_tip(site: Site, builders: Bu
     assert "in full" in fees.text.lower()
 
 
-@pytest.mark.skip(reason=PENDING_RULES)
 def test_f07_less_than_three_months_of_data_limits_the_recommendations(
     site: Site, builders: Builders
 ) -> None:
@@ -208,7 +206,6 @@ def test_f07_dismissed_subscription_returns_only_when_its_price_changes(
     assert "SPOTIFY" in site.insights("2027-01").text.upper()
 
 
-@pytest.mark.skip(reason=PENDING_RULES)
 def test_f07_insights_show_amounts_in_the_account_currency(site: Site, builders: Builders) -> None:
     """PRD F1 (insights): currency GBP -> amounts shown with £ on the Insights page too."""
     site.start(currency="GBP")

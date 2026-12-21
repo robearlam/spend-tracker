@@ -76,6 +76,63 @@ RECURRING_GAP_DAYS_MAX = 35
 # charge by more than this many percent.
 PRICE_CHANGE_PERCENT = 10
 
+# PRD Feature 7: a purchase is a fee or interest charge when its description holds one of these
+# words (case-insensitive), whatever its category.
+FEE_KEYWORDS = (
+    "INTEREST",
+    "LATE FEE",
+    "OVERLIMIT",
+    "FOREIGN TRANSACTION FEE",
+    "INTL TRANSACTION FEE",
+    "CASH ADVANCE",
+)
+
+# PRD Feature 7: the fees saving is the total of this many months, ending at the selected one.
+FEES_WINDOW_MONTHS = 12
+
+# PRD Feature 7: recommendations that need history wait for this many calendar months of data.
+INSIGHTS_MIN_MONTHS = 3
+
+# Used by T021 to T023 (not wired yet). PRD Feature 7: category creep is flagged when the month is
+# this many percent above the 12-month average ...
+CREEP_PERCENT = 20
+
+# ... and this much above it, in hundredths.
+CREEP_MIN_MINOR = 2000
+
+# PRD Feature 7: the subscriptions audit looks at this many months ...
+SUBSCRIPTION_WINDOW_MONTHS = 4
+
+# ... for payments that appear in at least this many of them ...
+SUBSCRIPTION_MIN_MONTHS = 3
+
+# ... with amounts within this many percent of each other.
+SUBSCRIPTION_AMOUNT_TOLERANCE_PERCENT = 10
+
+# PRD Feature 7: a subscription is new when it first appeared within this many months.
+SUBSCRIPTION_NEW_MONTHS = 3
+
+# PRD Feature 7: frequent small purchases: at least this many at one merchant in the month ...
+SMALL_PURCHASE_MIN_COUNT = 8
+
+# ... each at most this much, in hundredths.
+SMALL_PURCHASE_MAX_MINOR = 2500
+
+# PRD Feature 7: the biggest risers list this many categories ...
+RISER_COUNT = 3
+
+# ... each up at least this much on the previous month, in hundredths.
+RISER_MIN_INCREASE_MINOR = 3000
+
+# PRD Feature 7: a suggested budget is this many percent below the average ...
+BUDGET_SUGGEST_PERCENT_BELOW = 10
+
+# ... of this many months ...
+BUDGET_SUGGEST_AVERAGE_MONTHS = 3
+
+# ... rounded to a multiple of this much, in hundredths.
+BUDGET_ROUND_MINOR = 1000
+
 # PRD Feature 6: the dashboard's top merchants card lists this many merchants.
 TOP_MERCHANTS = 10
 

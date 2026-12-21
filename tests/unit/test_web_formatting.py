@@ -4,8 +4,16 @@ from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 
+from spend_tracker.web.formatting import (
+    compact_money,
+    day_heading,
+    insight_text,
+    money,
+    month_label,
+    percent,
+    time_utc,
+)
 from spend_tracker.web.formatting import date as date_filter
-from spend_tracker.web.formatting import day_heading, money, month_label, percent, time_utc
 from spend_tracker.web.templating import templates
 
 
@@ -81,6 +89,53 @@ def test_percent_shows_tenths_with_one_decimal(tenths: int, shown: str) -> None:
 )
 def test_time_utc_shows_the_time_of_day_in_utc(moment: datetime, shown: str) -> None:
     assert time_utc(moment) == shown
+
+
+@pytest.mark.parametrize(
+    ("amount_minor", "currency", "shown"),
+    [
+        (108000, "AUD", "$1,080"),
+        (9000, "AUD", "$90"),
+        (63000, "AUD", "$630"),
+        (37176, "AUD", "$371.76"),
+        (4218, "GBP", "£42.18"),
+        (5000, "GBP", "£50"),
+        (123456, "JPY", "¥1,235"),
+        (-108000, "AUD", "\u2212$1,080"),
+        (-37176, "AUD", "\u2212$371.76"),
+        (0, "AUD", "$0"),
+    ],
+)
+def test_compact_money_drops_cents_only_from_whole_amounts(
+    amount_minor: int, currency: str, shown: str
+) -> None:
+    assert compact_money(amount_minor, currency) == shown
+
+
+def test_insight_text_fills_full_and_compact_amounts() -> None:
+    text = "Paid {a} and {b:compact} and {c:compact}"
+    assert insight_text(text, {"a": 4218, "b": 9000, "c": 37176}, "AUD") == (
+        "Paid $42.18 and $90 and $371.76"
+    )
+
+
+def test_insight_text_takes_the_amounts_as_pairs() -> None:
+    assert insight_text("{x}", (("x", 500),), "GBP") == "£5.00"
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Nothing to fill", "{unknown}", "stray { brace", "{x.real}", "{x[0]}", "{x:bogus}", "{}"],
+)
+def test_insight_text_leaves_unfillable_text_unchanged(text: str) -> None:
+    assert insight_text(text, {"x": 100}, "AUD") == text
+
+
+def test_the_insight_filters_are_registered() -> None:
+    template = templates.env.from_string(
+        "{{ 108000 | compact_money('AUD') }} {{ 'Paid {x}' | insight_text(pairs, 'AUD') }}"
+    )
+    assert template.render(pairs=(("x", 4218),)) == "$1,080 Paid $42.18"
 
 
 def test_the_filters_are_registered_on_the_template_environment() -> None:

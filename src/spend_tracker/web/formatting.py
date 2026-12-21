@@ -5,6 +5,9 @@ Templates never format these by hand: ``{{ amount_minor | money(currency) }}``,
 """
 
 import datetime as dt
+import string
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import replace
 
 from spend_tracker.domain.currencies import get_currency
 from spend_tracker.domain.dates import format_date
@@ -45,6 +48,51 @@ def day_heading(day: dt.date) -> str:
 def money(amount_minor: int, currency_code: str) -> str:
     """``5500`` in AUD is ``$55.00``; the amount is hundredths, whatever the currency."""
     return format_money(amount_minor, get_currency(currency_code))
+
+
+def compact_money(amount_minor: int, currency_code: str) -> str:
+    """Whole amounts without cents (``$1,080``), others with them (``$371.76``).
+
+    A zero-decimal currency always shows whole units, as ``money`` does.
+    """
+    currency = get_currency(currency_code)
+    if amount_minor % 100 == 0 and currency.decimals != 0:
+        return format_money(amount_minor, replace(currency, decimals=0))
+    return format_money(amount_minor, currency)
+
+
+class _InsightFormatter(string.Formatter):
+    """Fills ``{name}`` and ``{name:compact}`` from plain names only: no attributes, no indexes."""
+
+    def __init__(self, currency_code: str) -> None:
+        super().__init__()
+        self._currency_code = currency_code
+
+    def get_field(
+        self, field_name: str, args: Sequence[object], kwargs: Mapping[str, object]
+    ) -> tuple[object, str]:
+        return self.get_value(field_name, args, kwargs), field_name
+
+    def format_field(self, value: object, format_spec: str) -> str:
+        if not isinstance(value, int):
+            raise TypeError("insight amounts are integers")
+        if format_spec == "compact":
+            return compact_money(value, self._currency_code)
+        if format_spec:
+            raise ValueError("unknown insight format")
+        return money(value, self._currency_code)
+
+
+def insight_text(
+    text: str, amounts: Mapping[str, int] | Iterable[tuple[str, int]], currency_code: str
+) -> str:
+    """A recommendation's text with its amounts filled in: ``{x}`` as ``money``, ``{x:compact}``
+    as ``compact_money``. Text that cannot be filled (an unknown name, stray braces) is returned
+    as it is rather than failing the page."""
+    try:
+        return _InsightFormatter(currency_code).vformat(text, (), dict(amounts))
+    except (KeyError, IndexError, ValueError, TypeError):
+        return text
 
 
 def percent(tenths: int) -> str:
