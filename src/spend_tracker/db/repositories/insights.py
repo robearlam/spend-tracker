@@ -4,7 +4,7 @@ import datetime as dt
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from spend_tracker.db.models import Transaction
@@ -19,6 +19,72 @@ class FeeRow:
     amount_minor: int
     type: str
     in_fee_category: bool
+
+
+@dataclass(frozen=True, slots=True)
+class SpendRow:
+    id: int
+    date: dt.date
+    description: str  # the printed (original) description
+    amount_minor: int
+    type: str
+    category_id: int
+    merchant: str
+
+
+def merchant_spend_by_month(
+    session: Session, first: dt.date, after: dt.date
+) -> list[tuple[str, str, int]]:
+    """``(YYYY-MM, merchant, spend)``: purchases minus refunds per month and merchant in
+    ``[first, after)``. Repayments never count."""
+    month = func.strftime("%Y-%m", Transaction.date)
+    spend = func.sum(
+        case(
+            (Transaction.type == TransactionType.PURCHASE, Transaction.amount_minor),
+            else_=-Transaction.amount_minor,
+        )
+    )
+    rows = session.execute(
+        select(month, Transaction.merchant, spend)
+        .where(
+            and_(Transaction.date >= first, Transaction.date < after),
+            Transaction.type.in_((TransactionType.PURCHASE, TransactionType.REFUND)),
+        )
+        .group_by(month, Transaction.merchant)
+    )
+    return [(str(row[0]), str(row[1]), int(row[2])) for row in rows]
+
+
+def month_spending(session: Session, first: dt.date, after: dt.date) -> list[SpendRow]:
+    """The purchases and refunds in ``[first, after)``, oldest first."""
+    rows = session.execute(
+        select(
+            Transaction.id,
+            Transaction.date,
+            Transaction.original_description,
+            Transaction.amount_minor,
+            Transaction.type,
+            Transaction.category_id,
+            Transaction.merchant,
+        )
+        .where(
+            and_(Transaction.date >= first, Transaction.date < after),
+            Transaction.type.in_((TransactionType.PURCHASE, TransactionType.REFUND)),
+        )
+        .order_by(Transaction.date, Transaction.id)
+    )
+    return [
+        SpendRow(
+            id=int(row[0]),
+            date=row[1],
+            description=str(row[2]),
+            amount_minor=int(row[3]),
+            type=str(row[4]),
+            category_id=int(row[5]),
+            merchant=str(row[6]),
+        )
+        for row in rows
+    ]
 
 
 def months_with_data_until(session: Session, after: dt.date) -> int:

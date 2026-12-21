@@ -1,0 +1,23 @@
+{% from "macros/icons.html" import icon %}
+
+{#- The "Above your usual" card. `report.above_usual` lists the categories above their 12-month
+    average; `currency` comes from the route. Rows are not `recommendation`s: the ranked list
+    above already holds the same categories with their savings. -#}
+<section class="rounded-lg border border-ui-border bg-ui-surface p-4 shadow-sm md:px-6 md:py-5" aria-labelledby="above-usual-heading">
+  <div class="mb-4 flex items-center justify-between"><h2 id="above-usual-heading" class="text-md font-bold">Above your usual</h2><span class="text-sm text-ui-muted">vs 12-month average</span></div>
+  {% if not report.above_usual %}
+  <p class="text-ui-muted">No categories are above their usual this month.</p>
+  {% else %}
+  <div class="flex flex-col gap-3">
+    {% for each in report.above_usual %}
+    <div data-testid="above-usual" class="flex gap-3 rounded-md bg-ui-warning-soft p-4">
+      <span class="grid size-8 shrink-0 place-items-center rounded-full bg-ui-surface text-ui-warning">{{ icon("trend-up", 16) }}</span>
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-2"><span class="cat-dot cat-{{ each.colour_index }}"></span><b class="break-words">{{ each.title | insight_text(each.amounts, currency) }}</b></div>
+        <p class="mt-1 text-sm text-ui-muted">{{ each.detail | insight_text(each.amounts, currency) }}</p>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>

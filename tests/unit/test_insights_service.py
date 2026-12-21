@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from spend_tracker.db.models import Category, ImportBatch, Transaction
+from spend_tracker.db.repositories import insights as queries
 from spend_tracker.services import auth, insights
 from spend_tracker.services.insights import InsightsReport
 from spend_tracker.services.session import Session
@@ -231,3 +232,106 @@ def test_the_picker_ends_where_the_data_ends(seed: Seeder, db_session: Session) 
     earliest = _report(db_session, "2026-10").picker
     assert earliest is not None
     assert (earliest.previous, earliest.next) == (None, "2026-11")
+
+
+def _kinds(report: InsightsReport) -> list[str]:
+    return [str(item.recommendation.kind) for item in report.items]
+
+
+def _seed_creep(seed: Seeder) -> None:
+    for month in range(1, 11):
+        seed.add(f"2026-{month:02d}-10", 20000, "EXAMPLE DINER", category="Eating Out & Takeaway")
+    seed.add("2026-11-10", 29000, "EXAMPLE DINER", category="Eating Out & Takeaway")
+
+
+def test_history_rules_do_not_run_with_two_months(seed: Seeder, db_session: Session) -> None:
+    seed.add("2026-10-10", 20000, "EXAMPLE DINER", category="Eating Out & Takeaway")
+    for day in range(1, 21):
+        seed.add(f"2026-11-{day:02d}", 550, "EXAMPLE CAFE", category="Other")
+    seed.add("2026-11-25", 90000, "EXAMPLE DINER", category="Eating Out & Takeaway")
+    report = _report(db_session)
+    assert report.items == []
+    assert report.above_usual == []
+
+
+def test_creep_is_listed_with_its_transactions_and_saving(
+    seed: Seeder, db_session: Session
+) -> None:
+    _seed_creep(seed)
+    report = _report(db_session)
+    [item] = report.items
+    recommendation = item.recommendation
+    assert recommendation.kind == "creep"
+    assert recommendation.saving_minor == 9000 * 12
+    assert [each.month for each in item.transactions] == ["2026-11"]
+    assert [each.id for each in item.transactions] == list(recommendation.transaction_ids)
+    assert [each.name for each in report.above_usual] == ["Eating Out & Takeaway"]
+    assert report.total_saving_minor == recommendation.saving_minor
+
+
+def test_the_merchant_of_a_creeping_category_is_not_also_a_riser(
+    seed: Seeder, db_session: Session
+) -> None:
+    _seed_creep(seed)
+    assert _kinds(_report(db_session)) == ["creep"]
+
+
+def test_small_purchases_link_the_small_purchases_and_skip_the_riser(
+    seed: Seeder, db_session: Session
+) -> None:
+    for month in ("2026-08", "2026-09", "2026-10"):
+        seed.add(f"{month}-03", 3000, "EXAMPLE BOOKSHOP", category="Shopping")
+    for day in range(1, 21):
+        seed.add(f"2026-11-{day:02d}", 550, "EXAMPLE CAFE", category="Other")
+    report = _report(db_session)
+    assert _kinds(report) == ["small_purchases"]
+    [item] = report.items
+    assert len(item.transactions) == 20
+    assert item.recommendation.saving_minor == 66000
+
+
+def test_a_refund_in_a_riser_is_linked_with_a_negative_amount(
+    seed: Seeder, db_session: Session
+) -> None:
+    for month in ("2026-08", "2026-09", "2026-10"):
+        seed.add(f"{month}-03", 10000, "EXAMPLE BOOKSHOP", category="Shopping")
+        seed.add(f"{month}-04", 10000, "EXAMPLE STATIONERS", category="Shopping")
+    seed.add("2026-11-03", 17000, "EXAMPLE BOOKSHOP", category="Shopping")
+    seed.add("2026-11-04", 1000, "EXAMPLE BOOKSHOP", kind="refund", category="Shopping")
+    seed.add("2026-11-05", 4000, "EXAMPLE STATIONERS", category="Shopping")
+    report = _report(db_session)
+    [item] = report.items
+    assert item.recommendation.kind == "risers"
+    assert [each.amount_minor for each in item.transactions] == [17000, -1000]
+    assert item.recommendation.saving_minor == 6000 * 12
+
+
+def test_merchant_totals_net_refunds_and_ignore_repayments_and_other_months(
+    seed: Seeder, db_session: Session
+) -> None:
+    seed.add("2026-09-03", 10000, "EXAMPLE SHOP")
+    seed.add("2026-09-04", 2000, "EXAMPLE SHOP", kind="refund")
+    seed.add("2026-09-05", 99999, "EXAMPLE SHOP", kind="repayment")
+    seed.add("2026-10-03", 5000, "EXAMPLE SHOP")
+    totals = queries.merchant_spend_by_month(db_session, date(2026, 9, 1), date(2026, 10, 1))
+    assert totals == [("2026-09", "EXAMPLE SHOP", 8000)]
+
+
+def test_the_other_category_never_creeps(seed: Seeder, db_session: Session) -> None:
+    for month in ("2026-08", "2026-09", "2026-10"):
+        seed.add(f"{month}-03", 3000, "EXAMPLE SHOP", category="Other")
+    seed.add("2026-11-03", 20000, "EXAMPLE SHOP", category="Other")
+    report = _report(db_session)
+    assert "creep" not in _kinds(report)
+    assert report.above_usual == []
+
+
+def test_the_total_is_the_sum_of_the_ranked_savings(seed: Seeder, db_session: Session) -> None:
+    _seed_creep(seed)
+    for day in range(1, 21):
+        seed.add(f"2026-11-{day:02d}", 550, "EXAMPLE CAFE", category="Other")
+    report = _report(db_session)
+    savings = [item.recommendation.saving_minor or 0 for item in report.items]
+    assert savings == sorted(savings, reverse=True)
+    assert report.total_saving_minor == sum(savings)
+    assert set(_kinds(report)) == {"creep", "small_purchases"}

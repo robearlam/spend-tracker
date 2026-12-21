@@ -93,8 +93,8 @@ FEES_WINDOW_MONTHS = 12
 # PRD Feature 7: recommendations that need history wait for this many calendar months of data.
 INSIGHTS_MIN_MONTHS = 3
 
-# Used by T021 to T023 (not wired yet). PRD Feature 7: category creep is flagged when the month is
-# this many percent above the 12-month average ...
+# PRD Feature 7: category creep is flagged when the month is this many percent above the 12-month
+# average ...
 CREEP_PERCENT = 20
 
 # ... and this much above it, in hundredths.
@@ -118,10 +118,10 @@ SMALL_PURCHASE_MIN_COUNT = 8
 # ... each at most this much, in hundredths.
 SMALL_PURCHASE_MAX_MINOR = 2500
 
-# PRD Feature 7: the biggest risers list this many categories ...
+# PRD Feature 7: the biggest risers list this many merchants ...
 RISER_COUNT = 3
 
-# ... each up at least this much on the previous month, in hundredths.
+# ... each up at least this much above their 12-month monthly average, in hundredths.
 RISER_MIN_INCREASE_MINOR = 3000
 
 # PRD Feature 7: a suggested budget is this many percent below the average ...

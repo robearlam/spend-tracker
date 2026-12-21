@@ -152,6 +152,91 @@ def test_descriptions_are_escaped(site: Site) -> None:
     assert "INTEREST &lt;b&gt;BOLD&lt;/b&gt; &amp; CO" in html
 
 
+HISTORY_MONTHS = [f"2025-{month}" for month in (11, 12)] + [f"2026-{m:02d}" for m in range(1, 11)]
+
+
+@pytest.fixture
+def with_history_rules(site: Site, builders: Builders) -> Site:
+    site.start()
+    rows: list[Row] = []
+    for month in HISTORY_MONTHS:
+        rows.append((f"{month}-10", "EXAMPLE DINER", "200.00"))
+        rows.append((f"{month}-12", "EXAMPLE BOOKSHOP", "100.00"))
+        rows.append((f"{month}-14", "EXAMPLE STATIONERS", "100.00"))
+    rows += [
+        ("2026-11-10", "EXAMPLE DINER", "290.00"),
+        ("2026-11-12", "EXAMPLE BOOKSHOP", "160.00"),
+        ("2026-11-14", "EXAMPLE STATIONERS", "40.00"),
+    ]
+    rows += [(f"2026-11-{day:02d}", "EXAMPLE CAFE", "5.50") for day in range(1, 21)]
+    builders.import_rows(
+        rows,
+        teach={
+            "EXAMPLE DINER": "Eating Out & Takeaway",
+            "EXAMPLE BOOKSHOP": "Shopping",
+            "EXAMPLE STATIONERS": "Shopping",
+        },
+    )
+    return site
+
+
+def test_the_history_rules_show_with_the_prd_figures(with_history_rules: Site) -> None:
+    html = _page(with_history_rules, "?month=2026-11")
+    cards = elements_with_testid(html, "recommendation")
+    titles = [card.child_text("recommendation-title") for card in cards]
+    assert "Eating Out & Takeaway is $90 (45%) above your 12-month average" in titles
+    assert "20 purchases at EXAMPLE CAFE this month ($110)" in titles
+    assert "You spent $60 more at EXAMPLE BOOKSHOP than your 12-month average" in titles
+    assert not [title for title in titles if "EXAMPLE STATIONERS" in title]
+    assert not [title for title in titles if "EXAMPLE DINER" in title]
+    savings = {
+        card.child_text("recommendation-title"): card.child_text("recommendation-saving")
+        for card in cards
+    }
+    assert savings["Eating Out & Takeaway is $90 (45%) above your 12-month average"] == (
+        "$1,080/year"
+    )
+    assert savings["You spent $60 more at EXAMPLE BOOKSHOP than your 12-month average"] == (
+        "$720/year"
+    )
+    assert elements_with_testid(html, "insights-total")[0].text == "$2,460/year"
+
+
+def test_the_above_your_usual_card_lists_the_creeping_category(with_history_rules: Site) -> None:
+    html = _page(with_history_rules, "?month=2026-11")
+    text = visible_text(html)
+    assert "Above your usual" in text
+    assert "vs 12-month average" in text
+    [row] = elements_with_testid(html, "above-usual")
+    assert "Eating Out & Takeaway is $90 (45%) above your 12-month average" in row.text
+    assert "$290.00 this month \u00b7 average $200.00" in row.text
+    assert "No categories are above their usual this month." not in text
+
+
+def test_the_history_rules_link_the_transactions_of_the_month(with_history_rules: Site) -> None:
+    html = _page(with_history_rules, "?month=2026-11")
+    href = link_href(html, "EXAMPLE CAFE")
+    assert href is not None
+    assert parse_qs(urlsplit(href).query) == {"month": ["2026-11"], "q": ["EXAMPLE CAFE"]}
+
+
+def test_a_month_with_nothing_above_usual_shows_the_muted_line(with_history_rules: Site) -> None:
+    html = _page(with_history_rules, "?month=2026-10")
+    assert "No categories are above their usual this month." in visible_text(html)
+    assert not elements_with_testid(html, "above-usual")
+
+
+def test_under_three_months_there_is_no_above_your_usual_card(
+    site: Site, builders: Builders
+) -> None:
+    site.start()
+    builders.import_rows([("2026-10-03", "EXAMPLE FRESHWAY 3021", "50.00")])
+    builders.import_rows([("2026-11-03", "EXAMPLE FRESHWAY 3021", "900.00")])
+    text = visible_text(_page(site))
+    assert "Above your usual" not in text
+    assert not elements_with_testid(_page(site), "above-usual")
+
+
 @pytest.mark.parametrize("query", ["", "?month=2026-11"])
 def test_the_page_has_no_inline_styles_or_scripts(with_fees: Site, query: str) -> None:
     html = _page(with_fees, query)

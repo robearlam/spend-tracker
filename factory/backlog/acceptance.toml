@@ -494,7 +494,7 @@ task = "T017"
 id = "AT-061"
 title = "F7: category creep"
 path = "tests/acceptance/test_f07_insights.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T021"
 
@@ -526,7 +526,7 @@ task = "T022"
 id = "AT-065"
 title = "F7: frequent small purchases"
 path = "tests/acceptance/test_f07_insights.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T021"
 
