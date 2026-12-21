@@ -179,6 +179,13 @@ class InvalidBudgetsError(SpendTrackerError):
         self.errors = errors
 
 
+class RecommendationNotFoundError(SpendTrackerError):
+    """No current recommendation or subscription matches what was dismissed."""
+
+    def __init__(self) -> None:
+        super().__init__("That recommendation no longer exists")
+
+
 class AliasNotFoundError(SpendTrackerError):
     def __init__(self) -> None:
         super().__init__("That alias doesn't exist")

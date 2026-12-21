@@ -1,0 +1,51 @@
+{% from "macros/icons.html" import icon %}
+{% from "macros/empty_state.html" import empty_state %}
+
+{#- The Insights page below its header: swapped as one region by HTMX when an entry is dismissed or
+    restored, because the total, the list, the cards and the subscription totals all change.
+    `report`, `links`, `currency`, `date_format` and `suggestion_form` come from the route. -#}
+{% set panel = "rounded-lg border border-ui-border bg-ui-surface p-4 shadow-sm md:px-6 md:py-5" %}
+<div id="insights-content" class="flex flex-col gap-4 md:gap-6">
+{% if not report.has_any_transactions %}
+<section class="rounded-lg border border-ui-border bg-ui-surface shadow-sm">
+  {{ empty_state("upload-doc", "No insights yet", "Import your credit card statement PDFs and recommendations will appear here.", "Import statements", "/import") }}
+</section>
+{% else %}
+{% if not report.enough_history %}
+<div role="status" data-testid="insights-history-note" class="flex items-center gap-3 rounded-lg border border-ui-info/30 bg-ui-info-soft px-4 py-3 text-ui-info">
+  <span class="shrink-0" aria-hidden="true">{{ icon("alert-circle", 20) }}</span>
+  <p class="min-w-0 flex-1 font-medium">Import at least 3 months of statements for recommendations</p>
+</div>
+{% endif %}
+
+{% if report.has_saving and report.total_saving_minor > 0 %}
+<section class="{{ panel }}" aria-labelledby="total-heading">
+  <h2 id="total-heading" class="text-sm font-semibold uppercase tracking-[.04em] text-ui-muted">Potential saving</h2>
+  <div class="my-1 text-3xl font-bold leading-[1.15] tracking-[-0.5px] tabular-nums"><b data-testid="insights-total">{{ report.total_saving_minor | compact_money(currency) }}/year</b></div>
+  <p class="text-sm text-ui-muted">Estimated from your own transactions. Nothing leaves this server.</p>
+</section>
+{% endif %}
+
+<section class="{{ panel }}" aria-labelledby="recommendations-heading">
+  <div class="mb-4 flex items-center justify-between"><h2 id="recommendations-heading" class="text-md font-bold">Recommendations</h2><span class="text-sm text-ui-muted max-md:hidden">{{ report.month | month_label }}</span></div>
+  {% if not report.items %}
+  <p data-testid="insights-section-empty" class="text-ui-muted">No recommendations for this month.</p>
+  {% else %}
+  <div class="flex flex-col gap-3">
+    {% for item in report.items %}
+    {% include "insights/_recommendation.html" %}
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+
+<div class="grid items-start gap-6 lg:grid-cols-2">
+  {% if report.enough_history %}
+  {% include "insights/_above_usual.html" %}
+  {% endif %}
+  {% include "insights/_budgets.html" %}
+</div>
+{% include "insights/_recurring.html" %}
+{% include "insights/_price_rises.html" %}
+{% endif %}
+</div>

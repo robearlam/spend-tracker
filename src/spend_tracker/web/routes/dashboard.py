@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from spend_tracker.services import imports, reports
+from spend_tracker.services import imports, insights, reports
 from spend_tracker.web.charts import bars_data, doughnut_data
 from spend_tracker.web.dependencies import SessionDep
 from spend_tracker.web.templating import templates
@@ -45,6 +45,10 @@ class Links:
             params.append(("category", str(card.category_id)))
         return f"/transactions?{urlencode(params)}"
 
+    def all_recommendations(self) -> str:
+        """The Insights page for this month."""
+        return f"/insights?{urlencode({'month': self.report.month or ''})}"
+
 
 @router.get("/", response_class=RedirectResponse, status_code=303)
 def home() -> RedirectResponse:
@@ -77,6 +81,7 @@ def dashboard(
     )
     if is_card_request and report.has_any_transactions:
         return templates.TemplateResponse(request, "dashboard/_transactions.html", context)
+    context["recommendations"] = insights.top_recommendations(session, report.month)
     context["doughnut"] = doughnut_data(report, settings.currency)
     context["bars"] = bars_data(report, settings.currency)
     return templates.TemplateResponse(request, "dashboard/index.html", context)

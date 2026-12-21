@@ -1,0 +1,19 @@
+{% from "macros/icons.html" import icon %}
+
+{#- The "Marked not relevant" toast, appended to `<div id="toasts">` (out of band) when an entry is
+    dismissed. `entry` is a DismissedEntry and `month` the month being viewed. Undo is a small
+    form that deletes the dismissal and swaps the Insights body back in. app.js fades the toast
+    after a few seconds. -#}
+<div hx-swap-oob="beforeend:#toasts">
+  <div data-toast data-testid="toast" class="flex items-center gap-3 rounded-lg bg-ui-positive-soft px-4 py-3 text-sm text-ui-text max-md:items-start">
+    <span class="shrink-0 text-ui-positive max-md:mt-3">{{ icon("check", 18) }}</span>
+    <p class="min-w-0 flex-1 break-words max-md:py-3"><b class="font-semibold text-ui-positive">Marked not relevant</b> · <span data-testid="toast-detail">{{ entry.name }}</span></p>
+    <form method="post" action="/insights/dismiss/undo" hx-post="/insights/dismiss/undo" hx-target="#insights-content" hx-swap="outerHTML" class="shrink-0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="kind" value="{{ entry.kind }}">
+      <input type="hidden" name="key" value="{{ entry.key }}">
+      <input type="hidden" name="month" value="{{ month }}">
+      <button type="submit" data-toast-undo class="btn btn-ghost btn-sm h-8 min-h-8 px-2 font-semibold text-ui-accent-text underline max-md:h-11 max-md:min-h-11">Undo</button>
+    </form>
+  </div>
+</div>

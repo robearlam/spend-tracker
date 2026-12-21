@@ -4,6 +4,7 @@ import time
 from datetime import date, timedelta
 
 from tests.support.builders import Builders
+from tests.support.html import elements_with_testid
 from tests.support.rows import RowSpec, insert_rows
 from tests.support.site import Site
 
@@ -33,7 +34,10 @@ def test_a_warm_dashboard_with_twenty_thousand_transactions_answers_in_under_a_s
     site: Site, builders: Builders
 ) -> None:
     site.start()
-    builders.import_rows([("2026-11-03", "EXAMPLE SHOP NORTHTOWN", "10.00")])
+    # A recurring payment that rose in price, so the recommendations card does real work too.
+    recurring = [(f"2026-{month:02d}-05", "EXAMPLE STREAM", "16.99") for month in range(5, 11)]
+    raised = ("2026-11-05", "EXAMPLE STREAM", "18.99")
+    builders.import_rows([("2026-11-03", "EXAMPLE SHOP NORTHTOWN", "10.00"), *recurring, raised])
     insert_rows(site, _rows())
     site.client.get("/dashboard")  # warm-up: connections, template compilation
 
@@ -43,4 +47,5 @@ def test_a_warm_dashboard_with_twenty_thousand_transactions_answers_in_under_a_s
 
     assert response.status_code == 200
     assert "Total spend" in response.text
+    assert elements_with_testid(response.text, "dashboard-recommendation")
     assert elapsed < BUDGET_SECONDS

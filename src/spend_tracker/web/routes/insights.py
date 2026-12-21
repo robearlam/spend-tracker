@@ -4,9 +4,10 @@ from dataclasses import dataclass, field
 from typing import Annotated
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Form, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from spend_tracker.domain.errors import RecommendationNotFoundError
 from spend_tracker.services import imports, insights
 from spend_tracker.services.session import Session
 from spend_tracker.web.dependencies import SessionDep
@@ -43,6 +44,22 @@ class SuggestionForm:
     errors: dict[int, str] = field(default_factory=dict)
 
 
+def _context(
+    session: Session, month: str | None, *, suggest: bool, form: SuggestionForm | None
+) -> dict[str, object]:
+    report = insights.insights_for_month(session, month, suggest=suggest)
+    settings = imports.display_settings(session)
+    return {
+        "active": "insights",
+        "selected_month": report.month or "",
+        "report": report,
+        "links": Links(),
+        "currency": settings.currency,
+        "date_format": settings.date_format,
+        "suggestion_form": form or SuggestionForm(),
+    }
+
+
 def render_page(
     request: Request,
     session: Session,
@@ -53,20 +70,37 @@ def render_page(
     status_code: int = 200,
 ) -> HTMLResponse:
     """The whole page; a refused budget save comes back through here with a 400."""
-    report = insights.insights_for_month(session, month, suggest=suggest)
-    settings = imports.display_settings(session)
-    context: dict[str, object] = {
-        "active": "insights",
-        "selected_month": report.month or "",
-        "report": report,
-        "links": Links(),
-        "currency": settings.currency,
-        "date_format": settings.date_format,
-        "suggestion_form": form or SuggestionForm(),
-    }
+    context = _context(session, month, suggest=suggest, form=form)
     return templates.TemplateResponse(
         request, "insights/index.html", context, status_code=status_code
     )
+
+
+def _is_htmx(request: Request) -> bool:
+    return request.headers.get("hx-request") == "true"
+
+
+def _month_url(month: str | None) -> str:
+    return Links().month(month) if month else PAGE_PATH
+
+
+def _render_fragments(
+    request: Request,
+    session: Session,
+    month: str | None,
+    entry: insights.DismissedEntry | None,
+) -> HTMLResponse:
+    """The Insights body for HTMX to swap in, with the toast (out of band) when an entry was
+    just dismissed."""
+    context = _context(session, month, suggest=False, form=None)
+    context["request"] = request
+    html = templates.get_template("insights/_content.html").render(context)
+    if entry is not None:
+        report = context["report"]
+        shown = report.month if isinstance(report, insights.InsightsReport) else None
+        toast = {**context, "entry": entry, "month": shown or ""}
+        html += templates.get_template("insights/_dismissed_toast.html").render(toast)
+    return HTMLResponse(html)
 
 
 @router.get("/insights", response_class=HTMLResponse)
@@ -77,3 +111,39 @@ def insights_page(
     suggest: Annotated[str | None, Query()] = None,
 ) -> HTMLResponse:
     return render_page(request, session, month, suggest=suggest == "1")
+
+
+@router.post(PAGE_PATH + "/dismiss", response_model=None)
+def dismiss(
+    request: Request,
+    session: SessionDep,
+    kind: Annotated[str, Form()],
+    key: Annotated[str, Form()],
+    month: Annotated[str | None, Form()] = None,
+) -> Response:
+    """Mark a recommendation or subscription "Not relevant" until its amount changes."""
+    try:
+        entry = insights.dismiss(session, kind, key, month or None)
+    except RecommendationNotFoundError as error:
+        raise HTTPException(status_code=404) from error
+    if not _is_htmx(request):
+        return RedirectResponse(_month_url(month or None), status_code=303)
+    return _render_fragments(request, session, month or None, entry)
+
+
+@router.post(PAGE_PATH + "/dismiss/undo", response_model=None)
+def undo_dismiss(
+    request: Request,
+    session: SessionDep,
+    kind: Annotated[str, Form()],
+    key: Annotated[str, Form()],
+    month: Annotated[str | None, Form()] = None,
+) -> Response:
+    """Bring a dismissed entry back."""
+    try:
+        insights.undismiss(session, kind, key)
+    except RecommendationNotFoundError as error:
+        raise HTTPException(status_code=404) from error
+    if not _is_htmx(request):
+        return RedirectResponse(_month_url(month or None), status_code=303)
+    return _render_fragments(request, session, month or None, None)

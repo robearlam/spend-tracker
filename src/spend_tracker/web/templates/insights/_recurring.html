@@ -2,7 +2,8 @@
     costs in the selected month; `panel` (the card classes), `currency` and `date_format` come from
     the page. One markup serves both widths: a column header shows from 768 px, the amounts wrap
     under the merchant on a phone, and the totals sit under the list (above it on a phone). -#}
-{% set columns = "md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.6fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)]" %}
+{% set columns = "md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.6fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem]" %}
+{% from "macros/dismiss.html" import dismiss_form %}
 <section class="{{ panel }}" aria-labelledby="recurring-heading">
   <div class="mb-4 flex items-center justify-between gap-4"><h2 id="recurring-heading" class="text-md font-bold">Recurring payments</h2><span class="text-sm text-ui-muted max-md:hidden">Charged roughly monthly &middot; cancel what you don't use</span></div>
   {% if not report.subscriptions %}
@@ -11,7 +12,7 @@
   {% set count = report.subscriptions | length %}
   <div class="flex flex-col">
     <div class="grid gap-x-4 border-b border-ui-border px-2 py-2 text-xs font-semibold uppercase tracking-[.04em] text-ui-muted max-md:hidden {{ columns }}">
-      <span>Merchant</span><span>Category</span><span>Last charged</span><span class="text-right">Monthly</span><span class="text-right">Per year</span>
+      <span>Merchant</span><span>Category</span><span>Last charged</span><span class="text-right">Monthly</span><span class="text-right">Per year</span><span class="sr-only">Actions</span>
     </div>
     <ul class="flex flex-col">
       {% for each in report.subscriptions %}
@@ -25,6 +26,7 @@
         <time datetime="{{ each.last_date.isoformat() }}" class="text-ui-muted tabular-nums max-md:hidden">{{ each.last_date | date(date_format) }}</time>
         <span data-testid="subscription-monthly" class="font-semibold tabular-nums md:text-right max-md:col-start-2 max-md:row-start-1 max-md:text-right">{{ each.monthly_minor | money(currency) }}</span>
         <span data-testid="subscription-annual" class="tabular-nums md:text-right md:font-semibold max-md:col-start-2 max-md:row-start-2 max-md:text-right max-md:text-sm max-md:text-ui-muted">{{ each.annual_minor | money(currency) }}<span class="md:hidden">/yr</span></span>
+        {{ dismiss_form(csrf_token(), "subscriptions", each.merchant, report.month, "flex justify-end max-md:col-span-2 max-md:row-start-3") }}
       </li>
       {% endfor %}
     </ul>

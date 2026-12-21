@@ -154,6 +154,36 @@ def form_by_action(html: str, action: str) -> dict[str, str]:
     return finder.fields
 
 
+class _ActionFormsFinder(HTMLParser):
+    """The named inputs of every form with one ``action``, in page order."""
+
+    def __init__(self, action: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self._action = action
+        self._inside = False
+        self.forms: list[dict[str, str]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = {name: value or "" for name, value in attrs}
+        if tag == "form":
+            self._inside = attributes.get("action") == self._action
+            if self._inside:
+                self.forms.append({})
+        elif tag == "input" and self._inside and attributes.get("name"):
+            self.forms[-1][attributes["name"]] = attributes.get("value", "")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "form":
+            self._inside = False
+
+
+def forms_by_action(html: str, action: str) -> list[dict[str, str]]:
+    """The fields of every form posting to ``action`` (one "Not relevant" form per entry)."""
+    finder = _ActionFormsFinder(action)
+    finder.feed(html)
+    return finder.forms
+
+
 class _TextareaFinder(HTMLParser):
     def __init__(self, name: str) -> None:
         super().__init__(convert_charrefs=True)

@@ -3,24 +3,29 @@
 Rules that need no history (fees and interest, and the subscriptions rules, which fire only on real
 charges) always run; rules that compare with earlier months
 run only when the selected month has at least ``INSIGHTS_MIN_MONTHS`` calendar months of data up to
-and including it. Reads only, so nothing here commits. Logs hold counts, never descriptions.
+and including it. Building a report only reads; dismissing and restoring an entry each commit
+once. Logs hold counts, never descriptions.
 """
 
 import datetime as dt
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from spend_tracker.db.models import Category
+from spend_tracker.db.repositories import dismissals
 from spend_tracker.db.repositories import insights as queries
 from spend_tracker.db.repositories import reports as report_queries
 from spend_tracker.db.repositories import transactions as tx_queries
 from spend_tracker.db.repositories.insights import FeeRow, SpendRow
 from spend_tracker.domain.categories import DEFAULT_CATEGORIES
+from spend_tracker.domain.errors import RecommendationNotFoundError
 from spend_tracker.domain.insights import (
     FeeCharge,
+    InsightKind,
     MonthPurchase,
     MonthSeries,
     Recommendation,
@@ -47,6 +52,7 @@ from spend_tracker.domain.recurring import (
 )
 from spend_tracker.domain.reports import average_window
 from spend_tracker.domain.thresholds import (
+    DASHBOARD_RECOMMENDATIONS_SHOWN,
     FEE_KEYWORDS,
     FEES_WINDOW_MONTHS,
     PRICE_RISE_WINDOW_MONTHS,
@@ -309,10 +315,14 @@ def _linked_charge(charge: Charge) -> LinkedTransaction:
 
 
 def _subscription_items(
-    session: Session, selected: str
+    session: Session, selected: str, dismissed: Mapping[tuple[str, str], int]
 ) -> tuple[list[InsightItem], list[SubscriptionLine], list[PriceRiseLine]]:
     """The subscriptions audit, call-outs, new notes and price rises for ``selected``, with the
-    rows of the two cards. They run whatever the history, since they only fire on real charges."""
+    rows of the two cards. They run whatever the history, since they only fire on real charges.
+
+    A dismissed subscription (same monthly cost as when dismissed) is dropped before anything is
+    built, so the audit, call-outs, rows and totals all leave it out; a dismissed price rise
+    (same extra per year) is dropped the same way."""
     selected_first, after = month_bounds(selected)
     first, _ = month_bounds(
         shift_month(selected, -(PRICE_RISE_WINDOW_MONTHS - 1 + 2 * SUBSCRIPTION_WINDOW_MONTHS))
@@ -332,10 +342,10 @@ def _subscription_items(
     for merchant in sorted(by_merchant):
         charges = by_merchant[merchant]
         sub = find_subscription(merchant, charges, selected, first_dates[merchant])
-        if sub is not None:
+        if sub is not None and dismissed.get(("subscriptions", merchant)) != sub.monthly_minor:
             subscriptions.append(sub)
         rise = find_price_rise(merchant, charges, selected)
-        if rise is not None:
+        if rise is not None and dismissed.get(("price_rise", merchant)) != rise.increase_minor * 12:
             rises.append(rise)
 
     categories = {
@@ -407,17 +417,28 @@ def _budget_lines(session: Session, selected: str) -> list[BudgetLine]:
     return budgets.budget_lines(session, spend)
 
 
-def insights_for_month(
-    session: Session, month: str | None, *, suggest: bool = False
-) -> InsightsReport:
-    """The recommendations for ``month`` (the latest month with data by default).
+@dataclass(frozen=True, slots=True)
+class _Ranked:
+    """The rule results for one month, dismissals already applied."""
 
-    An unknown, malformed or out-of-range month falls back to the latest. With ``suggest`` the
-    report also holds the proposed budgets for that month; nothing is saved.
-    """
+    selected: str
+    picker: MonthPicker
+    months_of_data: int
+    ready: bool
+    items: list[InsightItem]
+    above_usual: list[AboveUsual]
+    subscriptions: list[SubscriptionLine]
+    price_rises: list[PriceRiseLine]
+
+
+def _ranked_items(
+    session: Session, month: str | None, dismissed: Mapping[tuple[str, str], int]
+) -> _Ranked | None:
+    """Every rule run for ``month`` and the ranked result, leaving out what ``dismissed`` hides.
+    None when the account has no transactions."""
     span = tx_queries.month_range(session)
     if span is None:
-        return _empty_report()
+        return None
     first_day, last_day = span
     first_month, last_month = month_of(first_day), month_of(last_day)
     selected = clamp_month(month, first_day, last_day)
@@ -440,26 +461,162 @@ def insights_for_month(
         history_items, above_usual = _history_items(session, selected, first_month)
         items.extend(history_items)
     subscription_items, subscription_lines, price_rise_lines = _subscription_items(
-        session, selected
+        session, selected, dismissed
     )
     items.extend(subscription_items)
 
+    # A subscription's dismissal was applied before its recommendations were built (its stored
+    # amount is the monthly cost); every other kind is judged by the saving it shows.
+    items = [item for item in items if not _is_dismissed(item.recommendation, dismissed)]
     by_key = {(item.recommendation.kind, item.recommendation.key): item for item in items}
     ranked = [by_key[(each.kind, each.key)] for each in rank(item.recommendation for item in items)]
+    creeping = {
+        item.recommendation.key for item in ranked if item.recommendation.kind == InsightKind.CREEP
+    }
+    above_usual = [each for each in above_usual if str(each.category_id) in creeping]
     logger.debug("Insights built: %d recommendations", len(ranked))
-    return InsightsReport(
-        has_any_transactions=True,
-        month=selected,
+    return _Ranked(
+        selected=selected,
         picker=picker,
-        items=ranked,
-        total_saving_minor=total_saving(item.recommendation for item in ranked),
         months_of_data=months_of_data,
-        enough_history=ready,
+        ready=ready,
+        items=ranked,
         above_usual=above_usual,
         subscriptions=subscription_lines,
-        subscriptions_monthly_minor=sum(line.monthly_minor for line in subscription_lines),
-        subscriptions_annual_minor=sum(line.annual_minor for line in subscription_lines),
         price_rises=price_rise_lines,
-        budgets=_budget_lines(session, selected),
-        suggestions=budgets.suggest_budgets(session, selected) if suggest else None,
     )
+
+
+def _is_dismissed(recommendation: Recommendation, dismissed: Mapping[tuple[str, str], int]) -> bool:
+    if recommendation.kind == InsightKind.SUBSCRIPTIONS:
+        return False
+    stored = dismissed.get((str(recommendation.kind), recommendation.key))
+    return stored is not None and stored == recommendation.saving_minor
+
+
+def insights_for_month(
+    session: Session, month: str | None, *, suggest: bool = False
+) -> InsightsReport:
+    """The recommendations for ``month`` (the latest month with data by default).
+
+    An unknown, malformed or out-of-range month falls back to the latest. With ``suggest`` the
+    report also holds the proposed budgets for that month; nothing is saved. Entries the user
+    dismissed stay out while their amount is unchanged.
+    """
+    return _build(session, month, suggest=suggest, dismissed=dismissals.all_dismissals(session))
+
+
+def _build(
+    session: Session,
+    month: str | None,
+    *,
+    suggest: bool,
+    dismissed: Mapping[tuple[str, str], int],
+) -> InsightsReport:
+    found = _ranked_items(session, month, dismissed)
+    if found is None:
+        return _empty_report()
+    return InsightsReport(
+        has_any_transactions=True,
+        month=found.selected,
+        picker=found.picker,
+        items=found.items,
+        total_saving_minor=total_saving(item.recommendation for item in found.items),
+        months_of_data=found.months_of_data,
+        enough_history=found.ready,
+        above_usual=found.above_usual,
+        subscriptions=found.subscriptions,
+        subscriptions_monthly_minor=sum(line.monthly_minor for line in found.subscriptions),
+        subscriptions_annual_minor=sum(line.annual_minor for line in found.subscriptions),
+        price_rises=found.price_rises,
+        budgets=_budget_lines(session, found.selected),
+        suggestions=budgets.suggest_budgets(session, found.selected) if suggest else None,
+    )
+
+
+def top_recommendations(
+    session: Session, month: str | None, limit: int = DASHBOARD_RECOMMENDATIONS_SHOWN
+) -> list[InsightItem]:
+    """The ``limit`` biggest-saving recommendations for ``month`` that the user has not dismissed,
+    for the dashboard. Budgets and suggestions are not computed. An empty account gives ``[]``."""
+    found = _ranked_items(session, month, dismissals.all_dismissals(session))
+    if found is None:
+        return []
+    with_saving = [item for item in found.items if item.recommendation.saving_minor is not None]
+    return with_saving[:limit]
+
+
+@dataclass(frozen=True, slots=True)
+class DismissedEntry:
+    """What was dismissed, for the toast: a name to show and the amount it was dismissed at."""
+
+    kind: str
+    key: str
+    name: str
+    amount_minor: int
+
+
+def _kind_of(kind: str) -> InsightKind:
+    try:
+        parsed = InsightKind(kind)
+    except ValueError:
+        raise RecommendationNotFoundError from None
+    if parsed == InsightKind.BUDGETS:
+        raise RecommendationNotFoundError
+    return parsed
+
+
+def dismiss(session: Session, kind: str, key: str, month: str | None) -> DismissedEntry:
+    """Mark the entry "Not relevant" at its current amount, replacing an earlier dismissal.
+
+    The amount is read from a fresh report for ``month`` that ignores dismissals (never posted by
+    the browser). Raises ``RecommendationNotFoundError`` when no such entry exists.
+    """
+    parsed = _kind_of(kind)
+    found = _ranked_items(session, month, {})
+    if found is None:
+        raise RecommendationNotFoundError
+    name: str
+    amount: int
+    if parsed == InsightKind.SUBSCRIPTIONS:
+        line = next((each for each in found.subscriptions if each.merchant == key), None)
+        if line is None:
+            raise RecommendationNotFoundError
+        name, amount = line.merchant, line.monthly_minor
+    else:
+        item = next(
+            (
+                each
+                for each in found.items
+                if each.recommendation.kind == parsed
+                and each.recommendation.key == key
+                and each.recommendation.saving_minor is not None
+            ),
+            None,
+        )
+        if item is None or item.recommendation.saving_minor is None:
+            raise RecommendationNotFoundError
+        name, amount = _entry_name(session, item.recommendation), item.recommendation.saving_minor
+    dismissals.upsert(session, str(parsed), key, amount)
+    session.commit()
+    logger.info("Recommendation dismissed: kind=%s", parsed)
+    return DismissedEntry(str(parsed), key, name, amount)
+
+
+def _entry_name(session: Session, recommendation: Recommendation) -> str:
+    """What to call a dismissed recommendation in the toast: a merchant, a category or "Fees"."""
+    if recommendation.kind == InsightKind.CREEP:
+        name = session.scalar(select(Category.name).where(Category.id == int(recommendation.key)))
+        return name or "Category"
+    if recommendation.kind == InsightKind.FEES:
+        return "Fees and interest"
+    return recommendation.key
+
+
+def undismiss(session: Session, kind: str, key: str) -> None:
+    """Bring the entry back. Raises ``RecommendationNotFoundError`` for an unknown kind; a
+    dismissal that is already gone is not an error."""
+    parsed = _kind_of(kind)
+    dismissals.delete_one(session, str(parsed), key)
+    session.commit()
+    logger.info("Recommendation restored: kind=%s", parsed)

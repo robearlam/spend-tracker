@@ -2,8 +2,6 @@
 
 import re
 
-import pytest
-
 from tests.support.builders import Builders, Row
 from tests.support.site import Site
 
@@ -174,7 +172,6 @@ def test_f07_recommendations_are_ranked_by_annual_saving_with_a_total(
     assert ordered == sorted(ordered)
 
 
-@pytest.mark.skip(reason=PENDING_RANKING)
 def test_f07_dismissed_subscription_returns_only_when_its_price_changes(
     site: Site, builders: Builders
 ) -> None:

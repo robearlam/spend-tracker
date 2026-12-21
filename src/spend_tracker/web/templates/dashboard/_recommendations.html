@@ -1,0 +1,27 @@
+{% from "macros/icons.html" import icon %}
+
+{#- The "Recommendations" card: the top three by saving. `recommendations` (InsightItems), `links`,
+    `panel` and `currency` come from the dashboard. Rows are compact, not expandable, and have no
+    dismiss button: that lives on the Insights page. -#}
+<section class="{{ panel }}" aria-labelledby="dashboard-recommendations-heading">
+  <div class="mb-4 flex items-center justify-between gap-3">
+    <h2 id="dashboard-recommendations-heading" class="text-md font-bold">Recommendations</h2>
+    {% if recommendations %}
+    <a href="{{ links.all_recommendations() }}" class="btn btn-ghost h-11 min-h-11 shrink-0 px-3 font-semibold text-ui-accent-text md:h-9 md:min-h-9">See all recommendations →</a>
+    {% endif %}
+  </div>
+  {% if not recommendations %}
+  <p data-testid="dashboard-recommendations-empty" class="text-ui-muted">No recommendations for this month.</p>
+  {% else %}
+  <ul class="flex flex-col gap-3">
+    {% for item in recommendations %}
+    {% set rec = item.recommendation %}
+    <li data-testid="dashboard-recommendation" data-kind="{{ rec.kind }}" class="flex items-start gap-3 rounded-lg border border-ui-warning/30 bg-ui-warning-soft px-4 py-3 max-md:flex-col max-md:gap-1">
+      <span class="grid size-9 shrink-0 place-items-center rounded-full bg-ui-surface text-ui-warning max-md:hidden">{{ icon("trend-up", 18) }}</span>
+      <span class="min-w-0 flex-1 break-words font-semibold">{{ rec.title | insight_text(rec.amounts, currency) }}</span>
+      <span data-testid="dashboard-recommendation-saving" class="shrink-0 font-bold tabular-nums md:text-right">{{ rec.saving_minor | compact_money(currency) }}/year</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
