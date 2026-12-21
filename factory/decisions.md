@@ -474,3 +474,7 @@
 ## T025 Build (RUN-2026-12-21-T025-BUILD)
 
 - T025 (RUN-2026-12-21-T025-BUILD): Over-cap header-token bodies are replaced with the 413 page by the CSRF middleware when its limited receive trips, not by catching BodyTooLargeError — FastAPI turns any non-FastAPI exception from body parsing into a 400 and BaseHTTPMiddleware wraps it in an ExceptionGroup, so the plan's catch cannot see it; the middleware flags the overflow and swaps whatever response the route sends
+
+## T025 QA (RUN-2026-12-21-T025-QA)
+
+- T025 (RUN-2026-12-21-T025-QA): Concurrent set-up is guaranteed within one process only; the multi-process IntegrityError fallback covers the same username only — the app is a single-user, single-process deployment (one uvicorn worker), the unique constraint is on username, so a second process with a different username is an accepted limit, recorded as a non-blocking follow-up not a rework
