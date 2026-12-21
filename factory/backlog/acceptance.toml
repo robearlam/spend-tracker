@@ -624,7 +624,7 @@ task = "T028"
 id = "AT-077"
 title = "F10: pushing to main does not release"
 path = "tests/acceptance/test_f10_releases.py"
-enabled = false
+enabled = true
 milestone = "M3"
 task = "T029"
 
@@ -632,7 +632,7 @@ task = "T029"
 id = "AT-078"
 title = "F10: failing tests stop the release"
 path = "tests/acceptance/test_f10_releases.py"
-enabled = false
+enabled = true
 milestone = "M3"
 task = "T029"
 
@@ -640,7 +640,7 @@ task = "T029"
 id = "AT-079"
 title = "F10: the release workflow tags, publishes and creates the release"
 path = "tests/acceptance/test_f10_releases.py"
-enabled = false
+enabled = true
 milestone = "M3"
 task = "T029"
 

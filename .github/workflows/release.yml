@@ -1,0 +1,105 @@
+# Run by hand from the Actions page. Tests, bumps the version, tags, publishes the image.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Which part of the version to raise (major, minor or patch)
+        type: choice
+        required: true
+        options: [major, minor, patch]
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: release-workflow
+  cancel-in-progress: false
+
+jobs:
+  # The same steps as the CI validate job; keep the two in step.
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Install Chromium for the browser tests
+        run: uv run playwright install --with-deps chromium
+      - name: Validate
+        run: factory/validate all
+      - name: Audit locked dependencies for known vulnerabilities
+        run: uv export --locked --no-hashes --format requirements-txt --no-emit-project | uv run pip-audit --strict -r /dev/stdin
+
+  release:
+    name: release
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Bump version
+        id: bump
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          version=$(uv run python scripts/bump_version.py "$BUMP")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Refresh lockfile
+        run: uv lock
+      - name: Commit the version change
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          git add pyproject.toml uv.lock
+          git commit -m "Release v$VERSION"
+      - name: Tag the release
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: git tag "v$VERSION"
+      - name: Push commit and tag
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: git push --atomic origin HEAD:main "v$VERSION"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/robearlam/spend-tracker:${{ steps.bump.outputs.version }}
+            ghcr.io/robearlam/spend-tracker:latest
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: gh release create "v$VERSION" --generate-notes --title "v$VERSION"

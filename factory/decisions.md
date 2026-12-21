@@ -530,3 +530,14 @@
 ## T028 QA (RUN-2026-12-21-T028-QA)
 
 - T028 (RUN-2026-12-21-T028-QA): Leave the unused PENDING_BUMP constant in tests/acceptance/test_f10_releases.py — AGENTS.md says the delivering task only deletes the decorator and never edits the frozen acceptance module otherwise; ruff passes, so the unused constant is harmless
+
+## T029 Plan (RUN-2026-12-21-T029-PLAN)
+
+- T029 (RUN-2026-12-21-T029-PLAN): Commit and tag pushed with one git push --atomic origin HEAD:main vX.Y.Z — no orphan tag if the branch push is rejected, and the literal git push the acceptance tests look for stays in the file
+- T029 (RUN-2026-12-21-T029-PLAN): bump input passed via env BUMP and used as quoted shell variable; concurrency group does not cancel in-progress runs; release job checks out main with full history; no new dependency since pyyaml is already a locked dev dependency — avoids script injection, avoids a tag without an image, and generate-notes needs tag history
+
+## T029 QA (RUN-2026-12-21-T029-QA)
+
+- T029 (RUN-2026-12-21-T029-QA): Pass all 7 code-review findings to QA as carry-forwards; QA to confirm or reject each — correctness pass is advisory, it can't see the plan
+- T029 (RUN-2026-12-21-T029-QA): Workflow-level permissions and major-tag action pins stay as planned; job-level permissions and SHA pins are not required — the acceptance criteria require top-level permissions to be exactly contents: write and packages: write, and require major-version tags, and a unit test enforces both.
+- T029 (RUN-2026-12-21-T029-QA): Tag and commit are pushed before the image build, as the plan and criteria require; a partial failure after the push is handled by the RELEASING.md rollback — the ordering is deliberate and not a defect, but the rollback text should also mention reverting the bump commit (follow-up).
