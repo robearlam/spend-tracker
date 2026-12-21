@@ -431,3 +431,18 @@
 ## T022 QA (RUN-2026-12-21-T022-QA)
 
 - T022 (RUN-2026-12-21-T022-QA): Price-rise savings may overlap a category call-out or new-subscription saving for the same merchant in the headline total; accepted as non-blocking and left for a follow-up — the plan defines each saving independently (call-out = cancel all, price rise = increase x 12) and AT-070 only requires total = sum of listed savings. A recurring payment is accepted with any selected-month charge when a 3-of-4 run exists in the window, as the plan specifies, so that a rise in the selected month still lists at its new price.
+
+## T023 Plan (RUN-2026-12-21-T023-PLAN)
+
+- T023 (RUN-2026-12-21-T023-PLAN): Over budget means spend strictly greater than budget; equal is on track — task requires equal and one-minor-unit-over to differ
+- T023 (RUN-2026-12-21-T023-PLAN): Suggestions use the 3 calendar months ending at the selected month divided by 3 even with fewer months; totals <= 0 or proposals rounding to 0 get no row — a zero budget is invalid and noise otherwise
+- T023 (RUN-2026-12-21-T023-PLAN): Suggest budgets is a page state of Insights (?suggest=1) with one all-or-nothing bulk POST, blank rows skipped not cleared — nothing stored until Save, works without JS, never silently deletes a budget
+- T023 (RUN-2026-12-21-T023-PLAN): No budget recommendation is added to the ranked list; budgets show only as the Insights card and dashboard highlights — PRD gives no saving estimate to rank and the task scope names none
+- T023 (RUN-2026-12-21-T023-PLAN): Inline budget errors reply 400 and are swapped by a htmx:beforeSwap hook scoped to [data-swap-errors] — keeps the standard's 400 for form errors while showing the hint inline
+- T023 (RUN-2026-12-21-T023-PLAN): Under-budget bars are capped at 99% so a full bar means at or over budget; Other may have a budget as in the mockup — avoids a misleading 100% bar when slightly under
+- T023 (RUN-2026-12-21-T023-PLAN): Dashboard Budgets stat reads N over budget, On track or No budgets set, and rows say 'X over budget' in compact money — task and PRD wording win over the mockup's shorter '1 over' and 'X over'
+
+## T023 Build (RUN-2026-12-21-T023-BUILD)
+
+- T023 (RUN-2026-12-21-T023-BUILD): Budget field posts on change and on submit (hx-trigger change, submit) — Enter in the field then works the same with JS as without it, and the double fire on Enter is an idempotent save
+- T023 (RUN-2026-12-21-T023-BUILD): Categories page grid changed from 5fr/7fr to 11fr/12fr and each row shows its transaction count under the name — the budget field no longer fits on the row beside the move, edit and delete buttons in the narrower card
