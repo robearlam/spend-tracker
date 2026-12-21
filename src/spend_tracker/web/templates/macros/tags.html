@@ -1,3 +1,5 @@
+{% from "macros/icons.html" import icon %}
+
 {#- Small repeated pieces of the import pages: the PDF badge, count pills, type tags, stat cards. -#}
 
 {#- The red "PDF" square in front of a file name. -#}
@@ -19,6 +21,12 @@
     the tag sits in a soft rounded pill, as in the transactions list. -#}
 {% macro category_tag(name, colour_index, soft=false) -%}
 <span class="inline-flex items-center gap-1.5 {{ 'rounded-full bg-ui-surface-muted px-2 py-0.5 text-sm max-md:bg-transparent max-md:p-0 max-md:text-xs max-md:text-ui-muted' if soft else '' }}"><span class="cat-dot cat-{{ colour_index }}"></span><span data-testid="category">{{ name }}</span></span>
+{%- endmacro %}
+
+{#- One reason a payment is flagged: an amber pill with an icon per reason code. The text carries
+    the meaning, the colour and icon only support it. -#}
+{% macro reason_chip(text, code) -%}
+<span data-testid="review-reason" data-code="{{ code }}" class="inline-flex items-center gap-1.5 rounded-full bg-ui-warning-soft px-2.5 py-1 text-sm font-semibold text-ui-warning">{{ icon({'uncategorised': 'alert-circle', 'unusual_amount': 'trend-up', 'new_merchant': 'plus', 'price_change': 'repeat'}.get(code, 'alert-circle'), 14) }}<span>{{ text }}</span></span>
 {%- endmacro %}
 
 {#- The green "Refund" tag of a refunded row. -#}

@@ -2,9 +2,11 @@
 
 from pathlib import Path
 
+import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
+from sqlalchemy.exc import IntegrityError
 
 from spend_tracker.db.engine import make_engine
 from spend_tracker.db.migrate import upgrade_head
@@ -122,6 +124,66 @@ def test_merchant_alias_has_a_unique_source_key(tmp_path: Path) -> None:
     assert {tuple(u["column_names"]) for u in uniques} == {("source_key",)}
     columns = {c["name"]: c["nullable"] for c in inspector.get_columns("merchant_alias")}
     assert columns == {"id": False, "source_key": False, "target_name": False, "created_at": False}
+    engine.dispose()
+
+
+def test_flag_is_unique_per_transaction_and_code_and_cascades(tmp_path: Path) -> None:
+    engine = make_engine(tmp_path / "test.db")
+    upgrade_head(engine)
+    inspector = inspect(engine)
+    uniques = inspector.get_unique_constraints("flag")
+    assert {tuple(u["column_names"]) for u in uniques} == {("transaction_id", "code")}
+    keys = inspector.get_foreign_keys("flag")
+    assert [(k["referred_table"], k["options"].get("ondelete")) for k in keys] == [
+        ("transaction", "CASCADE")
+    ]
+    columns = {c["name"]: c["nullable"] for c in inspector.get_columns("flag")}
+    assert columns == {
+        "id": False,
+        "transaction_id": False,
+        "code": False,
+        "params": False,
+        "created_at": False,
+    }
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO category (id, name, name_key, colour_index, sort_order, is_other)"
+                " VALUES (1, 'Other', 'other', 1, 1, 1)"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO import_batch (id, created_at, file_names, imported_count,"
+                " duplicate_count) VALUES (1, '2026-11-01 00:00:00', '[]', 1, 0)"
+            )
+        )
+        connection.execute(
+            text(
+                'INSERT INTO "transaction" (id, original_date, original_amount_minor,'
+                " original_description, original_type, date, amount_minor, type, merchant,"
+                " category_id, edited, categorised_by, reviewed, import_batch_id)"
+                " SELECT 1, '2026-11-01', 100, 'X', 'purchase', '2026-11-01', 100, 'purchase',"
+                " 'X', 1, 0, 'none', 0, 1"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO flag (transaction_id, code, params, created_at)"
+                " VALUES (1, 'uncategorised', '{}', '2026-11-01 00:00:00')"
+            )
+        )
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO flag (transaction_id, code, params, created_at)"
+                " VALUES (1, 'uncategorised', '{}', '2026-11-01 00:00:00')"
+            )
+        )
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM import_batch WHERE id = 1"))
+        left = connection.execute(text("SELECT count(*) FROM flag")).scalar_one()
+    assert left == 0
     engine.dispose()
 
 

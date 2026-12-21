@@ -110,6 +110,20 @@ class Transaction(Base):
     import_batch_id: Mapped[int] = mapped_column(ForeignKey("import_batch.id", ondelete="CASCADE"))
 
 
+class Flag(Base):
+    """Why a transaction is on the Review page. One row per (transaction, reason code); ``params``
+    holds the numbers the reason's wording needs (ints and strings only)."""
+
+    __tablename__ = "flag"
+    __table_args__ = (UniqueConstraint("transaction_id", "code"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    transaction_id: Mapped[int] = mapped_column(ForeignKey("transaction.id", ondelete="CASCADE"))
+    code: Mapped[str] = mapped_column(String(32))
+    params: Mapped[dict[str, int | str]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
 class LearnedRule(Base):
     """A rule the user taught: a merchant name (exact) or a keyword (contained in the description).
     ``value`` is upper case and single-spaced."""

@@ -41,10 +41,21 @@ DELIVERED = {
     "transactions-phone": "/transactions",  # the same, as a list of cards under day headings
     "transaction-edit": "/transactions?month=2026-11",  # the drawer open, category changed
     "categories": "/categories",  # history imported and two merchants taught
+    "review": "/review",  # the history, plus payments no rule could categorise
+    "review-phone": "/review",  # the same, as stacked cards
+    "review-empty": "/review",  # nothing imported, so nothing to review
 }
 
 # Screens that need a logged-in session first.
-NEEDS_LOGIN = {"dashboard-empty"}
+NEEDS_LOGIN = {"dashboard-empty", "review-empty"}
+
+# Screens that show flagged payments: the history plus these (date, description, amount).
+NEEDS_FLAGS = {"review", "review-phone"}
+FLAGGED_PAYMENTS = [
+    ("2026-11-19", "ACME WIDGETS PTY", "45.00"),
+    ("2026-11-22", "BAYSIDE PLUMBING SUPPLIES", "264.00"),
+    ("2026-11-08", "STREAMBOX.COM", "18.99"),
+]
 
 # Screens that need the mockups' fictional history imported first (``seed_design_dataset``).
 NEEDS_SEED = {"import-upload", "import-preview", "import-error", "import-done"}
@@ -71,9 +82,6 @@ NEEDS_BARBER = {"transaction-edit", "categories"}
 
 # Screens still to build: mockup name -> the feature that delivers it.
 PENDING = {
-    "review": "F5 review",
-    "review-empty": "F5 review",
-    "review-phone": "F5 review",
     "insights": "F7 insights",
     "insights-phone": "F7 insights",
 }
@@ -124,6 +132,16 @@ def _seed_with_barber(live_app: FastAPI, tmp_path: Path, *, teach: bool) -> None
         site.edit_transaction(barber, category="Health & Personal Care")
         bakery = site.transactions(search="CORNER BAKERY")[0]
         site.edit_transaction(bakery, category="Eating Out & Takeaway")
+
+
+def _seed_flags(live_app: FastAPI, tmp_path: Path) -> None:
+    """The history, plus payments no rule can categorise, so the Review page has cards."""
+    site = Site(TestClient(live_app), _no_app_factory, FakeClock(), tmp_path / "data")
+    directory = tmp_path / "seed"
+    directory.mkdir()
+    builders = Builders(site, directory)
+    builders.seed_design_dataset()
+    builders.import_rows(FLAGGED_PAYMENTS)
 
 
 def _seed_busy_month(live_app: FastAPI, tmp_path: Path) -> None:
@@ -193,6 +211,10 @@ def test_screen(name: str, page: Page, live_app: FastAPI, tmp_path: Path) -> Non
             _drive_edit_screen(page)
         else:
             page.goto(DELIVERED[name])
+    elif name in NEEDS_FLAGS:
+        _seed_flags(live_app, tmp_path)
+        log_in_existing(page)
+        page.goto(DELIVERED[name])
     elif name in NEEDS_BUSY_MONTH:
         _seed_busy_month(live_app, tmp_path)
         log_in_existing(page)

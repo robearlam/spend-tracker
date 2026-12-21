@@ -1,20 +1,24 @@
 {% extends "base.html" %}
-{% from "macros/nav.html" import brand, nav, signed_in_line, logout_form %}
+{% from "macros/nav.html" import brand, nav, review_link, signed_in_line, logout_form %}
 {% from "macros/icons.html" import icon %}
 
 {#- The shared frame of every logged-in page: sidebar, phone top bar and nav drawer. -#}
 {% block body %}
+{% set review_total = unreviewed_count() %}
 <div class="drawer">
   <input id="nav-drawer" type="checkbox" class="drawer-toggle" aria-label="Toggle menu">
   <div class="drawer-content flex min-h-screen flex-col">
     <header class="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-ui-border bg-ui-sidebar px-4 md:hidden">
       {{ brand("lg") }}
-      <label for="nav-drawer" class="btn btn-ghost btn-square size-11" aria-label="Open menu">{{ icon("menu", 22) }}</label>
+      <div class="flex items-center gap-1">
+        {{ review_link(review_total, active) }}
+        <label for="nav-drawer" class="btn btn-ghost btn-square size-11" aria-label="Open menu">{{ icon("menu", 22) }}</label>
+      </div>
     </header>
     <div class="flex flex-1">
       <aside class="sticky top-0 hidden h-screen shrink-0 flex-col border-r border-ui-border bg-ui-sidebar px-3 py-5 md:flex md:w-16 lg:w-(--sidebar-width)">
         <div class="px-3 pb-6">{{ brand() }}</div>
-        {{ nav(active, "responsive", selected_month | default("")) }}
+        {{ nav(active, "responsive", selected_month | default(""), review_total) }}
         <div class="mt-auto border-t border-ui-border pt-4 text-sm text-ui-muted lg:px-3">
           <div class="flex items-center justify-between gap-2">
             {{ signed_in_line(signed_in_username(), "sidebar") }}
@@ -35,7 +39,7 @@
     <label for="nav-drawer" aria-label="Close menu" class="drawer-overlay"></label>
     <aside class="min-h-full w-72 bg-ui-sidebar p-3">
       <div class="px-3 pb-6 pt-2">{{ brand() }}</div>
-      {{ nav(active, "always", selected_month | default("")) }}
+      {{ nav(active, "always", selected_month | default(""), review_total) }}
       <div class="mt-6 border-t border-ui-border px-3 pt-4">
         {{ signed_in_line(signed_in_username(), "drawer") }}
         {{ logout_form(csrf_token(), "drawer") }}

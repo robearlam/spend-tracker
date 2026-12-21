@@ -47,7 +47,6 @@ def test_f05_recurring_payment_price_change_is_flagged(site: Site, builders: Bui
     assert "recurring payment increased 12%" in _reasons(item)
 
 
-@pytest.mark.skip(reason=PENDING_REVIEW)
 def test_f05_uncategorised_transaction_is_flagged(site: Site, builders: Builders) -> None:
     """PRD F5: `ACME WIDGETS PTY, 45.00` with no matching rule -> `couldn't categorise`."""
     site.start()

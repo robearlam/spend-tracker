@@ -454,7 +454,7 @@ task = "T019"
 id = "AT-056"
 title = "F5: an uncategorised transaction is flagged"
 path = "tests/acceptance/test_f05_anomalies.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T016"
 

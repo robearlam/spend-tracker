@@ -45,7 +45,7 @@ from spend_tracker.domain.statement_reader import (
 )
 from spend_tracker.domain.thresholds import MAX_UPLOAD_FILES, PENDING_IMPORT_MINUTES
 from spend_tracker.domain.transaction_type import TransactionType
-from spend_tracker.services import merchants, rules
+from spend_tracker.services import merchants, review, rules
 from spend_tracker.services.ports import Clock, PdfExtractor
 
 logger = logging.getLogger(__name__)
@@ -704,12 +704,14 @@ def confirm_import(session: Session, clock: Clock, preview_id: str) -> int:
                 str(held.corrections.date_choice) if held.corrections.date_choice else None,
                 held.corrections.has_balance_column,
             )
+    flagged = review.flag_batch(session, clock, batch.id)
     session.commit()
     logger.info(
-        "Import confirmed: batch %d, %d transactions, %d duplicates skipped",
+        "Import confirmed: batch %d, %d transactions, %d duplicates skipped, %d flagged",
         batch.id,
         len(rows),
         duplicate_count,
+        flagged,
     )
     return batch.id
 

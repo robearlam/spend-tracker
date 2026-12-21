@@ -14,7 +14,25 @@
     </div>
   </section>
 
-  <section class="flex flex-col gap-3 rounded-lg border border-ui-border bg-ui-surface px-6 py-5 shadow-sm tabular-nums md:max-w-120">
+  <div class="grid gap-5 md:grid-cols-2">
+  {% if flags.total %}
+  <section data-testid="flag-card" class="flex flex-col gap-3 rounded-lg border border-ui-warning/40 bg-ui-warning-soft px-6 py-5 shadow-sm">
+    <h2 class="text-2xl font-bold leading-[1.2] text-ui-warning">{{ flags.total }} transaction{{ "" if flags.total == 1 else "s" }} flagged</h2>
+    <p>These payments looked unusual:</p>
+    <ul class="list-disc pl-5 text-sm text-ui-muted">
+      {% for line in flags.lines %}<li data-testid="flag-line">{{ line }}</li>{% endfor %}
+    </ul>
+    <a href="/review" class="btn btn-primary h-11 min-h-11 self-start px-5 font-semibold md:h-10 md:min-h-10 max-md:self-stretch">Review now</a>
+  </section>
+  {% else %}
+  <section data-testid="nothing-unusual" class="flex flex-col gap-3 rounded-lg border border-ui-border bg-ui-surface px-6 py-5 shadow-sm">
+    <span class="grid size-10 place-items-center rounded-full bg-ui-positive-soft text-ui-positive">{{ icon("check", 20) }}</span>
+    <h2 class="text-xl font-bold">Nothing unusual</h2>
+    <p class="text-ui-muted">Every payment in this import was recognised, so there is nothing to review.</p>
+  </section>
+  {% endif %}
+
+  <section class="flex flex-col gap-3 rounded-lg border border-ui-border bg-ui-surface px-6 py-5 shadow-sm tabular-nums">
     <div>
       <div class="text-2xl font-bold leading-[1.2]" data-testid="spend-added">{{ summary.spend_minor | money(currency) }}</div>
       <div class="text-ui-muted">added to your spending</div>
@@ -27,6 +45,7 @@
     </dl>
     <a href="/dashboard" class="btn h-11 min-h-11 self-start border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10 max-md:self-stretch">Go to dashboard</a>
   </section>
+  </div>
 
   <a class="text-sm font-semibold text-ui-accent-text underline" href="/import">Import more statements</a>
 </div>

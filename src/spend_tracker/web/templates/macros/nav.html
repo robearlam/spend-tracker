@@ -43,17 +43,37 @@
 {%- endmacro %}
 
 {#- The navigation list. `labels` is "responsive" (labels from lg up) or "always". -#}
-{% macro nav(active, labels="always", selected_month="") -%}
+{#- The amber count of flagged payments on the Review item. White on amber is the one allowed
+    exception to "colours from tokens"; below lg (icon-only sidebar) it sits over the icon's corner. -#}
+{% macro review_badge(count, labels="always") -%}
+<span data-testid="review-count" class="grid h-5 min-w-5 place-items-center rounded-full bg-ui-warning px-1.5 text-xs font-bold leading-none text-white tabular-nums {{ 'ml-auto max-lg:absolute max-lg:right-0.5 max-lg:top-0.5 max-lg:ml-0 max-lg:h-4 max-lg:min-w-4 max-lg:px-1 max-lg:text-[10px]' if labels == 'responsive' else 'ml-auto' }}">{{ count }}</span>
+{%- endmacro %}
+
+{#- The navigation list. `labels` is "responsive" (labels from lg up) or "always". The Review item
+    carries the unreviewed count when it is above zero. -#}
+{% macro nav(active, labels="always", selected_month="", review_count=0) -%}
 <nav aria-label="Main" class="flex flex-col gap-0.5">
   {% for key, href, label in nav_items %}
+  {% set badged = key == "review" and review_count > 0 %}
   {#- The month picked on a page follows the person to the other month pages. -#}
   <a href="{{ href ~ ('?month=' ~ selected_month if selected_month and key in month_pages else '') }}"
-     class="flex min-h-11 items-center gap-3 rounded-md px-3 py-2 font-medium no-underline transition-colors duration-150 ease-out md:min-h-9 {{ 'bg-ui-accent-soft text-ui-accent-text' if key == active else 'text-ui-muted hover:bg-ui-surface-muted' }}"
+     class="relative flex min-h-11 items-center gap-3 rounded-md px-3 py-2 font-medium no-underline transition-colors duration-150 ease-out md:min-h-9 {{ 'bg-ui-accent-soft text-ui-accent-text' if key == active else 'text-ui-muted hover:bg-ui-surface-muted' }}"
      {% if key == active %}aria-current="page"{% endif %}
+     {% if badged %}aria-label="Review, {{ review_count }} to review"{% endif %}
      title="{{ label }}">
     {{ icon(key) }}
     <span class="{{ 'hidden lg:inline' if labels == 'responsive' else '' }}">{{ label }}</span>
+    {% if badged %}{{ review_badge(review_count, labels) }}{% endif %}
   </a>
   {% endfor %}
 </nav>
+{%- endmacro %}
+
+{#- The phone top bar's Review link: the flag icon with the same count, a 44 px target. -#}
+{% macro review_link(review_count, active) -%}
+<a href="/review" class="relative ml-auto grid size-11 place-items-center rounded-md no-underline {{ 'text-ui-accent-text' if active == 'review' else 'text-ui-muted' }}"
+   {% if review_count > 0 %}aria-label="Review, {{ review_count }} to review"{% else %}aria-label="Review"{% endif %}>
+  {{ icon("review", 22) }}
+  {% if review_count > 0 %}<span data-testid="review-count" class="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-ui-warning px-1 text-[10px] font-bold leading-none text-white tabular-nums">{{ review_count }}</span>{% endif %}
+</a>
 {%- endmacro %}
