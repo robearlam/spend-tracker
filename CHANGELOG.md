@@ -13,6 +13,7 @@ All notable changes to Spend Tracker are listed here. The format follows
 - A dashboard with monthly spending by category.
 - Edit transactions, and export your data.
 - A Docker image and Compose file for self-hosting.
+- Upgrade, version pinning and backup instructions for the published Docker image.
 - Milestone 2: a review page for payments that need a look.
 - Checks that flag unusual payments.
 - Rule-based saving insights.

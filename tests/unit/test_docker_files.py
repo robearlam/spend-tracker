@@ -1,14 +1,17 @@
 """Static checks of the Docker files, README and notices; they need no Docker."""
 
-import fnmatch
 import json
 import re
+import shlex
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
+import pytest
 import yaml
+
+from tests.support.dockerignore import is_ignored, read_patterns
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -133,25 +136,8 @@ def test_dockerfile_builds_assets_and_checks_vendored_js_in_image() -> None:
 # --- .dockerignore ------------------------------------------------------------------------
 
 
-def _ignored(path: str, patterns: list[str]) -> bool:
-    """Docker semantics: the last matching pattern wins, `!` negates, dirs cover contents."""
-    ignored = False
-    parts = path.split("/")
-    prefixes = ["/".join(parts[: n + 1]) for n in range(len(parts))]
-    for pattern in patterns:
-        negated = pattern.startswith("!")
-        glob = pattern.lstrip("!").strip("/")
-        if any(fnmatch.fnmatchcase(p, glob) for p in prefixes):
-            ignored = not negated
-    return ignored
-
-
 def _dockerignore_patterns() -> list[str]:
-    return [
-        line.strip()
-        for line in _text(".dockerignore").splitlines()
-        if line.strip() and not line.startswith("#")
-    ]
+    return read_patterns(_text(".dockerignore"))
 
 
 def test_dockerignore_keeps_build_inputs_in_the_context() -> None:
@@ -166,8 +152,9 @@ def test_dockerignore_keeps_build_inputs_in_the_context() -> None:
         "frontend/app.css",
         "scripts/build_assets.py",
         "src/spend_tracker/cli.py",
+        "src/spend_tracker/web/templates/base.html",
     ):
-        assert not _ignored(needed, patterns), needed
+        assert not is_ignored(needed, patterns), needed
 
 
 def test_dockerignore_excludes_tests_factory_data_and_secrets() -> None:
@@ -180,9 +167,12 @@ def test_dockerignore_excludes_tests_factory_data_and_secrets() -> None:
         ".env",
         ".env.local",
         "spend-tracker.db",
+        "src/spend_tracker/__pycache__/app.cpython-312.pyc",
+        "scripts/__pycache__/build_assets.cpython-312.pyc",
+        "src/spend_tracker/local.db",
     ):
-        assert _ignored(excluded, patterns), excluded
-    assert not _ignored(".env.example", patterns)
+        assert is_ignored(excluded, patterns), excluded
+    assert not is_ignored(".env.example", patterns)
 
 
 # --- Compose ------------------------------------------------------------------------------
@@ -219,6 +209,42 @@ def test_compose_hygiene() -> None:
     assert app.get("user") != "root"
 
 
+def _release_tags() -> list[str]:
+    workflow = cast("dict[str, object]", yaml.safe_load(_text(".github/workflows/release.yml")))
+    jobs = cast("dict[str, dict[str, object]]", workflow["jobs"])
+    for job in jobs.values():
+        for step in cast("list[dict[str, object]]", job.get("steps", [])):
+            if str(step.get("uses", "")).startswith("docker/build-push-action"):
+                with_ = cast("dict[str, str]", step["with"])
+                return [line.strip() for line in with_["tags"].splitlines() if line.strip()]
+    raise AssertionError("release.yml has no docker/build-push-action step")
+
+
+def test_compose_image_matches_release_tags() -> None:
+    image = str(_app_service()["image"])
+    repository = image.partition(":")[0]
+    tags = _release_tags()
+    assert len(tags) == 2
+    version_tags = [t for t in tags if t.endswith(":${{ steps.bump.outputs.version }}")]
+    latest_tags = [t for t in tags if t.endswith(":latest")]
+    assert len(version_tags) == 1
+    assert len(latest_tags) == 1
+    assert version_tags[0].partition(":")[0] == repository
+    assert latest_tags[0].partition(":")[0] == repository
+    assert repository == "ghcr.io/robearlam/spend-tracker"
+    lines = _text("docker-compose.yml").splitlines()
+    image_index = next(n for n, line in enumerate(lines) if line.strip().startswith("image:"))
+    block: list[str] = []
+    for line in reversed(lines[:image_index]):
+        if not line.strip().startswith("#"):
+            break
+        block.append(line)
+    comment = " ".join(block)
+    assert block
+    assert ":X.Y.Z" in comment
+    assert ":latest" in comment
+
+
 def test_env_example_documents_every_compose_variable() -> None:
     compose_variables = set(re.findall(r"\$\{(SPEND_TRACKER_[A-Z_]+)", _text("docker-compose.yml")))
     example = _text(".env.example")
@@ -239,9 +265,119 @@ def _section(readme: str, heading: str) -> str:
     return rest[: end.start()] if end else rest
 
 
+_COMPOSE_SUBCOMMANDS = {
+    "up",
+    "down",
+    "pull",
+    "stop",
+    "start",
+    "restart",
+    "exec",
+    "run",
+    "cp",
+    "logs",
+    "ps",
+}
+_VALUE_FLAGS = {"-p", "-f", "--project-name", "--file", "--profile", "--env-file"}
+_SERVICE_VALUE_FLAGS = {"-u", "--user", "-e", "--env", "-w", "--workdir", "-v", "--volume"}
+_SERVICE_VALUE_FLAGS |= {"--name", "-p", "--publish", "--entrypoint"}
+
+
+def _compose_commands(markdown: str) -> list[list[str]]:
+    """Every `docker compose ...` command inside fenced code blocks, split on `&&`."""
+    commands: list[list[str]] = []
+    in_block = False
+    for line in markdown.splitlines():
+        if line.strip().startswith("```"):
+            in_block = not in_block
+            continue
+        if not in_block:
+            continue
+        for part in line.split("&&"):
+            argv = shlex.split(part)
+            if argv[:2] == ["docker", "compose"]:
+                commands.append(argv)
+    return commands
+
+
+def _subcommand_and_args(argv: list[str]) -> tuple[str, list[str]]:
+    rest = argv[2:]
+    i = 0
+    while i < len(rest) and rest[i].startswith("-"):
+        i += 2 if rest[i] in _VALUE_FLAGS else 1
+    return rest[i], rest[i + 1 :]
+
+
+def _service_of(argv: list[str]) -> str | None:
+    """The service a command names: the `exec`/`run` target, or the `cp` source service."""
+    subcommand, args = _subcommand_and_args(argv)
+    if subcommand in {"exec", "run"}:
+        i = 0
+        while i < len(args):
+            if args[i].startswith("-"):
+                i += 2 if args[i] in _SERVICE_VALUE_FLAGS else 1
+                continue
+            return args[i]
+        return None
+    if subcommand == "cp":
+        for arg in args:
+            if not arg.startswith("-") and ":" in arg and not arg.startswith((".", "/")):
+                return arg.partition(":")[0]
+    return None
+
+
+@pytest.mark.parametrize(
+    ("command", "service"),
+    [
+        ("docker compose exec app spend-tracker reset-password", "app"),
+        ("docker compose run --rm -T app tar czf - -C /data .", "app"),
+        ("docker compose exec -u app web python", "web"),
+        ("docker compose cp app:/tmp/x.db ./x.db", "app"),
+        ("docker compose cp ./x.db db:/tmp/x.db", "db"),
+        ("docker compose -p demo exec app ls", "app"),
+        ("docker compose up -d --build", None),
+    ],
+)
+def test_service_of_reads_exec_run_and_cp_targets(command: str, service: str | None) -> None:
+    assert _service_of(shlex.split(command)) == service
+
+
+def test_compose_commands_finds_commands_in_code_blocks_only() -> None:
+    markdown = "docker compose stop\n\n```\ndocker compose pull && docker compose up -d\nls\n```\n"
+    assert _compose_commands(markdown) == [
+        ["docker", "compose", "pull"],
+        ["docker", "compose", "up", "-d"],
+    ]
+
+
+def test_readme_compose_commands_match_compose_file() -> None:
+    readme = _text("README.md")
+    services = set(cast("dict[str, object]", _compose()["services"]))
+    commands = _compose_commands(readme)
+    assert commands
+    for argv in commands:
+        subcommand, _ = _subcommand_and_args(argv)
+        assert subcommand in _COMPOSE_SUBCOMMANDS, argv
+        service = _service_of(argv)
+        if subcommand in {"exec", "run"} or service is not None:
+            assert service in services, argv
+    configuration = _section(readme, "Configuration")
+    documented = set(re.findall(r"^\| `(SPEND_TRACKER_[A-Z_]+)`", configuration, re.MULTILINE))
+    compose_variables = set(re.findall(r"\$\{(SPEND_TRACKER_[A-Z_]+)", _text("docker-compose.yml")))
+    assert documented == compose_variables
+    upgrading = _section(readme, "Upgrading")
+    assert set(re.findall(r"SPEND_TRACKER_[A-Z_]+", upgrading)) <= compose_variables
+
+
+def test_readme_compose_check_detects_a_wrong_service() -> None:
+    bad = "```\ndocker compose exec web ls\n```\n"
+    (argv,) = _compose_commands(bad)
+    assert _service_of(argv) not in set(cast("dict[str, object]", _compose()["services"]))
+
+
 def test_readme_documents_operating_the_app() -> None:
     readme = _text("README.md")
-    for heading in ("Run with Docker", "Back up", "Upgrade", "Forgotten password"):
+    for heading in ("Run with Docker", "Back up", "Upgrading", "Forgotten password"):
         assert re.search(rf"^#+ .*{heading}", readme, re.MULTILINE), heading
     assert "docker compose exec app spend-tracker reset-password" in readme
 
@@ -256,20 +392,47 @@ def test_readme_states_loopback_default_and_how_to_expose() -> None:
     assert "0.0.0.0" in expose  # noqa: S104 - checking README text, not binding
 
 
+def test_readme_uses_loopback_address() -> None:
+    readme = _text("README.md")
+    assert "http://127.0.0.1:8000" in readme
+    assert "localhost:8000" not in readme
+
+
 def test_readme_backup_stops_before_copying() -> None:
     backup = _section(_text("README.md"), "Back up")
     assert backup.index("docker compose stop") < backup.index("docker compose start")
     assert "running or stopped" not in backup
     assert "Connection.backup" in backup or ".backup(" in backup
     assert "CSV export" in backup
+    assert "docker run" not in backup
+    assert "/data/backup.db" not in _text("README.md")
+    commands = _compose_commands(backup)
+    assert len(commands) == 6
+    online = " ".join(next(c for c in commands if "sqlite3" in " ".join(c)))
+    assert "'/tmp/spend-tracker-backup.db'" in online
+    copy_index = next(n for n, c in enumerate(commands) if _subcommand_and_args(c)[0] == "cp")
+    remove_index = next(n for n, c in enumerate(commands) if c[-2:] == ["rm", c[-1]])
+    assert commands[copy_index][3].startswith("app:/tmp/")
+    assert commands[remove_index][-1].startswith("/tmp/")  # noqa: S108 - README text, not a file
+    assert copy_index < remove_index
 
 
-def test_readme_upgrade_matches_local_build() -> None:
-    upgrade = _section(_text("README.md"), "Upgrade")
+def test_readme_upgrading_covers_published_and_local_images() -> None:
+    upgrade = _section(_text("README.md"), "Upgrading")
+    assert "Back up first" in upgrade
+    assert "docker compose pull && docker compose up -d" in upgrade
     assert "git pull" in upgrade
     assert "docker compose up -d --build" in upgrade
-    assert "SPEND_TRACKER_VERSION" in upgrade
-    assert "Back up first" in upgrade
+    assert "migrations run automatically" in upgrade
+    assert "data in the" in upgrade
+    assert "SPEND_TRACKER_VERSION=1.3.0" in upgrade
+    assert "latest" in upgrade
+    assert "Spend Tracker vX.Y.Z" in upgrade
+    assert "Settings > About" in upgrade
+    assert "(RELEASING.md)" in upgrade
+    assert "(CHANGELOG.md)" in upgrade
+    assert "docker login ghcr.io" in upgrade
+    assert "no image is published yet" not in _text("README.md")
 
 
 # --- Third-party notices ------------------------------------------------------------------

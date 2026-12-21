@@ -1,5 +1,8 @@
 services:
   app:
+    # Releases are published as ghcr.io/robearlam/spend-tracker:X.Y.Z and :latest.
+    # Pin one by setting SPEND_TRACKER_VERSION=X.Y.Z (no "v"); "docker compose up -d --build"
+    # builds this image locally instead (see README, Upgrading).
     image: ghcr.io/robearlam/spend-tracker:${SPEND_TRACKER_VERSION:-latest}
     build: .
     ports:

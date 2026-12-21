@@ -546,3 +546,24 @@
 
 - T030 (RUN-2026-12-21-T030-PLAN): Keep auth pages' version line and leave get_version/templating unchanged unless a test fails — login mockup shows the version under the card and the version is read once at import
 - T030 (RUN-2026-12-21-T030-PLAN): Add tests/integration/test_upgrade.py with a local Alembic helper migrating to 0004 before app start — AT-081 only restarts at head, and no src change is needed for a test helper
+
+## T031 Plan (RUN-2026-12-21-T031-PLAN)
+
+- T031 (RUN-2026-12-21-T031-PLAN): Write the .dockerignore matcher as a shared test helper tests/support/dockerignore.py with its own unit tests — pathspec is not a project dependency, and the task allows it only if it already is
+- T031 (RUN-2026-12-21-T031-PLAN): Change root-only .dockerignore entries (*.db, __pycache__, cache folders) to **/ forms — under Docker's real rules, which the new matcher follows, they match only at the context root
+- T031 (RUN-2026-12-21-T031-PLAN): README cold backup uses docker compose run --rm -T app tar czf - -C /data . to a host file instead of docker run -v spend-tracker-data:/data busybox — Compose prefixes named volumes with the project name, so the old command read the wrong empty volume; streaming to stdout avoids bind-mount permission issues for the non-root user
+- T031 (RUN-2026-12-21-T031-PLAN): Rename README Upgrade section to Upgrading and keep git pull plus up -d --build next to pull and up -d — the task names the section, and compose keeps both image and build per ADR-007
+- T031 (RUN-2026-12-21-T031-PLAN): README/compose test checks fenced code blocks only: services named by exec, run and cp, a subcommand allowlist, and that the Configuration-table variables equal the compose variables — these are the parts that drift; prose is not parsed
+- T031 (RUN-2026-12-21-T031-PLAN): Add a test that the compose image repository equals the release.yml build-push tags, which must be one version tag plus latest — makes matches what T029 publishes structural, not a string check
+- T031 (RUN-2026-12-21-T031-PLAN): Build tries the Docker Hub registry API anonymously for the python:3.12-slim index digest; on failure it keeps the T027 fallback and notes it — the sandbox has no Docker CLI
+- T031 (RUN-2026-12-21-T031-PLAN): Leave the ghcr.io/astral-sh/uv COPY source on its version tag, not a digest — the task scopes digest pinning to the two FROM lines
+- T031 (RUN-2026-12-21-T031-PLAN): Add one CHANGELOG Unreleased bullet for the upgrade and backup instructions — ADR-007 keeps a Keep a Changelog file and prior tasks recorded user-visible changes there
+- T031 (RUN-2026-12-21-T031-PLAN): Online backup writes its SQLite copy to the container temp folder (tmp, outside the data volume), copies it out with docker compose cp, then deletes it — that folder is not in the data volume and the app user can write to it
+
+## T031 Build (RUN-2026-12-21-T031-BUILD)
+
+- T031 (RUN-2026-12-21-T031-BUILD): Kept the Dockerfile base image tag-only, no digest pin — the anonymous Docker Hub registry request (curl) was denied by the session, so the digest could not be fetched; the T027 fallback and its comment test stay
+
+## T031 QA (RUN-2026-12-21-T031-QA)
+
+- T031 (RUN-2026-12-21-T031-QA): Keep the root-only .env, .env.* and !.env.example entries in .dockerignore for T031; making them recursive is a candidate follow-up, not a reason to send work back — the plan deliberately left these lines alone, the builder stage only copies frontend into a discarded stage, nothing nested reaches the runtime image, and this behaviour predates the task
