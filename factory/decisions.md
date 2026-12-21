@@ -371,3 +371,7 @@
 ## T019 Build (RUN-2026-12-21-T019-BUILD)
 
 - T019 (RUN-2026-12-21-T019-BUILD): Alternate the 10th and 25th in the shared _history test helper so its merchant is not recurring — the new price-change check would otherwise flag the large later purchases that six earlier unusual-amount tests use, and those tests' assertions must not change
+
+## T019 QA (RUN-2026-12-21-T019-QA)
+
+- T019 (RUN-2026-12-21-T019-QA): Price-change check does not test the new charge's own gap to the previous one, and the baseline is the single latest earlier charge — both follow the plan's recorded decisions and the task text (recurrence from earlier charges only), so the correctness findings are spec questions, non-blocking; a follow-up may add the cadence test and a baseline-agreement test
