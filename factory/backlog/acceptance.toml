@@ -592,7 +592,7 @@ task = "T020"
 id = "AT-073"
 title = "F10: minor bump 1.2.0 to 1.3.0"
 path = "tests/acceptance/test_f10_releases.py"
-enabled = false
+enabled = true
 milestone = "M3"
 task = "T028"
 
@@ -600,7 +600,7 @@ task = "T028"
 id = "AT-074"
 title = "F10: patch bump 1.3.0 to 1.3.1"
 path = "tests/acceptance/test_f10_releases.py"
-enabled = false
+enabled = true
 milestone = "M3"
 task = "T028"
 
@@ -608,7 +608,7 @@ task = "T028"
 id = "AT-075"
 title = "F10: major bump 1.3.0 to 2.0.0"
 path = "tests/acceptance/test_f10_releases.py"
-enabled = false
+enabled = true
 milestone = "M3"
 task = "T028"
 
@@ -616,7 +616,7 @@ task = "T028"
 id = "AT-076"
 title = "F10: the bump rewrites the version in pyproject.toml"
 path = "tests/acceptance/test_f10_releases.py"
-enabled = false
+enabled = true
 milestone = "M3"
 task = "T028"
 

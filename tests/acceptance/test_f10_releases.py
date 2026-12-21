@@ -29,25 +29,21 @@ def _workflow_text() -> str:
     return WORKFLOW.read_text(encoding="utf-8")
 
 
-@pytest.mark.skip(reason=PENDING_BUMP)
 def test_f10_minor_bump() -> None:
     """PRD F10: version 1.2.0, bump `minor` -> 1.3.0."""
     assert _bump("1.2.0", "minor") == "1.3.0"
 
 
-@pytest.mark.skip(reason=PENDING_BUMP)
 def test_f10_patch_bump() -> None:
     """PRD F10: from 1.3.0, `patch` -> 1.3.1."""
     assert _bump("1.3.0", "patch") == "1.3.1"
 
 
-@pytest.mark.skip(reason=PENDING_BUMP)
 def test_f10_major_bump() -> None:
     """PRD F10: from 1.3.0, `major` -> 2.0.0."""
     assert _bump("1.3.0", "major") == "2.0.0"
 
 
-@pytest.mark.skip(reason=PENDING_BUMP)
 def test_f10_bump_rewrites_the_version_in_pyproject(tmp_path: Path) -> None:
     """PRD F10: `pyproject.toml` has version = "1.2.0"; `minor` -> it says 1.3.0."""
     pyproject = tmp_path / "pyproject.toml"

@@ -518,3 +518,15 @@
 ## Milestone Review (RUN-2026-12-21-PROJECT-REVIEWM2)
 
 - Milestone Review (RUN-2026-12-21-PROJECT-REVIEWM2): M3 planned as 7 tasks (T028 to T034) in epics E9 and E10 — Feature 10 splits into bump script, workflow, version display and image/README; M2 and T027 follow-ups worth clearing before a public release became three hardening tasks; PRD-call follow-ups dropped and listed as questions
+
+## T028 Plan (RUN-2026-12-21-T028-PLAN)
+
+- T028 (RUN-2026-12-21-T028-PLAN): Reject leading zeros and non-ASCII digits in versions — keeps output canonical per semver
+- T028 (RUN-2026-12-21-T028-PLAN): Edit pyproject by line and verify the result with tomllib before writing — preserves every other byte yet catches a misread, stdlib only
+- T028 (RUN-2026-12-21-T028-PLAN): Read and write with newline empty string to preserve CRLF — every other byte must be unchanged
+- T028 (RUN-2026-12-21-T028-PLAN): Bad part exits 2 via argparse, runtime errors exit 1 — follows the CLI exit-code convention
+- T028 (RUN-2026-12-21-T028-PLAN): Add scripts/__init__.py only if import scripts.bump_version fails under pytest or mypy — namespace package should work with repo root on sys.path
+
+## T028 QA (RUN-2026-12-21-T028-QA)
+
+- T028 (RUN-2026-12-21-T028-QA): Leave the unused PENDING_BUMP constant in tests/acceptance/test_f10_releases.py — AGENTS.md says the delivering task only deletes the decorator and never edits the frozen acceptance module otherwise; ruff passes, so the unused constant is harmless
