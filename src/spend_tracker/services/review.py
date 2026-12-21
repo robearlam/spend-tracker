@@ -27,9 +27,15 @@ from spend_tracker.domain.anomalies import (
 )
 from spend_tracker.domain.currencies import Currency, get_currency
 from spend_tracker.domain.errors import TransactionNotFoundError, UnknownCategoryError
+from spend_tracker.domain.recurring import (
+    is_price_change,
+    latest_recurring_amount,
+    percent_change,
+)
 from spend_tracker.domain.thresholds import (
     ANOMALY_AMOUNT_MULTIPLE,
     NEW_MERCHANT_MIN_MINOR,
+    RECURRING_MIN_CHARGES,
     REVIEW_PAGE_SIZE,
 )
 from spend_tracker.services import rules
@@ -150,6 +156,15 @@ def flag_batch(session: Session, clock: Clock, batch_id: int) -> int:
             now,
         )
         flagged.update(new_merchant)
+        by_change: dict[int, list[int]] = {}
+        for transaction_id, change in _price_changes(session, batch_id, candidates):
+            if (transaction_id, str(FlagReason.PRICE_CHANGE)) not in existing:
+                by_change.setdefault(change, []).append(transaction_id)
+        for change, ids in by_change.items():
+            queries.add_flags(
+                session, ids, str(FlagReason.PRICE_CHANGE), {"change_percent": change}, now
+            )
+            flagged.update(ids)
     return len(flagged)
 
 
@@ -192,6 +207,28 @@ def _new_merchants(
             purchase.amount_minor, first.get(purchase.merchant) == (purchase.date, purchase.id)
         )
     ]
+
+
+def _price_changes(
+    session: Session, batch_id: int, candidates: list[queries.BatchPurchase]
+) -> list[tuple[int, int]]:
+    """``(transaction id, signed percent)`` of each candidate whose merchant is recurring and
+    whose amount moved more than the limit from the merchant's latest earlier charge."""
+    history = queries.merchant_purchase_history(session, batch_id)
+    keys = {merchant: [(day, id_) for day, id_, _ in rows] for merchant, rows in history.items()}
+    found: list[tuple[int, int]] = []
+    for purchase in candidates:
+        rows = history.get(purchase.merchant)
+        if rows is None:
+            continue
+        position = bisect_left(keys[purchase.merchant], (purchase.date, purchase.id))
+        recent = rows[max(0, position - RECURRING_MIN_CHARGES) : position]
+        earlier = [(day, amount) for day, _, amount in recent]
+        usual = latest_recurring_amount(earlier)
+        if usual is None or usual <= 0 or not is_price_change(purchase.amount_minor, usual):
+            continue
+        found.append((purchase.id, percent_change(purchase.amount_minor, usual)))
+    return found
 
 
 def unreviewed_count(session: Session) -> int:

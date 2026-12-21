@@ -62,6 +62,20 @@ ANOMALY_MEDIAN_MONTHS = 12
 # PRD Feature 5: a first payment to a merchant is flagged when over this (hundredths).
 NEW_MERCHANT_MIN_MINOR = 15000
 
+# PRD Feature 5 (assumed): a merchant is recurring after at least this many monthly charges.
+RECURRING_MIN_CHARGES = 3
+
+# PRD Feature 5 (assumed): consecutive charges of a recurring merchant are at least this many days
+# apart.
+RECURRING_GAP_DAYS_MIN = 25
+
+# PRD Feature 5 (assumed): ... and at most this many days apart.
+RECURRING_GAP_DAYS_MAX = 35
+
+# PRD Feature 5: a recurring payment is flagged when its amount differs from the latest earlier
+# charge by more than this many percent.
+PRICE_CHANGE_PERCENT = 10
+
 # PRD Feature 6: the dashboard's top merchants card lists this many merchants.
 TOP_MERCHANTS = 10
 
