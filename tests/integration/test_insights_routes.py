@@ -19,6 +19,14 @@ HISTORY: list[Row] = [
 NOTE = "Import at least 3 months of statements for recommendations"
 
 
+SUBSCRIPTION_KINDS = {"subscriptions", "price_rise"}
+
+
+def _dollars(text: str) -> int:
+    """``$1,080/year`` as 1080; an entry without a saving counts as 0."""
+    return int(text.removeprefix("$").removesuffix("/year").replace(",", "")) if text else 0
+
+
 def _page(site: Site, query: str = "") -> str:
     response = site.client.get(f"/insights{query}", follow_redirects=False)
     assert response.status_code == 200
@@ -182,7 +190,11 @@ def with_history_rules(site: Site, builders: Builders) -> Site:
 
 def test_the_history_rules_show_with_the_prd_figures(with_history_rules: Site) -> None:
     html = _page(with_history_rules, "?month=2026-11")
-    cards = elements_with_testid(html, "recommendation")
+    cards = [
+        card
+        for card in elements_with_testid(html, "recommendation")
+        if card.attrs["data-kind"] not in SUBSCRIPTION_KINDS
+    ]
     titles = [card.child_text("recommendation-title") for card in cards]
     assert "Eating Out & Takeaway is $90 (45%) above your 12-month average" in titles
     assert "20 purchases at EXAMPLE CAFE this month ($110)" in titles
@@ -199,7 +211,11 @@ def test_the_history_rules_show_with_the_prd_figures(with_history_rules: Site) -
     assert savings["You spent $60 more at EXAMPLE BOOKSHOP than your 12-month average"] == (
         "$720/year"
     )
-    assert elements_with_testid(html, "insights-total")[0].text == "$2,460/year"
+    every = elements_with_testid(html, "recommendation")
+    listed = [_dollars(card.child_text("recommendation-saving")) for card in every]
+    assert 1080 in listed
+    assert 720 in listed
+    assert elements_with_testid(html, "insights-total")[0].text == f"${sum(listed):,}/year"
 
 
 def test_the_above_your_usual_card_lists_the_creeping_category(with_history_rules: Site) -> None:
@@ -235,6 +251,90 @@ def test_under_three_months_there_is_no_above_your_usual_card(
     text = visible_text(_page(site))
     assert "Above your usual" not in text
     assert not elements_with_testid(_page(site), "above-usual")
+
+
+RECURRING_MONTHS = ["2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10"]
+
+
+@pytest.fixture
+def with_subscriptions(site: Site, builders: Builders) -> Site:
+    site.start()
+    rows: list[Row] = [(f"{month}-05", "EXAMPLE STREAM", "16.99") for month in RECURRING_MONTHS]
+    rows += [(f"{month}-08", "EXAMPLE MUSIC", "13.99") for month in RECURRING_MONTHS]
+    rows += [("2026-11-05", "EXAMPLE STREAM", "18.99"), ("2026-11-08", "EXAMPLE MUSIC", "13.99")]
+    builders.import_rows(rows)
+    return site
+
+
+def test_the_recurring_card_lists_each_payment_with_its_monthly_and_yearly_cost(
+    with_subscriptions: Site,
+) -> None:
+    html = _page(with_subscriptions, "?month=2026-11")
+    rows = elements_with_testid(html, "subscription-row")
+    assert [row.child_text("subscription-merchant") for row in rows] == [
+        "EXAMPLE STREAM",
+        "EXAMPLE MUSIC",
+    ]
+    assert rows[0].child_text("subscription-monthly") == "$18.99"
+    assert rows[0].child_text("subscription-annual").startswith("$227.88")
+    assert rows[1].child_text("subscription-monthly") == "$13.99"
+    assert rows[1].child_text("subscription-annual").startswith("$167.88")
+    assert "05/11/2026" in rows[0].text
+    assert "12%" in rows[0].child_text("subscription-rise")
+    assert not rows[1].child_text("subscription-rise")
+    assert not rows[0].child_text("subscription-new")
+    [total] = elements_with_testid(html, "subscriptions-total")
+    assert "2 recurring payments" in total.text
+    assert "$32.98/month" in total.text
+    assert "$395.76/year" in total.text
+
+
+def test_the_price_rises_card_shows_the_before_now_change_and_extra(
+    with_subscriptions: Site,
+) -> None:
+    html = _page(with_subscriptions, "?month=2026-11")
+    [row] = elements_with_testid(html, "price-rise-row")
+    for text in ("EXAMPLE STREAM", "November 2026", "$16.99", "$18.99", "12%", "+$24.00"):
+        assert text in row.text
+    assert "Price rises in the last 12 months" in visible_text(html)
+
+
+def test_empty_recurring_and_price_rise_cards_say_so_in_one_line(
+    site: Site, builders: Builders
+) -> None:
+    site.start()
+    builders.import_rows([("2026-11-05", "EXAMPLE SHOP", "20.00")])
+    html = _page(site)
+    assert elements_with_testid(html, "recurring-empty")[0].text == "No recurring payments found."
+    assert elements_with_testid(html, "price-rises-empty")[0].text == (
+        "No price rises in the last 12 months."
+    )
+    assert not elements_with_testid(html, "subscription-row")
+
+
+def test_a_new_subscription_is_tagged_in_the_card(site: Site, builders: Builders) -> None:
+    site.start()
+    builders.import_rows(
+        [("2026-08-02", "EXAMPLE SHOP", "5.00")]
+        + [(f"{month}-05", "EXAMPLE STREAM", "9.99") for month in ("2026-09", "2026-10", "2026-11")]
+    )
+    html = _page(site)
+    [row] = elements_with_testid(html, "subscription-row")
+    assert row.child_text("subscription-new") == "New this quarter"
+    titles = [
+        card.child_text("recommendation-title")
+        for card in elements_with_testid(html, "recommendation")
+    ]
+    assert "EXAMPLE STREAM is new this quarter: $9.99/month" in titles
+
+
+@pytest.mark.parametrize("query", ["", "?month=2026-11"])
+def test_the_subscription_cards_add_no_inline_styles_or_scripts(
+    with_subscriptions: Site, query: str
+) -> None:
+    html = _page(with_subscriptions, query)
+    assert "style=" not in html
+    assert html.count("<script") == html.count("<script src=")
 
 
 @pytest.mark.parametrize("query", ["", "?month=2026-11"])

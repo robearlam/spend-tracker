@@ -53,7 +53,6 @@ def test_f07_category_creep(site: Site, builders: Builders) -> None:
     assert recommendation.saving == "$1,080/year"
 
 
-@pytest.mark.skip(reason=PENDING_RULES)
 def test_f07_subscriptions_audit_lists_recurring_payments_with_totals(
     site: Site, builders: Builders
 ) -> None:
@@ -70,7 +69,6 @@ def test_f07_subscriptions_audit_lists_recurring_payments_with_totals(
     assert "$371.76/year" in audit.text
 
 
-@pytest.mark.skip(reason=PENDING_RULES)
 def test_f07_several_recurring_payments_in_one_category_are_called_out(
     site: Site, builders: Builders
 ) -> None:
@@ -87,7 +85,6 @@ def test_f07_several_recurring_payments_in_one_category_are_called_out(
     assert "You have 3 recurring payments in Subscriptions costing $515.76/year" in text
 
 
-@pytest.mark.skip(reason=PENDING_RULES)
 def test_f07_price_rise_on_a_recurring_payment(site: Site, builders: Builders) -> None:
     """PRD F7: Netflix $16.99 for 6 months then $18.99 -> went up $2.00/month, $24/year."""
     site.start()
@@ -151,7 +148,6 @@ def test_f07_suggest_budgets_proposes_ten_percent_below_the_three_month_average(
     assert site.suggest_budgets("2026-10")["Groceries"] == "$630"
 
 
-@pytest.mark.skip(reason=PENDING_RANKING)
 def test_f07_recommendations_are_ranked_by_annual_saving_with_a_total(
     site: Site, builders: Builders
 ) -> None:

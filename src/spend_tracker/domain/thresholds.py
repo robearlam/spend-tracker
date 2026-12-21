@@ -112,6 +112,9 @@ SUBSCRIPTION_AMOUNT_TOLERANCE_PERCENT = 10
 # PRD Feature 7: a subscription is new when it first appeared within this many months.
 SUBSCRIPTION_NEW_MONTHS = 3
 
+# PRD Feature 7: price rises are reported for this many months, ending at the selected one.
+PRICE_RISE_WINDOW_MONTHS = 12
+
 # PRD Feature 7: frequent small purchases: at least this many at one merchant in the month ...
 SMALL_PURCHASE_MIN_COUNT = 8
 

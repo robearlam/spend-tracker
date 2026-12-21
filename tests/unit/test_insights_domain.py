@@ -13,10 +13,14 @@ from spend_tracker.domain.insights import (
     enough_history,
     fee_kinds,
     fees_recommendation,
+    price_rise_recommendation,
     rank,
+    subscriptions_recommendations,
     total_saving,
 )
+from spend_tracker.domain.recurring import Charge, PriceRise, Subscription
 from spend_tracker.domain.thresholds import FEE_KEYWORDS
+from spend_tracker.web.formatting import insight_text
 
 DAY = dt.date(2026, 11, 15)
 
@@ -146,3 +150,141 @@ def test_no_recommendation_without_charges() -> None:
 )
 def test_history_needs_three_months(months: int, enough: bool) -> None:
     assert enough_history(months) is enough
+
+
+CATEGORIES = {1: "Subscriptions", 2: "Groceries", 3: "Other"}
+
+
+def _sub(
+    merchant: str,
+    monthly: int,
+    *,
+    category: int = 1,
+    new: bool = False,
+    charge_id: int = 1,
+) -> Subscription:
+    latest = Charge(charge_id, DAY, merchant, monthly, category)
+    return Subscription(merchant, category, monthly, monthly * 12, DAY, latest, new)
+
+
+def _text(recommendation: Recommendation) -> str:
+    """The title and detail with their amounts filled in, in whole dollars and cents."""
+    return (
+        insight_text(recommendation.title, recommendation.amounts, "USD")
+        + " | "
+        + insight_text(recommendation.detail, recommendation.amounts, "USD")
+    )
+
+
+def test_the_audit_has_no_saving_and_adds_the_prd_totals() -> None:
+    [audit] = subscriptions_recommendations(
+        [_sub("NETFLIX", 1699, category=2), _sub("SPOTIFY", 1399, category=3, charge_id=2)],
+        CATEGORIES,
+        {3},
+    )
+    assert audit.kind == InsightKind.SUBSCRIPTIONS
+    assert audit.saving_minor is None
+    assert audit.transaction_ids == (1, 2)
+    assert _text(audit) == (
+        "2 recurring payments cost $30.98/month | $371.76/year in total \u00b7 NETFLIX, SPOTIFY"
+    )
+
+
+def test_one_recurring_payment_reads_in_the_singular() -> None:
+    [audit] = subscriptions_recommendations([_sub("NETFLIX", 1699)], CATEGORIES, {3})
+    assert _text(audit).startswith("1 recurring payment costs $16.99/month")
+
+
+def test_no_subscriptions_give_nothing() -> None:
+    assert subscriptions_recommendations([], CATEGORIES, {3}) == []
+
+
+def test_three_recurring_payments_in_a_category_are_called_out_with_their_annual_cost() -> None:
+    subs = [
+        _sub("NETFLIX", 1699, charge_id=1),
+        _sub("STREAM ONE", 1399, charge_id=2),
+        _sub("STREAM TWO", 1200, charge_id=3),
+    ]
+    found = subscriptions_recommendations(subs, CATEGORIES, {3})
+    [callout] = [each for each in found if each.key == "category:1"]
+    assert callout.saving_minor == 51576
+    assert _text(callout).startswith(
+        "You have 3 recurring payments in Subscriptions costing $515.76/year"
+    )
+
+
+def test_one_recurring_payment_in_a_category_is_not_called_out() -> None:
+    found = subscriptions_recommendations(
+        [_sub("NETFLIX", 1699, category=1), _sub("GROCER BOX", 3000, category=2, charge_id=2)],
+        CATEGORIES,
+        {3},
+    )
+    assert [each.key for each in found] == ["audit"]
+
+
+def test_the_other_category_is_never_called_out() -> None:
+    found = subscriptions_recommendations(
+        [_sub("A", 1000, category=3), _sub("B", 1000, category=3, charge_id=2)], CATEGORIES, {3}
+    )
+    assert [each.key for each in found] == ["audit"]
+
+
+def test_a_new_subscription_gets_its_own_entry_unless_a_callout_holds_it() -> None:
+    alone = subscriptions_recommendations(
+        [_sub("NEWCO", 1000, category=2, new=True), _sub("OLDCO", 1000, charge_id=2)],
+        CATEGORIES,
+        {3},
+    )
+    [note] = [each for each in alone if each.key == "new:NEWCO"]
+    assert note.saving_minor == 12000
+    assert _text(note).startswith("NEWCO is new this quarter: $10.00/month")
+    held = subscriptions_recommendations(
+        [_sub("NEWCO", 1000, new=True), _sub("OLDCO", 1000, charge_id=2)], CATEGORIES, {3}
+    )
+    assert [each.key for each in held] == ["audit", "category:1"]
+
+
+def test_braces_in_a_merchant_name_show_unchanged() -> None:
+    [audit] = subscriptions_recommendations([_sub("{ODD}", 1000)], CATEGORIES, {3})
+    assert "{ODD}" in _text(audit)
+
+
+def _rise(merchant: str = "NETFLIX") -> PriceRise:
+    before = Charge(1, DAY, merchant, 1699, 1)
+    after = Charge(2, DAY, merchant, 1899, 1)
+    return PriceRise(merchant, "2026-11", 1699, 1899, 200, 12, (before, after))
+
+
+def test_a_price_rise_saves_twelve_times_the_increase() -> None:
+    recommendation = price_rise_recommendation(_rise())
+    assert recommendation.kind == InsightKind.PRICE_RISE
+    assert recommendation.saving_minor == 2400
+    assert recommendation.transaction_ids == (1, 2)
+    assert _text(recommendation) == "NETFLIX went up $2.00/month | $16.99 to $18.99 a month"
+
+
+def test_a_mixed_list_is_ranked_by_saving_with_the_audit_last_and_a_matching_total() -> None:
+    subs = [
+        _sub("NETFLIX", 1699, charge_id=1),
+        _sub("STREAM ONE", 1399, charge_id=2),
+    ]
+    items = [
+        *subscriptions_recommendations(subs, CATEGORIES, {3}),
+        price_rise_recommendation(_rise("STREAM ONE")),
+        _rec(108000, kind=InsightKind.CREEP, key="9"),
+        _rec(66000, kind=InsightKind.SMALL_PURCHASES, key="CAFE"),
+        _rec(72000, kind=InsightKind.RISERS, key="SHOP"),
+        _rec(4218, kind=InsightKind.FEES, key="fees"),
+    ]
+    ranked = rank(items)
+    savings = [each.saving_minor for each in ranked]
+    assert ranked[-1].key == "audit"
+    assert savings[-1] is None
+    listed = [value for value in savings if value is not None]
+    assert listed == sorted(listed, reverse=True)
+    assert total_saving(ranked) == sum(listed)
+    assert [each.kind for each in ranked[:3]] == [
+        InsightKind.CREEP,
+        InsightKind.RISERS,
+        InsightKind.SMALL_PURCHASES,
+    ]
