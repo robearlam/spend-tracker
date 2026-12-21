@@ -648,7 +648,7 @@ task = "T029"
 id = "AT-080"
 title = "F10: footer and Settings show the running version"
 path = "tests/acceptance/test_f10_releases.py"
-enabled = false
+enabled = true
 milestone = "M3"
 task = "T030"
 
@@ -656,6 +656,6 @@ task = "T030"
 id = "AT-081"
 title = "F10: upgrading keeps all transactions"
 path = "tests/acceptance/test_f10_releases.py"
-enabled = false
+enabled = true
 milestone = "M3"
 task = "T030"

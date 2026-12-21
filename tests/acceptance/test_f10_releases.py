@@ -7,8 +7,6 @@ is checked structurally (ADR-003, ADR-007).
 import importlib
 from pathlib import Path
 
-import pytest
-
 from spend_tracker.version import get_version
 from tests.support.builders import Builders
 from tests.support.site import Site
@@ -85,7 +83,6 @@ def test_f10_release_workflow_tags_publishes_and_creates_the_release() -> None:
     assert "--generate-notes" in text
 
 
-@pytest.mark.skip(reason=PENDING_VERSION)
 def test_f10_footer_and_settings_show_the_running_version(site: Site) -> None:
     """PRD F10: app running version X -> footer shows `Spend Tracker vX`; Settings shows it too."""
     site.start()
@@ -94,7 +91,6 @@ def test_f10_footer_and_settings_show_the_running_version(site: Site) -> None:
     assert f"v{version}" in site.visible_text("/settings")
 
 
-@pytest.mark.skip(reason=PENDING_VERSION)
 def test_f10_upgrading_keeps_all_transactions(site: Site, builders: Builders) -> None:
     """PRD F10: upgrade (new start-up on the same data) -> migrations run, transactions present."""
     site.start()
