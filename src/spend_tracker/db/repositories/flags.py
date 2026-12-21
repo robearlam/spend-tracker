@@ -56,6 +56,104 @@ def uncategorised_ids(session: Session, batch_id: int) -> list[int]:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class BatchPurchase:
+    """One purchase of an import batch, with the category its median is taken over."""
+
+    id: int
+    date: dt.date
+    amount_minor: int
+    merchant: str
+    category_id: int
+    category_name: str
+
+
+def earliest_transaction_date(session: Session) -> dt.date | None:
+    """The earliest date of any transaction in the database."""
+    return session.scalar(select(func.min(Transaction.date)))
+
+
+def batch_purchases(session: Session, batch_id: int) -> list[BatchPurchase]:
+    """The batch's purchases, oldest first."""
+    rows = session.execute(
+        select(
+            Transaction.id,
+            Transaction.date,
+            Transaction.amount_minor,
+            Transaction.merchant,
+            Transaction.category_id,
+            Category.name,
+        )
+        .join(Category, Category.id == Transaction.category_id)
+        .where(
+            Transaction.import_batch_id == batch_id,
+            Transaction.type == str(TransactionType.PURCHASE),
+        )
+        .order_by(Transaction.date, Transaction.id)
+    )
+    return [BatchPurchase(*row) for row in rows]
+
+
+def category_purchase_history(
+    session: Session, category_ids: list[int], start: dt.date, end: dt.date
+) -> dict[int, list[tuple[dt.date, int]]]:
+    """Purchases of these categories dated ``start`` to ``end``, per category, oldest first."""
+    history: dict[int, list[tuple[dt.date, int]]] = {}
+    if not category_ids:
+        return history
+    rows = session.execute(
+        select(Transaction.category_id, Transaction.date, Transaction.amount_minor)
+        .where(
+            Transaction.category_id.in_(category_ids),
+            Transaction.type == str(TransactionType.PURCHASE),
+            Transaction.date >= start,
+            Transaction.date <= end,
+        )
+        .order_by(Transaction.category_id, Transaction.date)
+    )
+    for category_id, day, amount in rows:
+        history.setdefault(category_id, []).append((day, amount))
+    return history
+
+
+def first_positions(
+    session: Session, batch_id: int, min_amount_minor: int
+) -> dict[str, tuple[dt.date, int]]:
+    """For each merchant the batch paid over ``min_amount_minor``: its lowest ``(date, id)``
+    over every row of that merchant in the database."""
+    merchants = select(Transaction.merchant).where(
+        Transaction.import_batch_id == batch_id,
+        Transaction.type == str(TransactionType.PURCHASE),
+        Transaction.amount_minor > min_amount_minor,
+    )
+    first_day = (
+        select(Transaction.merchant, func.min(Transaction.date).label("first_date"))
+        .where(Transaction.merchant.in_(merchants))
+        .group_by(Transaction.merchant)
+        .subquery()
+    )
+    rows = session.execute(
+        select(Transaction.merchant, Transaction.date, func.min(Transaction.id))
+        .join(
+            first_day,
+            (first_day.c.merchant == Transaction.merchant)
+            & (first_day.c.first_date == Transaction.date),
+        )
+        .group_by(Transaction.merchant, Transaction.date)
+    )
+    return {merchant: (day, id_) for merchant, day, id_ in rows}
+
+
+def flagged_pairs(session: Session, batch_id: int) -> set[tuple[int, str]]:
+    """The ``(transaction id, code)`` pairs the batch's transactions already carry."""
+    rows = session.execute(
+        select(Flag.transaction_id, Flag.code)
+        .join(Transaction, Transaction.id == Flag.transaction_id)
+        .where(Transaction.import_batch_id == batch_id)
+    )
+    return {(tx_id, code) for tx_id, code in rows}
+
+
 def add_flags(
     session: Session,
     transaction_ids: list[int],

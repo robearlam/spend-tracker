@@ -50,6 +50,18 @@ TRANSACTIONS_PAGE_SIZE = 50
 # PRD Feature 5 (assumed): the Review page lists this many flagged transactions per page.
 REVIEW_PAGE_SIZE = 50
 
+# PRD Feature 5: a purchase more than this many times its category's median is "unusual".
+ANOMALY_AMOUNT_MULTIPLE = 3
+
+# PRD Feature 5: the amount and new merchant checks need this many calendar months of history.
+ANOMALY_HISTORY_MONTHS = 3
+
+# PRD Feature 5: the category median is taken over this many months before the payment.
+ANOMALY_MEDIAN_MONTHS = 12
+
+# PRD Feature 5: a first payment to a merchant is flagged when over this (hundredths).
+NEW_MERCHANT_MIN_MINOR = 15000
+
 # PRD Feature 6: the dashboard's top merchants card lists this many merchants.
 TOP_MERCHANTS = 10
 

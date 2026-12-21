@@ -77,6 +77,20 @@ def test_the_page_lists_cards_and_the_badge_matches(started: Site, builders: Bui
     assert started.review_count() == len(cards)
 
 
+def test_a_card_shows_every_reason_it_was_flagged_for(started: Site, builders: Builders) -> None:
+    builders.import_rows(
+        [(f"2026-{month:02d}-10", "WOOLWORTHS 1234 SYDNEY", "50.00") for month in range(1, 6)]
+    )
+    builders.import_rows([("2026-06-12", "EXAMPLE APPLIANCE CENTRE", "400.00")])
+
+    [card] = elements_with_testid(started.client.get("/review").text, "review-card")
+
+    assert sorted(e.text for e in card.nested if e.testid == "review-reason") == [
+        "Couldn't categorise",
+        "First payment to this merchant, over $150",
+    ]
+
+
 def test_the_badge_shows_on_other_pages_and_is_hidden_at_zero(
     started: Site, builders: Builders
 ) -> None:

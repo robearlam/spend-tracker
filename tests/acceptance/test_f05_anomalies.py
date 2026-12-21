@@ -25,7 +25,6 @@ def _months(year: int, months: range, day: int, description: str, amount: str) -
     return [(f"{year}-{month:02d}-{day:02d}", description, amount) for month in months]
 
 
-@pytest.mark.skip(reason=PENDING_CHECKS)
 def test_f05_amount_over_three_times_the_category_median_is_flagged(
     site: Site, builders: Builders
 ) -> None:
@@ -68,7 +67,6 @@ def test_f05_note_and_reviewed_removes_it_from_the_list(site: Site, builders: Bu
     assert row.note == "big family shop"
 
 
-@pytest.mark.skip(reason=PENDING_CHECKS)
 def test_f05_bulk_import_of_past_year_only_flags_uncategorised(site: Site, tmp_path: Path) -> None:
     """PRD F5: 12 statements for 2025 in one go incl. a $400 new-merchant purchase in February
     -> not flagged `new merchant`; only uncategorised transactions are flagged."""
@@ -80,7 +78,6 @@ def test_f05_bulk_import_of_past_year_only_flags_uncategorised(site: Site, tmp_p
     assert not any("over $150" in _reasons(i) for i in items)
 
 
-@pytest.mark.skip(reason=PENDING_CHECKS)
 def test_f05_new_merchant_over_150_is_flagged_once_history_exists(
     site: Site, tmp_path: Path
 ) -> None:

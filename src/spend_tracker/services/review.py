@@ -7,16 +7,31 @@ return frozen dataclasses with the reasons already worded for the account's curr
 import datetime as dt
 import logging
 import math
+from bisect import bisect_left
 from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
 from spend_tracker.db.models import Category, Transaction
 from spend_tracker.db.repositories import flags as queries
-from spend_tracker.domain.anomalies import REASON_ORDER, FlagReason, reason_summary, reason_text
+from spend_tracker.domain.anomalies import (
+    REASON_ORDER,
+    FlagReason,
+    has_history,
+    is_new_merchant_over,
+    is_unusual_amount,
+    median,
+    median_window_start,
+    reason_summary,
+    reason_text,
+)
 from spend_tracker.domain.currencies import Currency, get_currency
 from spend_tracker.domain.errors import TransactionNotFoundError, UnknownCategoryError
-from spend_tracker.domain.thresholds import REVIEW_PAGE_SIZE
+from spend_tracker.domain.thresholds import (
+    ANOMALY_AMOUNT_MULTIPLE,
+    NEW_MERCHANT_MIN_MINOR,
+    REVIEW_PAGE_SIZE,
+)
 from spend_tracker.services import rules
 from spend_tracker.services.categories import CategoryChoice, category_choices
 from spend_tracker.services.paging import Pagination, build_pagination
@@ -92,14 +107,91 @@ class FlagSummary:
 
 
 def flag_batch(session: Session, clock: Clock, batch_id: int) -> int:
-    """Flag the batch's transactions that need a look; returns how many were flagged.
+    """Flag the batch's transactions that need a look; returns how many were newly flagged.
 
-    Today that is every purchase or refund no rule categorised. It adds rows to the caller's
-    unit of work and does not commit. Calling it twice flags nothing twice.
+    A purchase or refund no rule categorised is always flagged. A purchase far above its
+    category's usual amount, or a first payment to a merchant over the limit, is flagged only once
+    the database holds three months of history before it. It adds rows to the caller's unit of
+    work and does not commit. Calling it twice flags nothing twice.
     """
+    now = clock.now()
+    flagged: set[int] = set()
     uncategorised = queries.uncategorised_ids(session, batch_id)
-    queries.add_flags(session, uncategorised, str(FlagReason.UNCATEGORISED), {}, clock.now())
-    return len(uncategorised)
+    queries.add_flags(session, uncategorised, str(FlagReason.UNCATEGORISED), {}, now)
+    flagged.update(uncategorised)
+
+    earliest = queries.earliest_transaction_date(session)
+    candidates = [
+        purchase
+        for purchase in queries.batch_purchases(session, batch_id)
+        if has_history(earliest, purchase.date)
+    ]
+    if candidates:
+        existing = queries.flagged_pairs(session, batch_id)
+        unusual = _unusual_amounts(session, candidates)
+        by_category: dict[str, list[int]] = {}
+        for purchase in unusual:
+            if (purchase.id, str(FlagReason.UNUSUAL_AMOUNT)) not in existing:
+                by_category.setdefault(purchase.category_name, []).append(purchase.id)
+        for name, ids in by_category.items():
+            params: dict[str, int | str] = {"category": name, "multiple": ANOMALY_AMOUNT_MULTIPLE}
+            queries.add_flags(session, ids, str(FlagReason.UNUSUAL_AMOUNT), params, now)
+            flagged.update(ids)
+        new_merchant = [
+            purchase.id
+            for purchase in _new_merchants(session, batch_id, candidates)
+            if (purchase.id, str(FlagReason.NEW_MERCHANT)) not in existing
+        ]
+        queries.add_flags(
+            session,
+            new_merchant,
+            str(FlagReason.NEW_MERCHANT),
+            {"threshold_minor": NEW_MERCHANT_MIN_MINOR},
+            now,
+        )
+        flagged.update(new_merchant)
+    return len(flagged)
+
+
+def _unusual_amounts(
+    session: Session, candidates: list[queries.BatchPurchase]
+) -> list[queries.BatchPurchase]:
+    """The candidates well above the median of their category's purchases in the year before."""
+    history = queries.category_purchase_history(
+        session,
+        sorted({purchase.category_id for purchase in candidates}),
+        median_window_start(candidates[0].date),
+        candidates[-1].date,
+    )
+    dates = {category: [day for day, _ in rows] for category, rows in history.items()}
+    unusual: list[queries.BatchPurchase] = []
+    for purchase in candidates:
+        rows = history.get(purchase.category_id, [])
+        days = dates.get(purchase.category_id, [])
+        low = bisect_left(days, median_window_start(purchase.date))
+        high = bisect_left(days, purchase.date)
+        if low == high:
+            continue
+        usual = median([amount for _, amount in rows[low:high]])
+        if is_unusual_amount(purchase.amount_minor, usual):
+            unusual.append(purchase)
+    return unusual
+
+
+def _new_merchants(
+    session: Session, batch_id: int, candidates: list[queries.BatchPurchase]
+) -> list[queries.BatchPurchase]:
+    """The candidates that are their merchant's first payment ever, over the limit."""
+    if not any(purchase.amount_minor > NEW_MERCHANT_MIN_MINOR for purchase in candidates):
+        return []
+    first = queries.first_positions(session, batch_id, NEW_MERCHANT_MIN_MINOR)
+    return [
+        purchase
+        for purchase in candidates
+        if is_new_merchant_over(
+            purchase.amount_minor, first.get(purchase.merchant) == (purchase.date, purchase.id)
+        )
+    ]
 
 
 def unreviewed_count(session: Session) -> int:
