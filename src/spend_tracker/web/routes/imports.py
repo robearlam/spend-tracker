@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from spend_tracker.domain.errors import SpendTrackerError, UnreadablePdfError
+from spend_tracker.domain.errors import ImportNotFoundError, SpendTrackerError, UnreadablePdfError
 from spend_tracker.services import imports
 from spend_tracker.services.session import Session
 from spend_tracker.web import uploads
@@ -120,6 +120,68 @@ def confirm(
 def cancel(session: SessionDep, preview_id: Annotated[str, Form()] = "") -> Response:
     imports.cancel_import(session, preview_id)
     return RedirectResponse("/import", status_code=303)
+
+
+# -- import history -----------------------------------------------------------------------------
+
+HISTORY_PATH = "/import/history"
+DELETED_MESSAGE = "Import deleted. You can import its statements again."
+
+
+def _is_htmx(request: Request) -> bool:
+    return request.headers.get("hx-request") == "true"
+
+
+def _leave(request: Request, destination: str) -> Response:
+    """Send the browser on: ``HX-Redirect`` for an HTMX form, a 303 for a plain one."""
+    if _is_htmx(request):
+        return Response(status_code=200, headers={"HX-Redirect": destination})
+    return RedirectResponse(destination, status_code=303)
+
+
+@router.get("/import/history", response_class=HTMLResponse)
+def history_page(request: Request, session: SessionDep, deleted: str = "") -> HTMLResponse:
+    settings = imports.display_settings(session)
+    return templates.TemplateResponse(
+        request,
+        "imports/history.html",
+        {
+            "active": "import",
+            "history": imports.import_history(session),
+            "deleted_message": DELETED_MESSAGE if deleted == "1" else "",
+            "currency": settings.currency,
+            "date_format": settings.date_format,
+        },
+    )
+
+
+@router.get("/import/history/{batch_id}/delete", response_class=HTMLResponse)
+def delete_import_page(request: Request, session: SessionDep, batch_id: int) -> HTMLResponse:
+    try:
+        prompt = imports.get_delete_import_prompt(session, batch_id)
+    except ImportNotFoundError as error:
+        raise HTTPException(status_code=404) from error
+    settings = imports.display_settings(session)
+    in_dialog = _is_htmx(request)
+    return templates.TemplateResponse(
+        request,
+        "imports/_delete_dialog.html" if in_dialog else "imports/delete.html",
+        {
+            "active": "import",
+            "prompt": prompt,
+            "currency": settings.currency,
+            "date_format": settings.date_format,
+        },
+    )
+
+
+@router.post("/import/history/{batch_id}/delete", response_model=None)
+def delete_import_save(request: Request, session: SessionDep, batch_id: int) -> Response:
+    try:
+        imports.delete_import(session, batch_id)
+    except ImportNotFoundError as error:
+        raise HTTPException(status_code=404) from error
+    return _leave(request, f"{HISTORY_PATH}?deleted=1")
 
 
 @router.get("/import/done/{batch_id}", response_class=HTMLResponse)

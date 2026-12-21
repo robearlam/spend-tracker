@@ -1,0 +1,71 @@
+{% extends "frame.html" %}
+{% from "macros/icons.html" import icon %}
+{% from "macros/alert.html" import success_alert %}
+{% from "macros/empty_state.html" import empty_state %}
+{% block title %}Import history{% endblock %}
+
+{% block content %}
+<div class="mx-auto flex w-full max-w-240 flex-col gap-5">
+  <div class="flex items-start justify-between gap-4 max-md:flex-col">
+    <div>
+      <h1 class="mb-1 text-2xl font-bold leading-tight">Import history</h1>
+      <p class="text-ui-muted">Every statement import. Deleting one removes its transactions so you can import it again.</p>
+    </div>
+    <a href="/import" class="inline-flex shrink-0 items-center gap-1 rounded-md px-2 font-semibold text-ui-accent-text hover:bg-ui-surface-muted max-md:h-11 md:h-10">{{ icon("import", 16) }}<span>Import statements</span></a>
+  </div>
+
+  {% if deleted_message %}{{ success_alert(deleted_message) }}{% endif %}
+
+  <section class="rounded-lg border border-ui-border bg-ui-surface shadow-sm">
+    {% if not history %}
+    {{ empty_state("import", "No imports yet", "Import your credit card statement PDFs and each import will be listed here.", "Import statements", "/import") }}
+    {% else %}
+    <div class="md:px-6 md:pb-2 md:pt-2 max-md:p-3">
+      <table class="w-full border-collapse text-sm tabular-nums">
+        <thead class="max-md:hidden">
+          <tr class="border-b border-ui-border text-left text-xs uppercase tracking-[.04em] text-ui-muted">
+            <th class="px-2 pb-3 pt-4 font-semibold">Imported</th>
+            <th class="px-2 pb-3 pt-4 font-semibold">Files</th>
+            <th class="px-2 pb-3 pt-4 font-semibold">Statement period</th>
+            <th class="px-2 pb-3 pt-4 font-semibold">Transactions</th>
+            <th class="px-2 pb-3 pt-4"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody class="max-md:block">
+          {% for item in history %}
+          {% set delete_url = "/import/history/" ~ item.batch_id ~ "/delete" %}
+          <tr data-testid="import-row" data-import-id="{{ item.batch_id }}"
+              class="border-b border-ui-border last:border-b-0 max-md:mb-2 max-md:grid max-md:gap-2 max-md:rounded-lg max-md:border max-md:bg-ui-surface max-md:px-4 max-md:py-3 max-md:shadow-sm">
+            <td class="whitespace-nowrap px-2 py-3 align-top max-md:order-2 max-md:p-0 max-md:text-ui-muted">
+              <span class="md:hidden">Imported: </span><time datetime="{{ item.created_at.isoformat() }}">{{ item.created_at.date() | date(date_format) }}</time>
+              <span class="text-ui-muted md:block">{{ item.created_at | time_utc }}</span>
+            </td>
+            <td class="px-2 py-3 align-top max-md:order-1 max-md:p-0">
+              {% for name in item.file_names %}<span data-testid="import-file" class="block break-all font-mono">{{ name }}</span>{% endfor %}
+            </td>
+            <td class="px-2 py-3 align-top max-md:order-3 max-md:p-0 max-md:text-ui-muted">
+              <span class="md:hidden">Period: </span>
+              {%- if item.period -%}
+              <time datetime="{{ item.period[0].isoformat() }}">{{ item.period[0] | date(date_format) }}</time> – <time datetime="{{ item.period[1].isoformat() }}">{{ item.period[1] | date(date_format) }}</time>
+              {%- else -%}
+              <span class="text-ui-subtle">Not found</span>
+              {%- endif -%}
+            </td>
+            <td class="px-2 py-3 align-top max-md:order-4 max-md:p-0 max-md:text-ui-muted">
+              <span data-testid="imported-count">{{ "{:,}".format(item.imported_count) }}</span> imported, <span data-testid="duplicate-count">{{ "{:,}".format(item.duplicate_count) }}</span> duplicate{{ "" if item.duplicate_count == 1 else "s" }}
+            </td>
+            <td class="px-2 py-3 text-right align-top max-md:order-5 max-md:p-0">
+              <a href="{{ delete_url }}" hx-get="{{ delete_url }}" hx-target="#dialog" hx-swap="innerHTML" data-dialog-open data-testid="import-delete"
+                 aria-label="Delete this import ({{ item.file_names[0] if item.file_names else item.batch_id }})"
+                 class="btn h-9 min-h-9 gap-2 border-ui-border-strong bg-ui-surface px-3 font-semibold max-md:h-11 max-md:min-h-11 max-md:w-full">{{ icon("trash", 16) }}<span>Delete this import</span></a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </section>
+</div>
+<div id="dialog"></div>
+{% endblock %}

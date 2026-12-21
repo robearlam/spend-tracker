@@ -1,0 +1,15 @@
+{#- The import delete question. Shared by the dialog and the full page. From the route:
+    `prompt` (a DeleteImportPrompt), `currency` and `date_format`. -#}
+{% set count = prompt.transaction_count %}
+<form method="post" action="/import/history/{{ prompt.batch_id }}/delete" class="px-6 pb-6 pt-4">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="rounded-lg bg-ui-surface-muted px-4 py-3">
+    {% for name in prompt.file_names %}<div data-testid="delete-import-file" class="break-all font-mono text-sm font-semibold">{{ name }}</div>{% endfor %}
+    <div class="mt-1 text-sm tabular-nums text-ui-muted">Imported <time datetime="{{ prompt.created_at.isoformat() }}">{{ prompt.created_at.date() | date(date_format) }}</time> {{ prompt.created_at | time_utc }}</div>
+  </div>
+  <p class="mt-4 text-sm" data-testid="delete-import-question">Delete this import and its {{ "{:,}".format(count) }} transaction{{ "" if count == 1 else "s" }}? This can't be undone.</p>
+  <div class="mt-6 flex items-center justify-end gap-3">
+    <a href="/import/history" data-dialog-close class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10">Cancel</a>
+    <button type="submit" class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold text-ui-danger md:h-10 md:min-h-10">Delete</button>
+  </div>
+</form>

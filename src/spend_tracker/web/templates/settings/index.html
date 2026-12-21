@@ -49,11 +49,11 @@
   <section class="{{ card }} flex items-center justify-between gap-5 max-md:flex-col max-md:items-stretch" aria-labelledby="export-title">
     <div>
       <h2 id="export-title" class="mb-1 text-(length:--text-md) font-bold">Export your data</h2>
-      <p class="text-sm text-ui-muted">Download every transaction as a CSV file (date, description, amount, type, category, note). Use it as a backup or in a spreadsheet.</p>
+      <p class="text-sm text-ui-muted">Download every transaction as a CSV file (date, description, merchant, category, type, amount, note and the original imported values). Use it as a backup or in a spreadsheet.</p>
     </div>
-    <button type="button" class="btn h-11 min-h-11 shrink-0 gap-2 border-ui-border-strong bg-ui-surface px-4 font-semibold md:h-10 md:min-h-10" disabled aria-disabled="true">
+    <a href="/settings/export.csv" download data-testid="export-csv" class="btn h-11 min-h-11 shrink-0 gap-2 border-ui-border-strong bg-ui-surface px-4 font-semibold md:h-10 md:min-h-10">
       {{ icon("download", 16) }}<span>Export all transactions as CSV</span>
-    </button>
+    </a>
   </section>
 
   <section class="{{ card }}" aria-labelledby="password-title">

@@ -5,9 +5,14 @@
 
 {% block content %}
 <div class="mx-auto flex w-full max-w-240 flex-col gap-5">
-  <div>
-    <h1 class="mb-1 text-2xl font-bold leading-tight">Import statements</h1>
-    <p class="text-ui-muted">Upload credit card statement PDFs. You'll see a preview before anything is saved.</p>
+  <div class="flex items-start justify-between gap-4 max-md:flex-col">
+    <div>
+      <h1 class="mb-1 text-2xl font-bold leading-tight">Import statements</h1>
+      <p class="text-ui-muted">Upload credit card statement PDFs. You'll see a preview before anything is saved.</p>
+    </div>
+    <a href="/import/history" class="inline-flex shrink-0 items-center gap-1 rounded-md px-2 font-semibold text-ui-accent-text hover:bg-ui-surface-muted max-md:h-11 md:h-10">
+      <span>Import history</span>{{ icon("chevron-right", 16) }}
+    </a>
   </div>
 
   {% if unreadable_names %}

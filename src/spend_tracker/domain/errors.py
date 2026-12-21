@@ -99,6 +99,13 @@ class TransactionNotFoundError(SpendTrackerError):
         super().__init__("That transaction doesn't exist")
 
 
+class ImportNotFoundError(SpendTrackerError):
+    """No import with that id."""
+
+    def __init__(self) -> None:
+        super().__init__("That import doesn't exist")
+
+
 class UnknownCategoryError(SpendTrackerError):
     def __init__(self) -> None:
         super().__init__("Choose a category")

@@ -3,8 +3,6 @@
 from datetime import date
 from pathlib import Path
 
-import pytest
-
 from tests.support import statements
 from tests.support.builders import Builders
 from tests.support.site import Site, TxRow
@@ -89,7 +87,6 @@ def test_f08_deleting_a_transaction_removes_it_from_totals(site: Site, tmp_path:
     assert site.dashboard("2026-11").total == "$38.00"
 
 
-@pytest.mark.skip(reason=PENDING_IMPORTS)
 def test_f08_deleting_an_import_removes_its_transactions_but_keeps_rules(
     site: Site, tmp_path: Path
 ) -> None:

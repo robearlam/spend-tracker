@@ -270,3 +270,26 @@
 ## T014 QA (RUN-2026-12-21-T014-QA)
 
 - T014 (RUN-2026-12-21-T014-QA): Compose publishes the port on all interfaces and README documents docker compose pull as the upgrade path; kept as specified — PRD F9/F10 and the plan prescribe SPEND_TRACKER_PORT:8000 mapping and pull-based upgrade; localhost binding and a publish workflow are follow-ups, not blockers
+
+## T013 Plan (RUN-2026-12-21-T013-PLAN)
+
+- T013 (RUN-2026-12-21-T013-PLAN): The delete-import question counts the transactions still in that import (live count), while the history columns show the import_batch counts — the question must say what will really be deleted, and the task note forbids recounting the history columns
+- T013 (RUN-2026-12-21-T013-PLAN): Routes are GET /import/history, GET and POST /import/history/{batch_id}/delete (dialog via HTMX, full page without it); a successful delete redirects 303 to /import/history?deleted=1, which shows the success alert Import deleted. You can import its statements again. — mirrors the transaction delete pattern from T012 and keeps post/redirect/get
+- T013 (RUN-2026-12-21-T013-PLAN): Import history lists every import newest first on one page with no pagination — one import per statement month gives about 120 rows in 10 years, well under the 50-row page size problem
+- T013 (RUN-2026-12-21-T013-PLAN): The import time is shown as the date in the account's date format plus HH:MM UTC, through a new time_utc Jinja filter — the app stores UTC and has no time-zone setting, so labelling it UTC is the only honest server-rendered option
+- T013 (RUN-2026-12-21-T013-PLAN): Each history row shows its counts as one Transactions cell worded 7 imported, 0 duplicates (1 duplicate when singular) — the PRD example uses exactly this wording
+- T013 (RUN-2026-12-21-T013-PLAN): CSV columns are ID, Date, Description, Merchant, Category, Type, Amount, Display amount, Note, Edited, Original date, Original amount, Original type, Import ID; dates ISO YYYY-MM-DD, Amount the positive stored hundredths as an exact two-decimal number without symbol or separators, Type carries the sign, Display amount uses the money formatting with refunds negative as in the UI — ISO dates and unsigned amounts round-trip unambiguously and are never caught by the minus-sign formula escape, while Display amount gives the account's currency formatting the task asks for
+- T013 (RUN-2026-12-21-T013-PLAN): The CSV starts with a UTF-8 byte order mark, rows ordered by date then id, streamed in chunks of 500 rows — spreadsheets need the BOM to show currency symbols and the real minus sign, and chunking keeps 20,000 rows out of memory
+- T013 (RUN-2026-12-21-T013-PLAN): Formula escaping prefixes an apostrophe to every cell that starts with exactly one of the four ADR-004 characters (=, +, -, @), applied to all cells uniformly — matches the ADR wording and needs no per-column knowledge
+- T013 (RUN-2026-12-21-T013-PLAN): The Import page links to the history with an always-visible ghost link Import history in its page header, and each history row has a secondary Delete this import button that opens the confirm dialog with a danger Delete button — reachable even with no recent imports, and follows the design rule that destructive actions are confirmed in a dialog
+- T013 (RUN-2026-12-21-T013-PLAN): A new ImportNotFoundError with message That import doesn't exist backs a 404 for an unknown batch on both the GET question and the POST delete — same shape as TransactionNotFoundError and CategoryNotFoundError
+
+## T013 Build (RUN-2026-12-21-T013-BUILD)
+
+- T013 (RUN-2026-12-21-T013-BUILD): Removed the now-unused pytest import from test_f08_editing.py along with AT-050's skip decorator — ruff F401 fails lint otherwise; no assertion, input or expected text changed
+- T013 (RUN-2026-12-21-T013-BUILD): time_utc filter takes timezone-aware datetimes only (converts with astimezone to UTC) — stored values come from UtcDateTime and are always aware, and a naive branch would be untestable under the DTZ rules
+
+## T013 QA (RUN-2026-12-21-T013-QA)
+
+- T013 (RUN-2026-12-21-T013-QA): CSV formula escaping stays limited to cells starting with =, +, - or @ and does not also prefix a leading tab or carriage return — ADR-004 and T013 AC9 name exactly those four and say other cells are unchanged; widening it to the OWASP list is a spec change for a later task, not a T013 defect
+- T013 (RUN-2026-12-21-T013-QA): Import history shows the Import deleted alert for any request with deleted=1, including a bookmarked or hand-typed URL — this is the recorded post/redirect/get decision that mirrors T012 transaction delete; the message is harmless and carries no data, so it stays

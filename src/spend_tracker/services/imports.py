@@ -21,6 +21,7 @@ from spend_tracker.db.repositories import transactions as transaction_queries
 from spend_tracker.domain.categorisation import CategorisedBy
 from spend_tracker.domain.duplicates import RowKey, duplicate_flags, row_key
 from spend_tracker.domain.errors import (
+    ImportNotFoundError,
     NoFilesError,
     NotAPdfError,
     NothingToImportError,
@@ -201,6 +202,28 @@ class RecentImport:
     statement_count: int
     period: tuple[dt.date, dt.date] | None
     imported_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class ImportHistoryItem:
+    """One import as Import history lists it. The counts are the ones saved with the import."""
+
+    batch_id: int
+    created_at: dt.datetime
+    file_names: tuple[str, ...]
+    period: tuple[dt.date, dt.date] | None
+    imported_count: int
+    duplicate_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class DeleteImportPrompt:
+    """What "Delete this import" asks about: the transactions that would go are counted live."""
+
+    batch_id: int
+    created_at: dt.datetime
+    file_names: tuple[str, ...]
+    transaction_count: int
 
 
 def display_settings(session: Session) -> DisplaySettings:
@@ -731,3 +754,58 @@ def recent_imports(session: Session, limit: int = 5) -> list[RecentImport]:
         )
         for batch in batches
     ]
+
+
+def _period(batch: ImportBatch) -> tuple[dt.date, dt.date] | None:
+    if batch.period_start and batch.period_end:
+        return (batch.period_start, batch.period_end)
+    return None
+
+
+def import_history(session: Session) -> list[ImportHistoryItem]:
+    """Every import, newest first. Read only; the counts are the saved ones, never recounted."""
+    batches = session.scalars(
+        select(ImportBatch).order_by(ImportBatch.created_at.desc(), ImportBatch.id.desc())
+    )
+    return [
+        ImportHistoryItem(
+            batch_id=batch.id,
+            created_at=batch.created_at,
+            file_names=tuple(batch.file_names),
+            period=_period(batch),
+            imported_count=batch.imported_count,
+            duplicate_count=batch.duplicate_count,
+        )
+        for batch in batches
+    ]
+
+
+def get_delete_import_prompt(session: Session, batch_id: int) -> DeleteImportPrompt:
+    """The question for deleting an import. Raises ``ImportNotFoundError`` for an unknown id."""
+    batch = session.get(ImportBatch, batch_id)
+    if batch is None:
+        raise ImportNotFoundError
+    return DeleteImportPrompt(
+        batch_id=batch.id,
+        created_at=batch.created_at,
+        file_names=tuple(batch.file_names),
+        transaction_count=transaction_queries.count_for_batch(session, batch_id),
+    )
+
+
+def delete_import(session: Session, batch_id: int) -> int:
+    """Delete an import and, through the database cascade, every transaction in it.
+
+    Learned rules, merchant aliases, categories and statement layouts have no link to an import,
+    so they stay. Returns how many transactions went; raises ``ImportNotFoundError`` for an unknown
+    id. One commit.
+    """
+    count = transaction_queries.count_for_batch(session, batch_id)
+    result = cast(
+        "CursorResult[Any]", session.execute(delete(ImportBatch).where(ImportBatch.id == batch_id))
+    )
+    if result.rowcount == 0:
+        raise ImportNotFoundError
+    session.commit()
+    logger.info("Import deleted: batch %d, %d transactions", batch_id, count)
+    return count

@@ -404,7 +404,7 @@ task = "T012"
 id = "AT-050"
 title = "F8: deleting an import removes its transactions but keeps rules"
 path = "tests/acceptance/test_f08_editing.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T013"
 

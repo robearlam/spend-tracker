@@ -11,7 +11,7 @@ from sqlalchemy import select
 from spend_tracker.db.models import Account, LoginAttempt, UserSession
 from spend_tracker.version import get_version
 from tests.support.builders import Builders
-from tests.support.html import elements_with_testid, form_value, labels, select_options
+from tests.support.html import elements_with_testid, form_value, labels, link_href, select_options
 from tests.support.site import NEW_PASSWORD, PASSWORD, USERNAME, Site
 
 HEADINGS = ["About", "Display", "Export your data", "Change password", "Session"]
@@ -98,7 +98,7 @@ def test_display_shows_the_stored_values_selected(site: Site) -> None:
     assert form_value(html, "date_format_set_by_user") == ""
 
 
-def test_the_forms_and_the_disabled_export_button(site: Site) -> None:
+def test_the_forms_and_the_export_link(site: Site) -> None:
     site.start()
     html = _page(site)
     names = labels(html)
@@ -106,8 +106,8 @@ def test_the_forms_and_the_disabled_export_button(site: Site) -> None:
         assert label in names
     assert "Confirm new password" in names
     assert "At least 12 characters" in Site.text(site.client.get("/settings"))
-    assert 'aria-disabled="true"' in html
-    assert "Export all transactions as CSV" in html
+    assert 'aria-disabled="true"' not in html
+    assert link_href(html, "Export all transactions as CSV") == "/settings/export.csv"
     assert 'action="/settings/password"' in html
     assert "style=" not in html
     assert "<script>" not in html
