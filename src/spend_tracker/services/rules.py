@@ -30,17 +30,17 @@ from spend_tracker.domain.errors import (
     DuplicateRuleError,
     RuleNotFoundError,
     RuleValueError,
+    RuleValueTooLongError,
     UnknownCategoryError,
 )
 from spend_tracker.domain.starter_rules import StarterRule, load_starter_rules
-from spend_tracker.domain.thresholds import RULES_PAGE_SIZE
+from spend_tracker.domain.thresholds import RULE_VALUE_MAX_LENGTH, RULES_PAGE_SIZE
 from spend_tracker.domain.transaction_type import TransactionType
 from spend_tracker.services.paging import Pagination, build_pagination
 from spend_tracker.services.ports import Clock
 
 logger = logging.getLogger(__name__)
 
-MAX_RULE_VALUE_LENGTH = 255
 SOURCE_ALL = "all"
 SOURCE_YOURS = "yours"
 SOURCE_STARTER = "starter"
@@ -55,6 +55,7 @@ class Assignment:
     name: str
     colour_index: int
     categorised_by: CategorisedBy
+    rule_ref: str = ""  # "learned:<id>" or "starter:<key>"; empty when no rule applied
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,10 +89,18 @@ class Categoriser:
             repayment=kind == TransactionType.REPAYMENT,
         )
         if match is None:
-            category, by = self._other, CategorisedBy.NONE
+            category, by, ref = self._other, CategorisedBy.NONE, ""
         else:
             category, by = self._categories[match.category_id], match.categorised_by
-        return Assignment(category.id, category.name, category.colour_index, by)
+            ref = match.rule_ref
+        return Assignment(category.id, category.name, category.colour_index, by, ref)
+
+    def with_rule(self, spec: LearnedRuleSpec) -> "Categoriser":
+        """A copy in which the learned rule with this id is replaced by ``spec`` (or ``spec`` is
+        added when there is no such rule yet): used to ask what an unsaved edit would own."""
+        learned = [rule for rule in self._learned if rule.id != spec.id]
+        learned.append(spec)
+        return Categoriser(learned, self._starter, self._categories, self._other.id)
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,8 +202,9 @@ def learn_rule(
     """Remember a category choice. A blank keyword, or one equal to the merchant, makes a
     ``merchant`` rule; any other text is a ``keyword`` rule. Teaching the same value again
     changes that rule's category and keeps its created date. Does not commit."""
-    merchant_value = normalise_text(merchant)[:MAX_RULE_VALUE_LENGTH]
-    keyword_value = normalise_text(keyword)[:MAX_RULE_VALUE_LENGTH]
+    check_keyword_length(keyword)
+    merchant_value = normalise_text(merchant)[:RULE_VALUE_MAX_LENGTH]
+    keyword_value = normalise_text(keyword)
     if not keyword_value or keyword_value == merchant_value:
         kind, value = RuleKind.MERCHANT, merchant_value
     else:
@@ -208,23 +218,66 @@ def learn_rule(
     return LearnedResult(inserted.id, kind, value, created=True)
 
 
+def check_keyword_length(keyword: str) -> None:
+    """Refuse a keyword that would not fit the rule column (it is never cut short).
+
+    Raises ``RuleValueTooLongError``."""
+    if len(normalise_text(keyword)) > RULE_VALUE_MAX_LENGTH:
+        raise RuleValueTooLongError
+
+
+def _winning_ids(
+    session: Session,
+    *,
+    kind: RuleKind,
+    value: str,
+    category_id: int,
+    exclude_id: int | None,
+    rule_id: int | None = None,
+) -> list[int]:
+    """The ids of the transactions this rule would own: the ones it matches, may move, and that
+    the categoriser would give to it rather than to another rule (learned beats starter, the
+    longest keyword wins, a merchant rule beats a keyword rule of the same length).
+
+    ``rule_id`` is the saved rule being edited; without it the rule saved with this kind and
+    value is used, or a new one is imagined (so a rule not yet saved can be counted).
+    ``recategorise_matching`` moves exactly these, and the edit preview counts them.
+    """
+    key = normalise_text(value)
+    other_id = session.scalars(select(Category.id).where(Category.is_other)).one()
+    if rule_id is None:
+        saved = rule_store.find(session, str(kind), key)
+        if saved is not None:
+            rule_id = saved.id
+        else:
+            rule_id = max((rule.id for rule in rule_store.all_learned(session)), default=0) + 1
+    spec = _learned_spec(rule_id, str(kind), key, category_id)
+    categoriser = load_categoriser(session).with_rule(spec)
+    ref = f"learned:{spec.id}"
+    return [
+        row_id
+        for row_id, description, merchant, row_type in transaction_queries.recategorise_candidates(
+            session, kind=str(kind), value=key, other_id=other_id, exclude_id=exclude_id
+        )
+        if categoriser.assign(description, merchant, row_type).rule_ref == ref
+    ]
+
+
 def recategorise_matching(
     session: Session, *, kind: RuleKind, value: str, category_id: int, exclude_id: int | None
 ) -> int:
-    """Move the other transactions a rule matches into its category; how many moved.
+    """Move the other transactions a rule owns into its category; how many moved.
 
-    Skips the excluded id, repayments, anything the user categorised by hand, and anything
-    reviewed that is no longer in Other. Does not commit (T011 and T012 share this step).
+    A transaction moves only when this rule is the one the categoriser picks for it: a longer
+    keyword, or a merchant rule of equal length, keeps what it owns. Skips the excluded id,
+    repayments, anything the user categorised by hand, and anything reviewed that is no longer in
+    Other. Does not commit (T009, T011 and T012 share this step).
     """
-    other_id = session.scalars(select(Category.id).where(Category.is_other)).one()
-    return transaction_queries.recategorise(
-        session,
-        kind=str(kind),
-        value=value,
-        category_id=category_id,
-        other_id=other_id,
-        exclude_id=exclude_id,
+    ids = _winning_ids(
+        session, kind=kind, value=value, category_id=category_id, exclude_id=exclude_id
     )
+    transaction_queries.set_categories(session, ids, category_id)
+    return len(ids)
 
 
 # -- listing ------------------------------------------------------------------------------------
@@ -408,7 +461,8 @@ def _edited(
     """
     if session.get(Category, category_id) is None:
         raise UnknownCategoryError
-    value = normalise_text(keyword)[:MAX_RULE_VALUE_LENGTH]
+    check_keyword_length(keyword)
+    value = normalise_text(keyword)
     if not value:
         raise RuleValueError
     kind = RuleKind(rule.kind) if value == rule.value else RuleKind.KEYWORD
@@ -423,15 +477,22 @@ def preview_rule_edit(
 ) -> RulePreview:
     """Check an edit and count the past transactions it would re-categorise. Changes nothing.
 
-    The count is worked out with the same conditions ``recategorise_matching`` moves by.
+    The count comes from the same code ``recategorise_matching`` moves by, with the edited rule
+    standing in for the saved one.
     """
     rule = _learned(session, rule_id)
     kind, value, changed = _edited(session, rule, category_id, keyword)
     matches = 0
     if changed:
-        other_id = session.scalars(select(Category.id).where(Category.is_other)).one()
-        matches = transaction_queries.count_recategorisable(
-            session, kind=str(kind), value=value, other_id=other_id, exclude_id=None
+        matches = len(
+            _winning_ids(
+                session,
+                kind=kind,
+                value=value,
+                category_id=category_id,
+                exclude_id=None,
+                rule_id=rule.id,
+            )
         )
     return RulePreview(changed=changed, kind=kind, value=value, past_matches=matches)
 

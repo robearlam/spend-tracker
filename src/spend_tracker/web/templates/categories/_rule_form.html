@@ -8,7 +8,7 @@
 {% from "macros/category_select.html" import category_select %}
 {% from "macros/field.html" import control_class, control_error_class, hint_line %}
 <form method="post" action="/categories/rules/{{ rule.id }}/edit"
-      {% if in_drawer %}hx-post="/categories/rules/{{ rule.id }}/edit" hx-target="#drawer" hx-swap="innerHTML"{% endif %}
+      {% if in_drawer %}hx-post="/categories/rules/{{ rule.id }}/edit" hx-target="#drawer" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]"{% endif %}
       class="flex min-h-0 flex-1 flex-col">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="next" value="{{ next_url }}">
@@ -39,7 +39,7 @@
   {% else %}
   <div class="flex-1 overflow-y-auto px-6 py-6">
     <label for="keyword" class="mb-1 block text-sm font-medium">Merchant or keyword</label>
-    <input id="keyword" name="keyword" type="text" value="{{ keyword }}" autocomplete="off" spellcheck="false"
+    <input id="keyword" name="keyword" type="text" value="{{ keyword }}" maxlength="255" autocomplete="off" spellcheck="false"
            class="input {{ control_error_class if error else control_class }} font-mono text-sm"
            {% if error %}aria-invalid="true" aria-describedby="keyword-hint"{% endif %}>
     {{ hint_line("keyword", error, "" if error else ("An exact merchant name" if rule.kind == "merchant" else "Matches descriptions containing this text")) }}

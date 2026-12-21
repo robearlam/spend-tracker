@@ -11,6 +11,7 @@ from spend_tracker.domain.errors import (
     DuplicateRuleError,
     RuleNotFoundError,
     RuleValueError,
+    RuleValueTooLongError,
     UnknownCategoryError,
 )
 from spend_tracker.services import auth, rules
@@ -624,3 +625,148 @@ def test_toggling_a_starter_rule_keeps_its_pinned_category(db_session: Session) 
 def test_an_unknown_starter_key_is_refused(db_session: Session) -> None:
     with pytest.raises(RuleNotFoundError):
         rules.set_starter_enabled(db_session, "no-such-rule", False)
+
+
+# -- re-categorising follows the categoriser ------------------------------------------------------
+
+
+def test_a_shorter_keyword_leaves_rows_a_longer_learned_keyword_owns(
+    db_session: Session, fake_clock: FakeClock, batch_id: int
+) -> None:
+    _learn(db_session, fake_clock, "X", "Groceries", keyword="EXAMPLE BAKERY")
+    owned = _add(db_session, batch_id, "EXAMPLE BAKERY HILLTON", merchant="EXAMPLE BAKERY HILLTON")
+    free = _add(db_session, batch_id, "EXAMPLE SHOP", merchant="EXAMPLE SHOP")
+
+    moved = _move(
+        db_session, kind=RuleKind.KEYWORD, value="EXAMPLE", category="Shopping", exclude=None
+    )
+
+    other, shopping = _category(db_session, "Other").id, _category(db_session, "Shopping").id
+    assert moved == 1
+    assert _states(db_session, owned, free) == [(other, "none"), (shopping, "learned")]
+
+
+def test_a_learned_keyword_beats_a_longer_starter_keyword(
+    db_session: Session, fake_clock: FakeClock, batch_id: int
+) -> None:
+    row = _add(
+        db_session, batch_id, "NETFLIX.COM", merchant="NETFLIX.COM", category="Subscriptions"
+    )
+    moved = _move(db_session, kind=RuleKind.KEYWORD, value="NET", category="Shopping", exclude=None)
+    assert moved == 1
+    assert _states(db_session, row) == [(_category(db_session, "Shopping").id, "learned")]
+
+
+def test_a_longer_new_keyword_takes_rows_from_a_shorter_rule(
+    db_session: Session, fake_clock: FakeClock, batch_id: int
+) -> None:
+    _learn(db_session, fake_clock, "X", "Groceries", keyword="EXAMPLE")
+    row = _add(
+        db_session,
+        batch_id,
+        "EXAMPLE BAKERY HILLTON",
+        merchant="EXAMPLE BAKERY HILLTON",
+        category="Groceries",
+        by="learned",
+    )
+    moved = _move(
+        db_session, kind=RuleKind.KEYWORD, value="EXAMPLE BAKERY", category="Shopping", exclude=None
+    )
+    assert moved == 1
+    assert _states(db_session, row) == [(_category(db_session, "Shopping").id, "learned")]
+
+
+def test_a_merchant_rule_wins_a_tie_with_a_keyword_rule_of_equal_length(
+    db_session: Session, fake_clock: FakeClock, batch_id: int
+) -> None:
+    _learn(db_session, fake_clock, "X", "Groceries", keyword="EXAMPLE CAFE")
+    row = _add(db_session, batch_id, "EXAMPLE CAFE", merchant="EXAMPLE CAFE")
+    moved = _move(
+        db_session, kind=RuleKind.MERCHANT, value="EXAMPLE CAFE", category="Shopping", exclude=None
+    )
+    assert moved == 1
+    assert _states(db_session, row) == [(_category(db_session, "Shopping").id, "learned")]
+
+
+def test_a_keyword_rule_loses_a_tie_with_an_existing_merchant_rule(
+    db_session: Session, fake_clock: FakeClock, batch_id: int
+) -> None:
+    _learn(db_session, fake_clock, "EXAMPLE CAFE", "Groceries")
+    row = _add(db_session, batch_id, "EXAMPLE CAFE", merchant="EXAMPLE CAFE")
+    moved = _move(
+        db_session, kind=RuleKind.KEYWORD, value="EXAMPLE CAFE", category="Shopping", exclude=None
+    )
+    assert moved == 0
+    assert _states(db_session, row) == [(_category(db_session, "Other").id, "none")]
+
+
+def test_the_preview_counts_what_yes_moves_when_a_longer_rule_owns_some_rows(
+    db_session: Session, fake_clock: FakeClock, batch_id: int
+) -> None:
+    _learn(db_session, fake_clock, "X", "Groceries", keyword="EXAMPLE BAKERY")
+    rule_id = _learn(db_session, fake_clock, "Y", "Shopping", keyword="EXAMPLE SHOP").id
+    owned = _add(db_session, batch_id, "EXAMPLE BAKERY HILLTON", merchant="EXAMPLE BAKERY HILLTON")
+    free = _add(db_session, batch_id, "EXAMPLE SHOP TWO", merchant="EXAMPLE SHOP TWO")
+    gifts = _category(db_session, "Gifts & Charity").id
+
+    preview = rules.preview_rule_edit(db_session, rule_id, category_id=gifts, keyword="EXAMPLE")
+    assert (preview.kind, preview.past_matches) == (RuleKind.KEYWORD, 1)
+    assert _states(db_session, owned, free)[1][1] == "none"  # asking changes nothing
+
+    moved = rules.save_rule_edit(
+        db_session, rule_id, category_id=gifts, keyword="EXAMPLE", recategorise=True
+    )
+    assert moved == preview.past_matches
+    other = _category(db_session, "Other").id
+    assert _states(db_session, owned, free) == [(other, "none"), (gifts, "learned")]
+
+
+def test_a_non_ascii_keyword_and_merchant_match_whatever_the_case(
+    db_session: Session, batch_id: int
+) -> None:
+    by_keyword = _add(db_session, batch_id, "café étoile paris", merchant="x")
+    by_merchant = _add(db_session, batch_id, "other", merchant="Café Doré")
+    kw = _move(
+        db_session, kind=RuleKind.KEYWORD, value="CAFÉ ÉTOILE", category="Shopping", exclude=None
+    )
+    mr = _move(
+        db_session, kind=RuleKind.MERCHANT, value="CAFÉ DORÉ", category="Groceries", exclude=None
+    )
+    assert (kw, mr) == (1, 1)
+    shopping, groceries = (_category(db_session, n).id for n in ("Shopping", "Groceries"))
+    assert _states(db_session, by_keyword, by_merchant) == [
+        (shopping, "learned"),
+        (groceries, "learned"),
+    ]
+
+
+# -- keyword length ------------------------------------------------------------------------------
+
+
+def test_a_keyword_of_255_characters_is_accepted_and_256_is_refused(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    accepted = _learn(db_session, fake_clock, "EXAMPLE SHOP", "Shopping", keyword="K" * 255)
+    assert len(accepted.value) == 255
+    with pytest.raises(RuleValueTooLongError) as caught:
+        _learn(db_session, fake_clock, "EXAMPLE SHOP", "Shopping", keyword="K" * 256)
+    assert caught.value.message == "Keyword must be 255 characters or fewer"
+    assert len(rules.list_rules(db_session, search="", source="yours", page=1).rows) == 1
+
+
+def test_an_edit_to_a_too_long_keyword_is_refused_and_changes_nothing(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    rule_id = _shop_rule(db_session, fake_clock)
+    gifts = _category(db_session, "Gifts & Charity").id
+    with pytest.raises(RuleValueTooLongError):
+        rules.preview_rule_edit(db_session, rule_id, category_id=gifts, keyword="K" * 256)
+    with pytest.raises(RuleValueTooLongError):
+        rules.save_rule_edit(
+            db_session, rule_id, category_id=gifts, keyword="K" * 256, recategorise=True
+        )
+    detail = rules.get_learned(db_session, rule_id)
+    assert (detail.value, detail.category_id) == (
+        "EXAMPLE SHOP",
+        _category(db_session, "Shopping").id,
+    )

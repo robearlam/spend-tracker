@@ -79,5 +79,16 @@ def merchant_key(name: str) -> str:
 
 def apply_alias(merchant: str, aliases: Mapping[str, str]) -> str:
     """The name the user chose for this merchant (``aliases`` maps a key to its new name), or the
-    merchant unchanged. Matching ignores case and repeated spaces."""
-    return aliases.get(merchant_key(merchant), merchant)
+    merchant unchanged. Matching ignores case and repeated spaces. A chain (A to B, B to C) is
+    followed to its end; a cycle stops at the first name seen twice."""
+    name = merchant
+    seen = {merchant_key(merchant)}
+    while True:
+        target = aliases.get(merchant_key(name))
+        if target is None:
+            return name
+        key = merchant_key(target)
+        if key in seen:
+            return target
+        seen.add(key)
+        name = target

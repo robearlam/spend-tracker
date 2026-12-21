@@ -13,6 +13,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from spend_tracker.domain.errors import (
     AliasNotFoundError,
     CategoryNotFoundError,
+    InvalidColourError,
     OtherProtectedError,
     SpendTrackerError,
     UnknownCategoryError,
@@ -20,6 +21,7 @@ from spend_tracker.domain.errors import (
 from spend_tracker.services import categories, imports, merchants, rules
 from spend_tracker.services.session import Session
 from spend_tracker.web.dependencies import SessionDep
+from spend_tracker.web.redirects import same_site_path
 from spend_tracker.web.templating import templates
 
 router = APIRouter()
@@ -36,15 +38,7 @@ def _number(text: str | None, default: int) -> int:
 
 def safe_next(value: str | None) -> str:
     """Where to go after a change: a Categories & Rules URL on this site, else the page itself."""
-    if (
-        value
-        and value.startswith(PAGE_PATH)
-        and not value.startswith("//")
-        and value.isprintable()
-        and "\\" not in value
-    ):
-        return value
-    return PAGE_PATH
+    return same_site_path(value, PAGE_PATH)
 
 
 def is_htmx(request: Request) -> bool:
@@ -114,6 +108,16 @@ def render_page(
         },
         status_code=status_code,
     )
+
+
+def other_protected(request: Request, session: Session, error: OtherProtectedError) -> HTMLResponse:
+    """The answer to a change to Other: a small error for an HTMX drawer or dialog (it swaps into
+    its own target), the whole page with the message otherwise. Always 400."""
+    if is_htmx(request):
+        return templates.TemplateResponse(
+            request, "categories/_error.html", {"error": error.message}, status_code=400
+        )
+    return render_page(request, session, status_code=400, page_error=error.message)
 
 
 @router.get("/categories", response_class=HTMLResponse)
@@ -197,7 +201,7 @@ def move(
     except CategoryNotFoundError as error:
         raise HTTPException(status_code=404) from error
     except OtherProtectedError as error:
-        return render_page(request, session, status_code=400, page_error=error.message)
+        return other_protected(request, session, error)
     return RedirectResponse(safe_next(next_url), status_code=303)
 
 
@@ -244,7 +248,7 @@ def edit_page(
     except CategoryNotFoundError as error:
         raise HTTPException(status_code=404) from error
     except OtherProtectedError as error:
-        return render_page(request, session, status_code=400, page_error=error.message)
+        return other_protected(request, session, error)
     return _render_edit(
         request,
         category,
@@ -269,8 +273,22 @@ def edit_save(
     except CategoryNotFoundError as error:
         raise HTTPException(status_code=404) from error
     except OtherProtectedError as error:
-        return render_page(request, session, status_code=400, page_error=error.message)
-    colour = _number(colour_index, current.colour_index) if colour_index else current.colour_index
+        return other_protected(request, session, error)
+    # An empty or missing colour keeps the current one (no JavaScript); a non-number is refused.
+    colour = current.colour_index
+    if colour_index:
+        try:
+            colour = int(colour_index)
+        except ValueError:
+            return _render_edit(
+                request,
+                current,
+                next_url=destination,
+                name=name,
+                colour=current.colour_index,
+                error=InvalidColourError().message,
+                status_code=400,
+            )
     try:
         categories.update_category(session, category_id, name, colour)
     except SpendTrackerError as error:
@@ -327,7 +345,7 @@ def delete_page(
     except CategoryNotFoundError as error:
         raise HTTPException(status_code=404) from error
     except OtherProtectedError as error:
-        return render_page(request, session, status_code=400, page_error=error.message)
+        return other_protected(request, session, error)
     return _render_delete(request, prompt, next_url=safe_next(next_url), selected=prompt.other_id)
 
 
@@ -357,5 +375,5 @@ def delete_save(
             status_code=400,
         )
     except OtherProtectedError as error:
-        return render_page(request, session, status_code=400, page_error=error.message)
+        return other_protected(request, session, error)
     return RedirectResponse(destination, status_code=303)

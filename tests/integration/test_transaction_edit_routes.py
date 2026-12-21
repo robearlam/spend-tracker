@@ -184,6 +184,8 @@ def test_an_htmx_save_answers_with_an_hx_redirect(seeded: Site) -> None:
         ("https://evil.example/", "/transactions"),
         ("/dashboard", "/transactions"),
         ("/transactions\\evil", "/transactions"),
+        ("/transactionsfoo", "/transactions"),
+        ("/transactions/../dashboard", "/transactions"),
         ("", "/transactions"),
     ],
 )
@@ -232,6 +234,45 @@ def test_an_unknown_category_redisplays_the_form_with_the_message(seeded: Site) 
         assert "Choose a category" in visible_text(response.text)
         assert textarea_value(response.text, "note") == "typed"
     assert _row(seeded, "Purchase").note == ""
+
+
+def test_a_rejected_category_shows_an_empty_choice_not_the_saved_one(seeded: Site) -> None:
+    row = _row(seeded, "Purchase")
+    for headers in ({}, HTMX):
+        response = seeded.client.post(
+            f"/transactions/{row.id}/edit",
+            data=_form(seeded, row, category_id="9999"),
+            headers=headers,
+            follow_redirects=False,
+        )
+        assert response.status_code == 400
+        assert [
+            (value, label)
+            for value, label, selected in select_options(response.text, "category_id")
+            if selected
+        ] == [("", "Choose a category")]
+
+
+def test_the_keyword_input_is_limited_and_a_longer_one_is_refused(seeded: Site) -> None:
+    row = _row(seeded, "Purchase")
+    drawer = seeded.client.get(f"/transactions/{row.id}/edit", headers=HTMX)
+    assert 'id="rule_keyword"' in drawer.text
+    assert drawer.text.count('maxlength="255"') >= 1
+
+    other = next(
+        value
+        for value, label, _ in select_options(drawer.text, "category_id")
+        if label == "Shopping"
+    )
+    response = seeded.client.post(
+        f"/transactions/{row.id}/edit",
+        data=_form(seeded, row, category_id=other, rule_keyword="K" * 256),
+        follow_redirects=False,
+    )
+    assert response.status_code == 400
+    assert "Keyword must be 255 characters or fewer" in visible_text(response.text)
+    assert _row(seeded, "Purchase").category == "Other"
+    assert not [r for r in seeded.rules() if r.source == "Yours"]
 
 
 def test_a_missing_or_garbled_category_is_refused_too(seeded: Site) -> None:

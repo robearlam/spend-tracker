@@ -2,7 +2,7 @@
 
 import pytest
 
-from spend_tracker.domain.merchant import normalise_merchant
+from spend_tracker.domain.merchant import apply_alias, normalise_merchant
 
 
 @pytest.mark.parametrize(
@@ -63,3 +63,20 @@ def test_empty_and_punctuation_only_input_never_raises(description: str) -> None
 
 def test_a_prefix_alone_falls_back_to_the_cleaned_description() -> None:
     assert normalise_merchant("SQ *") == "SQ *"
+
+
+def test_an_alias_chain_is_followed_to_its_end() -> None:
+    aliases = {"AAA": "Bbb", "BBB": "Ccc"}
+    assert apply_alias("aaa", aliases) == "Ccc"
+    assert apply_alias("Bbb", aliases) == "Ccc"
+    assert apply_alias("Ccc", aliases) == "Ccc"
+
+
+def test_an_alias_cycle_stops_instead_of_looping() -> None:
+    aliases = {"AAA": "Bbb", "BBB": "Aaa"}
+    assert apply_alias("AAA", aliases) in {"Aaa", "Bbb"}
+    assert apply_alias("BBB", aliases) in {"Aaa", "Bbb"}
+
+
+def test_an_alias_to_itself_changes_nothing_further() -> None:
+    assert apply_alias("Aaa", {"AAA": "AAA"}) == "AAA"

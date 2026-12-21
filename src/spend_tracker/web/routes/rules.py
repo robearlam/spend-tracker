@@ -117,7 +117,7 @@ def rule_edit_save(
             rule,
             next_url=destination,
             keyword=keyword,
-            selected=chosen or rule.category_id,
+            selected=chosen,
             error=error.message,
             status_code=400,
         )
@@ -176,6 +176,8 @@ def starter_enabled(
     enabled: Annotated[str, Form()] = "",
     next_url: Annotated[str, Form(alias="next")] = "",
 ) -> Response:
+    if enabled not in ("true", "false"):
+        raise HTTPException(status_code=400)
     try:
         rules.set_starter_enabled(session, key, enabled == "true")
     except RuleNotFoundError as error:

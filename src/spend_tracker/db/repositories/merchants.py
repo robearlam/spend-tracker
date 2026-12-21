@@ -47,17 +47,17 @@ def repoint_aliases(session: Session, old_key: str, new_name: str) -> int:
     """Aliases whose target is the old name now target the new one; how many."""
     result = session.execute(
         update(MerchantAlias)
-        .where(func.upper(MerchantAlias.target_name) == old_key)
+        .where(func.st_key(MerchantAlias.target_name) == old_key)
         .values(target_name=new_name)
     )
     return int(cast("CursorResult[Any]", result).rowcount)
 
 
 def count_transactions(session: Session, key: str) -> int:
-    """How many transactions have this merchant (ignoring case)."""
+    """How many transactions have this merchant (``key`` is ``normalise_text`` of the name)."""
     return int(
         session.scalar(
-            select(func.count(Transaction.id)).where(func.upper(Transaction.merchant) == key)
+            select(func.count(Transaction.id)).where(func.st_key(Transaction.merchant) == key)
         )
         or 0
     )
@@ -66,6 +66,8 @@ def count_transactions(session: Session, key: str) -> int:
 def rename_transactions(session: Session, key: str, new_name: str) -> int:
     """Give every transaction with this merchant (ignoring case) the new name; how many."""
     result = session.execute(
-        update(Transaction).where(func.upper(Transaction.merchant) == key).values(merchant=new_name)
+        update(Transaction)
+        .where(func.st_key(Transaction.merchant) == key)
+        .values(merchant=new_name)
     )
     return int(cast("CursorResult[Any]", result).rowcount)

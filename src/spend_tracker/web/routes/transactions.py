@@ -16,6 +16,7 @@ from spend_tracker.domain.errors import (
 from spend_tracker.services import imports, transactions
 from spend_tracker.services.session import Session
 from spend_tracker.web.dependencies import SessionDep
+from spend_tracker.web.redirects import same_site_path
 from spend_tracker.web.templating import templates
 
 router = APIRouter()
@@ -108,15 +109,7 @@ LIST_PATH = "/transactions"
 
 def _safe_next(value: str | None) -> str:
     """Where to go after the drawer: a transactions URL on this site, else the list itself."""
-    if (
-        value
-        and value.startswith(LIST_PATH)
-        and not value.startswith("//")
-        and value.isprintable()
-        and "\\" not in value
-    ):
-        return value
-    return LIST_PATH
+    return same_site_path(value, LIST_PATH)
 
 
 def _is_htmx(request: Request) -> bool:
@@ -258,12 +251,18 @@ def edit_save(
         view = transactions.get_edit_view(session, transaction_id)
         saved = _saved_values(view)
         chosen = _number(category_id, None)
+        if chosen is None:
+            shown_category = view.category_id  # nothing was sent: keep the saved one
+        elif chosen in {c.id for c in view.categories}:
+            shown_category = chosen
+        else:
+            shown_category = 0  # a category that is gone: the form asks again (empty choice)
         typed = EditFormValues(
             date=date if details is not None else saved.date,
             amount=amount if details is not None else saved.amount,
             type=kind if details is not None else saved.type,
             merchant=merchant if details is not None else saved.merchant,
-            category_id=chosen if chosen in {c.id for c in view.categories} else view.category_id,
+            category_id=shown_category,
             note=view.note if note is None else note,
             keyword=rule_keyword,
             remember=remember_rule is not None,

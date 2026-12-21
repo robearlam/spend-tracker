@@ -336,8 +336,8 @@ def save_edit(
     matches are moved. An unchanged category never makes a rule. A repayment has no category.
     ``original_*`` is never written. One commit.
 
-    Raises ``TransactionNotFoundError``, ``InvalidTransactionError``, ``UnknownCategoryError`` and
-    ``RenameNeedsAnswerError``, and then changes nothing.
+    Raises ``TransactionNotFoundError``, ``InvalidTransactionError``, ``UnknownCategoryError``,
+    ``RuleValueTooLongError`` and ``RenameNeedsAnswerError``, and then changes nothing.
     """
     found = queries.get_transaction(session, transaction_id)
     if found is None:
@@ -350,6 +350,8 @@ def save_edit(
     new_type = str(validated.type) if validated is not None else found.type
     if new_type != TransactionType.REPAYMENT and session.get(Category, category_id) is None:
         raise UnknownCategoryError
+    if remember_rule and new_type != TransactionType.REPAYMENT and category_id != found.category_id:
+        rules.check_keyword_length(rule_keyword)  # before anything changes
 
     old_merchant = found.merchant
     if validated is not None and validated.merchant != old_merchant and rename is None:

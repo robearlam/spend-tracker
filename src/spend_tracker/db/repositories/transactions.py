@@ -6,13 +6,14 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from sqlalchemy import ColumnElement, CursorResult, and_, case, func, or_, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from spend_tracker.db.models import Category, Transaction
+from spend_tracker.domain.categorisation import normalise_text
 from spend_tracker.domain.export import ExportTransaction
 from spend_tracker.domain.transaction_type import TransactionType
 
-_LIKE_ESCAPE = "\\"
+_UPDATE_CHUNK = 500  # ids per UPDATE, well under SQLite's bound-variable limit
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,10 +45,10 @@ class TransactionRecord:
     original_type: str
 
 
-def _like_pattern(term: str) -> str:
-    """``term`` as a contains-pattern in which ``%`` and ``_`` stand for themselves."""
-    escaped = term.replace(_LIKE_ESCAPE, _LIKE_ESCAPE * 2).replace("%", "\\%").replace("_", "\\_")
-    return f"%{escaped}%"
+def _contains(column: InstrumentedAttribute[str], text: str) -> ColumnElement[bool]:
+    """The column holds ``text``, compared by ``normalise_text`` on both sides (the same key the
+    categoriser uses, so non-ASCII letters fold too). ``%`` and ``_`` stand for themselves."""
+    return func.instr(func.st_key(column), normalise_text(text)) > 0
 
 
 def _conditions(filters: TransactionFilters) -> list[ColumnElement[bool]]:
@@ -55,12 +56,11 @@ def _conditions(filters: TransactionFilters) -> list[ColumnElement[bool]]:
     if filters.date_range is not None:
         first, after = filters.date_range
         conditions.append(and_(Transaction.date >= first, Transaction.date < after))
-    if filters.search:
-        pattern = _like_pattern(filters.search)
+    if filters.search and normalise_text(filters.search):
         conditions.append(
             or_(
-                Transaction.original_description.ilike(pattern, escape=_LIKE_ESCAPE),
-                Transaction.merchant.ilike(pattern, escape=_LIKE_ESCAPE),
+                _contains(Transaction.original_description, filters.search),
+                _contains(Transaction.merchant, filters.search),
             )
         )
     if filters.category_id is not None:
@@ -152,11 +152,16 @@ def category_counts(session: Session) -> dict[int, int]:
     return {int(row[0]): int(row[1]) for row in rows}
 
 
-def _recategorise_conditions(
-    *, kind: str, value: str, other_id: int, exclude_id: int | None
-) -> list[ColumnElement[bool]]:
-    """Which transactions a learned rule may move. The one place that says so: the dry-run count
-    and the update both use it, so the number shown can never differ from the number moved."""
+def recategorise_candidates(
+    session: Session, *, kind: str, value: str, other_id: int, exclude_id: int | None
+) -> list[tuple[int, str, str, str]]:
+    """``(id, original_description, merchant, type)`` of the transactions a learned rule may move.
+
+    Never the excluded id, a repayment, or a transaction the user categorised by hand; only ones
+    still unreviewed or in Other. ``kind`` is ``merchant`` (the merchant equals ``value``) or
+    ``keyword`` (the printed description contains it), both compared by ``normalise_text``. These
+    are only candidates: whether another rule owns one is for the categoriser to say.
+    """
     conditions: list[ColumnElement[bool]] = [
         Transaction.type != TransactionType.REPAYMENT,
         Transaction.categorised_by != "user",
@@ -164,49 +169,35 @@ def _recategorise_conditions(
     ]
     if exclude_id is not None:
         conditions.append(Transaction.id != exclude_id)
+    key = normalise_text(value)
+    if not key:
+        return []
     if kind == "merchant":
-        conditions.append(func.upper(Transaction.merchant) == value)
+        conditions.append(func.st_key(Transaction.merchant) == key)
     else:
-        conditions.append(
-            Transaction.original_description.ilike(_like_pattern(value), escape=_LIKE_ESCAPE)
+        conditions.append(_contains(Transaction.original_description, value))
+    rows = session.execute(
+        select(
+            Transaction.id,
+            Transaction.original_description,
+            Transaction.merchant,
+            Transaction.type,
         )
-    return conditions
-
-
-def recategorise(
-    session: Session,
-    *,
-    kind: str,
-    value: str,
-    category_id: int,
-    other_id: int,
-    exclude_id: int | None,
-) -> int:
-    """Move the transactions a learned rule matches into ``category_id``; how many moved.
-
-    Never touches the excluded id, a repayment, or a transaction the user categorised by hand.
-    Only transactions still unreviewed or in Other move. ``kind`` is ``merchant`` (the merchant
-    equals ``value``) or ``keyword`` (the printed description contains it, ignoring case).
-    """
-    conditions = _recategorise_conditions(
-        kind=kind, value=value, other_id=other_id, exclude_id=exclude_id
-    )
-    result = session.execute(
-        update(Transaction)
         .where(*conditions)
-        .values(category_id=category_id, categorised_by="learned")
+        .order_by(Transaction.id)
     )
-    return int(cast("CursorResult[Any]", result).rowcount)
+    return [(int(row[0]), str(row[1]), str(row[2]), str(row[3])) for row in rows]
 
 
-def count_recategorisable(
-    session: Session, *, kind: str, value: str, other_id: int, exclude_id: int | None
-) -> int:
-    """How many transactions ``recategorise`` would move for these arguments (nothing changes)."""
-    conditions = _recategorise_conditions(
-        kind=kind, value=value, other_id=other_id, exclude_id=exclude_id
-    )
-    return int(session.scalar(select(func.count(Transaction.id)).where(*conditions)) or 0)
+def set_categories(session: Session, ids: list[int], category_id: int) -> None:
+    """Put these transactions into ``category_id``, marked as categorised by a learned rule."""
+    for start in range(0, len(ids), _UPDATE_CHUNK):
+        chunk = ids[start : start + _UPDATE_CHUNK]
+        session.execute(
+            update(Transaction)
+            .where(Transaction.id.in_(chunk))
+            .values(category_id=category_id, categorised_by="learned")
+        )
 
 
 def move_category(session: Session, from_id: int, to_id: int) -> int:

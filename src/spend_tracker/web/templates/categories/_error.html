@@ -1,0 +1,6 @@
+{#- A small error fragment for an HTMX drawer or dialog that cannot be shown (a change to Other).
+    From the route: `error` (the message). It swaps into the request's own target. -#}
+{% from "macros/alert.html" import error_alert %}
+<div class="px-6 py-6">
+  {{ error_alert(error) }}
+</div>
