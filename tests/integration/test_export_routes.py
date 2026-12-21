@@ -6,6 +6,7 @@ from datetime import date
 
 import pytest
 
+from spend_tracker.services.export import EXPORT_CHUNK_ROWS
 from tests.support.builders import Builders, Row
 from tests.support.html import elements_with_testid, link_href
 from tests.support.site import Site
@@ -115,6 +116,31 @@ def test_a_category_name_starting_with_a_plus_is_escaped(seeded: Site) -> None:
 
     joes = next(r for r in rows if "JOES" in r["Description"])
     assert joes["Category"] == "'+Fun"
+
+
+def test_an_export_of_more_than_one_chunk_has_every_row_once_in_order(
+    site: Site, builders: Builders
+) -> None:
+    site.start()
+    count = EXPORT_CHUNK_ROWS + 20
+    many: list[Row] = [
+        (date(2026, 11, 1 + n % 28).isoformat(), f"EXAMPLE ITEM {n:04d}", "1.00")
+        for n in range(count)
+    ]
+    builders.import_rows(many)
+
+    response = site.client.get(EXPORT)
+    lines = response.content.decode("utf-8-sig").splitlines()
+    header, rows = _export(site)
+
+    assert sum(1 for line in lines if line.startswith("ID,Date,Description")) == 1
+    assert len(rows) == count
+    descriptions = [row["Description"] for row in rows]
+    assert sorted(descriptions) == [f"EXAMPLE ITEM {n:04d}" for n in range(count)]
+    assert len(set(descriptions)) == count
+    dates = [row["Date"] for row in rows]
+    assert dates == sorted(dates)
+    assert header[0] == "ID"
 
 
 def test_settings_links_to_export(seeded: Site) -> None:

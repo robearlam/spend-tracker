@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from spend_tracker.db.models import UserSession
+from spend_tracker.db.models import LoginAttempt, UserSession
 from spend_tracker.web.csrf import COOKIE_NAME as CSRF_COOKIE
 from spend_tracker.web.csrf import create_token
 from tests.conftest import AppFactory
@@ -253,6 +253,65 @@ def test_the_pre_login_form_keeps_its_cookie_token(site: Site, client: TestClien
         follow_redirects=False,
     )
     assert response.status_code == 403
+
+
+# -- a stale login form posted while logged in -----------------------------------------------
+
+
+def _attempts(client: TestClient) -> int:
+    with _app(client).state.session_factory() as session:
+        return len(session.scalars(select(LoginAttempt)).all())
+
+
+def test_a_login_form_from_before_logging_in_is_harmless_afterwards(
+    site: Site, client: TestClient
+) -> None:
+    site.create_account()
+    stale_token = form_value(client.get("/login").text, "csrf_token")
+    assert site.login().status_code == 303
+    sessions_before = len(_sessions(client))
+
+    response = client.post(
+        "/login",
+        data={"csrf_token": stale_token, "username": USERNAME, "password": "not-the-password-1"},
+        follow_redirects=False,
+    )
+
+    assert (response.status_code, response.headers["location"]) == (303, "/dashboard")
+    assert len(_sessions(client)) == sessions_before
+    assert _attempts(client) == 0
+    assert "st_session=" not in response.headers.get("set-cookie", "")
+
+
+def test_a_forged_token_on_login_while_logged_in_is_still_refused(
+    site: Site, client: TestClient
+) -> None:
+    site.start()
+    forged = "forged." + "0" * 64
+    client.cookies.set(CSRF_COOKIE, forged)
+
+    response = client.post(
+        "/login",
+        data={"csrf_token": forged, "username": USERNAME, "password": PASSWORD},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 403
+
+
+def test_logging_in_clears_sessions_that_expired_unused(
+    site: Site, client: TestClient, fake_clock: FakeClock
+) -> None:
+    site.start()
+    other = site.second_session()
+    other.login()
+    assert len(_sessions(client)) == 2
+    fake_clock.advance(31 * DAY)
+
+    fresh = site.second_session()
+    fresh.login()
+
+    assert len(_sessions(client)) == 1
 
 
 # -- the frame -------------------------------------------------------------------------------

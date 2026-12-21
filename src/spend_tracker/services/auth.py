@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from spend_tracker.db.models import Account, Category, LoginAttempt, UserSession
@@ -20,10 +21,15 @@ from spend_tracker.domain.errors import (
     LockedOutError,
     NoAccountError,
     PasswordMismatchError,
+    PasswordTooLongError,
     PasswordTooShortError,
 )
 from spend_tracker.domain.lockout import RETENTION, is_locked
-from spend_tracker.domain.thresholds import MAX_USERNAME_LENGTH, MIN_PASSWORD_LENGTH
+from spend_tracker.domain.thresholds import (
+    MAX_PASSWORD_LENGTH,
+    MAX_USERNAME_LENGTH,
+    MIN_PASSWORD_LENGTH,
+)
 from spend_tracker.services import sessions
 from spend_tracker.services.ports import Clock
 
@@ -36,6 +42,9 @@ _DUMMY_HASH = _hasher.hash("not-a-real-password")
 
 # Serialises the lockout check with recording the attempt (one process serves the one user).
 _attempt_lock = threading.Lock()
+
+# Serialises the first-run account check with its insert.
+_setup_lock = threading.Lock()
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,13 +102,17 @@ def login(session: Session, clock: Clock, username: str, password: str) -> sessi
     session.execute(delete(LoginAttempt).where(LoginAttempt.id == attempt_id))
     if _hasher.check_needs_rehash(account.password_hash):
         account.password_hash = _hasher.hash(password)
+    # Sessions idle past the limit are never used again; start() commits this with the new one.
+    sessions.prune_expired(session, clock)
     return sessions.start(session, clock, account.id)
 
 
 def validate_new_password(password: str, confirm: str) -> None:
-    """Raise ``PasswordTooShortError``, else ``PasswordMismatchError``, for an unusable password."""
+    """Raise ``PasswordTooShortError``, ``PasswordTooLongError``, else ``PasswordMismatchError``."""
     if len(password) < MIN_PASSWORD_LENGTH:
         raise PasswordTooShortError
+    if len(password) > MAX_PASSWORD_LENGTH:
+        raise PasswordTooLongError
     if password != confirm:
         raise PasswordMismatchError
 
@@ -114,7 +127,7 @@ def _validate(
         errors["username"] = f"Username must be {MAX_USERNAME_LENGTH} characters or fewer"
     try:
         validate_new_password(password, confirm_password)
-    except PasswordTooShortError as error:
+    except (PasswordTooShortError, PasswordTooLongError) as error:
         errors["password"] = error.message
     except PasswordMismatchError as error:
         errors["confirm_password"] = error.message
@@ -149,26 +162,36 @@ def create_account(
     username = username.strip()
     # A format that differs from the currency's suggestion was chosen on purpose.
     chosen_by_hand = date_format_set_by_user or date_format != default_date_format(currency)
-    session.add(
-        Account(
-            username=username,
-            password_hash=_hasher.hash(password),
-            currency=currency,
-            date_format=date_format,
-            date_format_set_by_user=chosen_by_hand,
-        )
-    )
-    for position, default in enumerate(DEFAULT_CATEGORIES, start=1):
+    password_hash = _hasher.hash(password)
+    # The check, the inserts and the commit happen under one lock, so two simultaneous set-ups end
+    # as one account. A second process is caught by the database's unique username instead.
+    with _setup_lock:
+        if account_exists(session):
+            raise AccountExistsError
         session.add(
-            Category(
-                name=default.name,
-                name_key=default.name.lower(),
-                colour_index=position,
-                sort_order=position,
-                is_other=default.key == OTHER_KEY,
+            Account(
+                username=username,
+                password_hash=password_hash,
+                currency=currency,
+                date_format=date_format,
+                date_format_set_by_user=chosen_by_hand,
             )
         )
-    session.commit()
+        for position, default in enumerate(DEFAULT_CATEGORIES, start=1):
+            session.add(
+                Category(
+                    name=default.name,
+                    name_key=default.name.lower(),
+                    colour_index=position,
+                    sort_order=position,
+                    is_other=default.key == OTHER_KEY,
+                )
+            )
+        try:
+            session.commit()
+        except IntegrityError as error:
+            session.rollback()
+            raise AccountExistsError from error
     logger.info("Account created")
     return AccountSummary(username=username, currency=currency, date_format=date_format)
 

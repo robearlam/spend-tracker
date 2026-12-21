@@ -666,9 +666,11 @@ document.addEventListener("click", (event) => {
 });
 
 // Password hint: "At least 12 characters" turns into "16 characters (at least 12)" with a tick
-// while the password is long enough. [data-password-input] is the field; [data-password-hint]
-// the hint, holding [data-hint-icon] and [data-hint-text] and the data-default-text to restore.
-const MIN_PASSWORD_LENGTH = 12;
+// while the password is long enough. [data-password-input] is the field and carries the minimum in
+// data-min-length (the server's value); [data-password-hint] is the hint, holding [data-hint-icon]
+// and [data-hint-text] and the data-default-text to restore. Characters are counted as code points,
+// as the server counts them.
+const FALLBACK_MIN_PASSWORD_LENGTH = 12;
 
 document.addEventListener("input", (event) => {
   const target = event.target;
@@ -681,9 +683,11 @@ document.addEventListener("input", (event) => {
   if (!hint || !icon || !text) {
     return;
   }
-  const valid = target.value.length >= MIN_PASSWORD_LENGTH;
+  const minimum = Number(target.dataset.minLength) || FALLBACK_MIN_PASSWORD_LENGTH;
+  const length = [...target.value].length;
+  const valid = length >= minimum;
   text.textContent = valid
-    ? `${target.value.length} characters (at least ${MIN_PASSWORD_LENGTH})`
+    ? `${length} characters (at least ${minimum})`
     : (hint.getAttribute("data-default-text") ?? "");
   icon.classList.toggle("hidden", !valid);
   hint.classList.toggle("text-ui-positive", valid);

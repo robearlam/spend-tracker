@@ -49,6 +49,12 @@ def start(session: Session, clock: Clock, account_id: int) -> NewSession:
     return NewSession(token=token, csrf_secret=csrf_secret)
 
 
+def prune_expired(session: Session, clock: Clock) -> None:
+    """Delete every session idle for longer than ``SESSION_IDLE_DAYS``. Does not commit."""
+    cutoff = clock.now() - timedelta(days=SESSION_IDLE_DAYS)
+    session.execute(delete(UserSession).where(UserSession.last_seen_at < cutoff))
+
+
 def resolve(session: Session, clock: Clock, token: str) -> SessionInfo | None:
     """The session a cookie token belongs to, or None when unknown or idle for too long.
 

@@ -6,7 +6,7 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 from starlette.requests import HTTPConnection
 
-from spend_tracker.domain.thresholds import PHONE_LIST_SHOWN
+from spend_tracker.domain.thresholds import MIN_PASSWORD_LENGTH, PHONE_LIST_SHOWN
 from spend_tracker.services import review
 from spend_tracker.version import get_version
 from spend_tracker.web import formatting
@@ -18,6 +18,7 @@ STATIC_DIR = WEB_DIR / "static"
 templates = Jinja2Templates(directory=WEB_DIR / "templates")
 templates.env.globals["app_version"] = get_version()
 templates.env.globals["phone_list_shown"] = PHONE_LIST_SHOWN
+templates.env.globals["min_password_length"] = MIN_PASSWORD_LENGTH
 
 
 @pass_context

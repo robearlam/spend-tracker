@@ -109,6 +109,33 @@ def test_a_session_idle_for_more_than_thirty_days_is_refused_and_deleted(
     assert (len(db_session.scalars(select(UserSession)).all()) == 1) is alive
 
 
+def test_prune_expired_deletes_only_sessions_idle_past_the_limit(
+    db_session: Session, fake_clock: FakeClock, account_id: int
+) -> None:
+    sessions.start(db_session, fake_clock, account_id)  # idle 31 days below
+    fake_clock.advance(timedelta(days=2))
+    kept = sessions.start(db_session, fake_clock, account_id)  # idle 29 days
+    fake_clock.advance(timedelta(days=29))
+
+    sessions.prune_expired(db_session, fake_clock)
+    db_session.commit()
+
+    rows = db_session.scalars(select(UserSession)).all()
+    assert [row.token_hash for row in rows] == [sessions.hash_token(kept.token)]
+
+
+def test_prune_expired_keeps_a_session_idle_for_exactly_the_limit(
+    db_session: Session, fake_clock: FakeClock, account_id: int
+) -> None:
+    sessions.start(db_session, fake_clock, account_id)
+    fake_clock.advance(timedelta(days=30))
+
+    sessions.prune_expired(db_session, fake_clock)
+    db_session.commit()
+
+    assert len(db_session.scalars(select(UserSession)).all()) == 1
+
+
 def test_end_deletes_only_that_session(
     db_session: Session, fake_clock: FakeClock, account_id: int
 ) -> None:

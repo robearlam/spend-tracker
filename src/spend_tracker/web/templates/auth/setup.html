@@ -12,8 +12,8 @@
   <input type="hidden" name="date_format_set_by_user" value="{{ values.date_format_set_by_user }}" data-date-format-flag>
 
   {{ field("username", "Username", value=values.username, error=errors.username, attrs={"autocomplete": "username"}) }}
-  {{ field("password", "Password", type="password", error=errors.password, hint="At least 12 characters", live=true,
-           attrs={"autocomplete": "new-password", "data-password-input": ""}) }}
+  {{ field("password", "Password", type="password", error=errors.password, hint="At least " ~ min_password_length ~ " characters", live=true,
+           attrs={"autocomplete": "new-password", "data-password-input": "", "data-min-length": min_password_length}) }}
   {{ field("confirm_password", "Confirm password", type="password", error=errors.confirm_password, hint="Type the same password again",
            attrs={"autocomplete": "new-password"}) }}
   {{ select_field("currency", "Currency", currency_options, values.currency, error=errors.currency, attrs={"data-currency-select": ""}) }}

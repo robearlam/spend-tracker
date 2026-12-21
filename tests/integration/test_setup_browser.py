@@ -33,6 +33,15 @@ def test_the_password_hint_counts_characters_once_long_enough(page: Page) -> Non
     expect(page.get_by_text("At least 12 characters")).to_be_visible()
 
 
+def test_the_hint_counts_characters_not_utf16_units(page: Page) -> None:
+    page.goto("/setup")
+    password = page.get_by_label("Password", exact=True)
+    password.fill("\U0001f600" * 6)
+    expect(page.get_by_text("At least 12 characters")).to_be_visible()
+    password.fill("\U0001f600" * 12)
+    expect(page.get_by_text("12 characters (at least 12)")).to_be_visible()
+
+
 def test_the_phone_layout_does_not_scroll_sideways(page: Page) -> None:
     page.set_viewport_size({"width": PHONE_WIDTH, "height": 844})
     page.goto("/setup")
