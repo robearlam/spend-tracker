@@ -361,3 +361,13 @@
 - T018 (RUN-2026-12-21-T018-QA): Same-day rows are excluded from the unusual-amount median window — the plan and acceptance criteria say earlier than its date and the day before the transaction; the carry-forward finding is a spec question, not a defect, and is non-blocking
 - T018 (RUN-2026-12-21-T018-QA): New-merchant first position counts rows of every type, and the unusual-amount check also runs on the Uncategorised fallback category — both follow the plan (all rows in the database; recorded risk on Other) so these are non-blocking spec questions
 - T018 (RUN-2026-12-21-T018-QA): The 1.0 s wall-clock assertion in test_flag_performance stays — the plan requires it and mirrors the dashboard performance test; flakiness risk is non-blocking
+
+## T019 Plan (RUN-2026-12-21-T019-PLAN)
+
+- T019 (RUN-2026-12-21-T019-PLAN): Recurring = last 3 earlier purchases from the merchant with every consecutive gap 25 to 35 days inclusive (trailing run, not the whole history) — keeps the task's assumed rule while an old one-off charge does not disable detection and only 3 rows are sliced per check
+- T019 (RUN-2026-12-21-T019-PLAN): Earlier charges are those strictly before by (date, id), including rows of the same import, and the new charge's own gap is not tested — AT-055 imports six months in one batch before July, and the task defines recurrence from earlier charges only
+- T019 (RUN-2026-12-21-T019-PLAN): similar_amount is relative to the earlier amount in integer maths and the flag fires when not similar at 10%, so exactly 10% is not flagged; the shown percent is rounded half away from zero (11.8% shows 12%) — no floats for money, and the exact test keeps the boundary correct
+
+## T019 Build (RUN-2026-12-21-T019-BUILD)
+
+- T019 (RUN-2026-12-21-T019-BUILD): Alternate the 10th and 25th in the shared _history test helper so its merchant is not recurring — the new price-change check would otherwise flag the large later purchases that six earlier unusual-amount tests use, and those tests' assertions must not change

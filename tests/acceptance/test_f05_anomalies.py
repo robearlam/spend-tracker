@@ -6,8 +6,6 @@ design mockups word a few chips slightly differently.
 
 from pathlib import Path
 
-import pytest
-
 from tests.support import statements
 from tests.support.builders import Builders, Row
 from tests.support.site import Site, TxRow
@@ -36,7 +34,6 @@ def test_f05_amount_over_three_times_the_category_median_is_flagged(
     assert "3× your usual groceries spend" in _reasons(item)  # noqa: RUF001
 
 
-@pytest.mark.skip(reason=PENDING_CHECKS)
 def test_f05_recurring_payment_price_change_is_flagged(site: Site, builders: Builders) -> None:
     """PRD F5: Netflix $16.99 for 6 months, then $18.99 -> `recurring payment increased 12%`."""
     site.start()

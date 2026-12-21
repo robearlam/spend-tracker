@@ -144,6 +144,29 @@ def first_positions(
     return {merchant: (day, id_) for merchant, day, id_ in rows}
 
 
+def merchant_purchase_history(
+    session: Session, batch_id: int
+) -> dict[str, list[tuple[dt.date, int, int]]]:
+    """Every purchase of each merchant the batch paid, as ``(date, id, amount_minor)`` per
+    merchant, oldest first by ``(date, id)``. The batch's own rows are included."""
+    merchants = select(Transaction.merchant).where(
+        Transaction.import_batch_id == batch_id,
+        Transaction.type == str(TransactionType.PURCHASE),
+    )
+    rows = session.execute(
+        select(Transaction.merchant, Transaction.date, Transaction.id, Transaction.amount_minor)
+        .where(
+            Transaction.merchant.in_(merchants),
+            Transaction.type == str(TransactionType.PURCHASE),
+        )
+        .order_by(Transaction.merchant, Transaction.date, Transaction.id)
+    )
+    history: dict[str, list[tuple[dt.date, int, int]]] = {}
+    for merchant, day, id_, amount in rows:
+        history.setdefault(merchant, []).append((day, id_, amount))
+    return history
+
+
 def flagged_pairs(session: Session, batch_id: int) -> set[tuple[int, str]]:
     """The ``(transaction id, code)`` pairs the batch's transactions already carry."""
     rows = session.execute(

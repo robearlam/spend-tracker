@@ -92,6 +92,26 @@ def test_a_card_shows_every_reason_it_was_flagged_for(started: Site, builders: B
     ]
 
 
+def test_a_card_lists_the_unusual_amount_and_the_price_change_chips(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows(
+        [
+            (f"2026-{month:02d}-05", "EXAMPLE STREAMING 1234 SYDNEY", "16.99")
+            for month in range(1, 7)
+        ],
+        teach={"EXAMPLE STREAMING": "Groceries"},
+    )
+    builders.import_rows([("2026-07-05", "EXAMPLE STREAMING 1234 SYDNEY", "90.00")])
+
+    [card] = elements_with_testid(started.client.get("/review").text, "review-card")
+
+    assert [e.text for e in card.nested if e.testid == "review-reason"] == [
+        "3\u00d7 your usual Groceries spend",
+        "Recurring payment increased 430%",
+    ]
+
+
 def test_the_badge_shows_on_other_pages_and_is_hidden_at_zero(
     started: Site, builders: Builders
 ) -> None:

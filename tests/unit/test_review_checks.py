@@ -61,11 +61,12 @@ def _load(session: Session, specs: list[Spec]) -> int:
 
 
 def _history(session: Session, months: int = 5, amount: int = 5000) -> None:
-    """Groceries purchases at one merchant on the 10th of each month from January."""
+    """Groceries purchases at one merchant, each month from January, on the 10th or the 25th
+    alternately so the merchant is not billed monthly (the price-change check ignores it)."""
     _load(
         session,
         [
-            _purchase(date(2026, month, 10), "EXAMPLE GROCER", amount)
+            _purchase(date(2026, month, 10 if month % 2 else 25), "EXAMPLE GROCER", amount)
             for month in range(1, months + 1)
         ],
     )
@@ -277,6 +278,128 @@ def test_older_rows_are_not_rechecked_when_a_later_import_adds_history(
     _flag(db_session, later)
 
     assert _flags(db_session) == {}
+
+
+def _series(session: Session, amount: int, months: int = 6, kind: str = "purchase") -> None:
+    _load(
+        session,
+        [
+            (date(2026, month, 5), "EXAMPLE STREAMING", amount, kind, "Shopping")
+            for month in range(1, months + 1)
+        ],
+    )
+
+
+def _price_flags(session: Session) -> list[dict[str, int | str]]:
+    return list(session.scalars(select(Flag.params).where(Flag.code == "price_change")))
+
+
+def test_a_recurring_payment_that_rose_is_flagged(db_session: Session) -> None:
+    _series(db_session, 1699)
+    batch = _load(db_session, [_purchase(date(2026, 7, 5), "EXAMPLE STREAMING", 1899, "Shopping")])
+
+    assert _flag(db_session, batch) == 1
+
+    assert _flags(db_session) == {
+        ("EXAMPLE STREAMING", date(2026, 7, 5)): {"price_change": {"change_percent": 12}}
+    }
+
+
+def test_a_recurring_payment_that_fell_is_flagged_with_a_negative_percent(
+    db_session: Session,
+) -> None:
+    _series(db_session, 1699)
+    batch = _load(db_session, [_purchase(date(2026, 7, 5), "EXAMPLE STREAMING", 1500, "Shopping")])
+
+    assert _flag(db_session, batch) == 1
+    assert _price_flags(db_session) == [{"change_percent": -12}]
+
+
+@pytest.mark.parametrize(("amount", "flagged"), [(1100, False), (900, False), (1101, True)])
+def test_exactly_ten_percent_is_not_flagged(
+    db_session: Session, amount: int, flagged: bool
+) -> None:
+    _series(db_session, 1000)
+    batch = _load(
+        db_session, [_purchase(date(2026, 7, 5), "EXAMPLE STREAMING", amount, "Shopping")]
+    )
+
+    _flag(db_session, batch)
+
+    assert bool(_price_flags(db_session)) is flagged
+
+
+def test_a_merchant_without_three_monthly_charges_is_not_recurring(db_session: Session) -> None:
+    _load(db_session, [_purchase(date(2026, 1, 5), "EXAMPLE GROCER", 5000)])
+    _series(db_session, 1699, months=2)
+    batch = _load(db_session, [_purchase(date(2026, 7, 5), "EXAMPLE STREAMING", 1899, "Shopping")])
+
+    _flag(db_session, batch)
+
+    assert _price_flags(db_session) == []
+
+
+def test_no_price_check_without_three_months_of_history(db_session: Session) -> None:
+    _series(db_session, 1699, months=3)
+    batch = _load(db_session, [_purchase(date(2026, 4, 4), "EXAMPLE STREAMING", 1899, "Shopping")])
+
+    assert _flag(db_session, batch) == 0
+
+
+def test_a_refund_in_the_series_is_ignored(db_session: Session) -> None:
+    _series(db_session, 1699, months=3)
+    _load(
+        db_session,
+        [
+            (date(2026, 4, 5), "EXAMPLE STREAMING", 5000, "refund", "Shopping"),
+            (date(2026, 5, 5), "EXAMPLE STREAMING", 1699, "purchase", "Shopping"),
+        ],
+    )
+    batch = _load(
+        db_session,
+        [
+            _purchase(date(2026, 6, 5), "EXAMPLE STREAMING", 1699, "Shopping"),
+            (date(2026, 6, 6), "EXAMPLE STREAMING", 9999, "refund", "Shopping"),
+        ],
+    )
+
+    # The refund breaks the monthly run (Mar 5 to May 5 is 61 days); the new refund is unchecked.
+    assert _flag(db_session, batch) == 0
+
+
+def test_a_price_change_is_added_once(db_session: Session) -> None:
+    _series(db_session, 1699)
+    batch = _load(db_session, [_purchase(date(2026, 7, 5), "EXAMPLE STREAMING", 1899, "Shopping")])
+
+    assert _flag(db_session, batch) == 1
+    assert _flag(db_session, batch) == 0
+    assert len(_price_flags(db_session)) == 1
+
+
+def test_a_price_change_that_is_also_unusual_counts_once(db_session: Session) -> None:
+    _series(db_session, 1699)
+    batch = _load(db_session, [_purchase(date(2026, 7, 5), "EXAMPLE STREAMING", 9000, "Shopping")])
+
+    assert _flag(db_session, batch) == 1
+    assert set(_flags(db_session)[("EXAMPLE STREAMING", date(2026, 7, 5))]) == {
+        "unusual_amount",
+        "price_change",
+    }
+
+
+def test_months_of_one_bulk_import_count_as_earlier_charges(db_session: Session) -> None:
+    batch = _load(
+        db_session,
+        [
+            _purchase(date(2026, month, 5), "EXAMPLE STREAMING", 1699 if month < 7 else 1899)
+            for month in range(1, 8)
+        ],
+    )
+
+    assert _flag(db_session, batch) == 1
+    assert _flags(db_session) == {
+        ("EXAMPLE STREAMING", date(2026, 7, 5)): {"price_change": {"change_percent": 12}}
+    }
 
 
 @contextmanager

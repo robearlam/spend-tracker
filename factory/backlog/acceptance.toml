@@ -446,7 +446,7 @@ task = "T018"
 id = "AT-055"
 title = "F5: a recurring payment price change is flagged"
 path = "tests/acceptance/test_f05_anomalies.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T019"
 
