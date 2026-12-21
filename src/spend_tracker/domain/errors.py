@@ -6,6 +6,7 @@ from spend_tracker.domain.thresholds import (
     MAX_UPLOAD_FILE_BYTES,
     MAX_UPLOAD_FILES,
     MIN_PASSWORD_LENGTH,
+    RULE_VALUE_MAX_LENGTH,
 )
 
 
@@ -151,6 +152,11 @@ class RuleValueError(SpendTrackerError):
 class DuplicateRuleError(SpendTrackerError):
     def __init__(self, value: str) -> None:
         super().__init__(f'A rule for "{value}" already exists')
+
+
+class RuleValueTooLongError(SpendTrackerError):
+    def __init__(self) -> None:
+        super().__init__(f"Keyword must be {RULE_VALUE_MAX_LENGTH} characters or fewer")
 
 
 class InvalidTransactionError(SpendTrackerError):

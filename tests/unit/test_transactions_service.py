@@ -200,6 +200,15 @@ def test_percent_and_underscore_are_searched_literally(
     assert _descriptions(_list(db_session, search=term)) == expected
 
 
+def test_search_folds_non_ascii_case_both_ways(db_session: Session, batch_id: int) -> None:
+    _add(db_session, batch_id, date(2026, 11, 2), "CAFÉ ÉTOILE PARIS", 100, merchant="CAFÉ ÉTOILE")
+    _add(db_session, batch_id, date(2026, 11, 3), "café du coin", 100, merchant="Café Du Coin")
+    _add(db_session, batch_id, date(2026, 11, 4), "UNRELATED", 100, merchant="Nothing")
+    assert _descriptions(_list(db_session, search="café")) == ["café du coin", "CAFÉ ÉTOILE PARIS"]
+    assert _descriptions(_list(db_session, search="CAFÉ")) == ["café du coin", "CAFÉ ÉTOILE PARIS"]
+    assert _descriptions(_list(db_session, search="étoile")) == ["CAFÉ ÉTOILE PARIS"]
+
+
 def test_a_backslash_in_the_search_is_literal(db_session: Session, batch_id: int) -> None:
     _add(db_session, batch_id, date(2026, 11, 2), "ODD \\ NAME", 100)
     _add(db_session, batch_id, date(2026, 11, 3), "ODD NAME", 100)

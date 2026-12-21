@@ -91,3 +91,6 @@ MAX_AMOUNT_MINOR = 999_999_999
 
 # (assumed) PRD F8: an edited merchant name is 1 to this many characters (the column's width).
 MERCHANT_NAME_MAX_LENGTH = 255
+
+# (assumed) PRD F4: a learned rule's keyword is at most this many characters (the column's width).
+RULE_VALUE_MAX_LENGTH = 255

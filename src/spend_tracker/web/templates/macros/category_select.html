@@ -9,11 +9,14 @@
 <div>
   <label for="{{ name }}" class="mb-1 block text-sm font-medium">{{ label }}</label>
   <div class="relative">
-    <span data-category-dot class="cat-dot cat-{{ current.colour_index }} pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2"></span>
+    <span data-category-dot class="cat-dot{% if current %} cat-{{ current.colour_index }}{% endif %} pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2"></span>
     <select id="{{ name }}" name="{{ name }}" data-category-select
             {% if original is not none %}data-original-value="{{ original.id }}" data-original-name="{{ original.name }}"{% endif %}
             class="select {{ control_error_class if error else control_class }} pl-9"
             {% if error %}aria-invalid="true" aria-describedby="{{ name }}-hint"{% endif %}>
+      {% if not current %}
+      <option value="" selected disabled>Choose a category</option>
+      {% endif %}
       {% for choice in choices %}
       <option value="{{ choice.id }}" data-colour="{{ choice.colour_index }}"{% if choice.id == selected %} selected{% endif %}>{{ choice.name }}</option>
       {% endfor %}

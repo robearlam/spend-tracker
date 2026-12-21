@@ -576,3 +576,133 @@ def test_turning_a_starter_rule_off_and_on(started: Site, builders: Builders) ->
 def test_an_unknown_starter_key_is_not_found(started: Site) -> None:
     response = _post(started, "/categories/rules/starter/nope/enabled", {"enabled": "false"})
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize("data", [{}, {"enabled": ""}, {"enabled": "maybe"}, {"enabled": "True"}])
+def test_the_starter_switch_accepts_only_true_or_false(started: Site, data: dict[str, str]) -> None:
+    response = _post(started, "/categories/rules/starter/netflix/enabled", data)
+    assert response.status_code == 400
+    rows = elements_with_testid(_page(started, "/categories?q=netflix&source=starter"), "rule-row")
+    assert "Off" not in rows[0].text
+
+
+# -- the edges of these forms --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("colour", ["abc", "1.5", " x"])
+def test_a_non_numeric_colour_is_refused_with_the_message_and_changes_nothing(
+    started: Site, colour: str
+) -> None:
+    category = _ids(started)["Shopping"]
+    colours = started.category_colours()
+    for headers in ({}, HTMX):
+        response = _post(
+            started,
+            f"/categories/{category}/edit",
+            {"name": "Retail", "colour_index": colour},
+            headers=headers,
+        )
+        assert response.status_code == 400
+        assert "Choose a colour" in visible_text(response.text)
+        assert 'value="Retail"' in response.text  # the form is shown again with what was typed
+    assert started.category_colours() == colours
+    assert "Shopping" in _names(started)
+
+
+@pytest.mark.parametrize("colour", ["", None])
+def test_an_empty_or_absent_colour_keeps_the_current_one(started: Site, colour: str | None) -> None:
+    category = _ids(started)["Shopping"]
+    before = started.category_colours()["Shopping"]
+    data = {"name": "Retail"} if colour is None else {"name": "Retail", "colour_index": colour}
+    response = _post(started, f"/categories/{category}/edit", data)
+    assert response.status_code == 303
+    assert started.category_colours()["Retail"] == before
+
+
+def test_other_over_htmx_is_a_small_error_not_the_whole_page(started: Site) -> None:
+    other = _ids(started)["Other"]
+    shopping = _ids(started)["Shopping"]
+    responses = [
+        started.client.get(f"/categories/{other}/edit", headers=HTMX),
+        started.client.get(f"/categories/{other}/delete", headers=HTMX),
+        _post(
+            started,
+            f"/categories/{other}/edit",
+            {"name": "Misc", "colour_index": "1"},
+            headers=HTMX,
+        ),
+        _post(started, f"/categories/{other}/delete", {"move_to": shopping}, headers=HTMX),
+        _post(started, f"/categories/{other}/move", {"direction": "up"}, headers=HTMX),
+    ]
+    for response in responses:
+        assert response.status_code == 400
+        assert OTHER_REASON in visible_text(response.text)
+        assert 'role="alert"' in response.text
+        assert "<html" not in response.text
+        assert "Categories & Rules" not in visible_text(response.text)
+    plain = _post(started, f"/categories/{other}/edit", {"name": "Misc", "colour_index": "1"})
+    assert plain.status_code == 400
+    assert "<html" in plain.text
+    assert OTHER_REASON in visible_text(plain.text)
+    assert "Categories & Rules" in visible_text(plain.text)
+
+
+def test_the_rule_form_keyword_is_limited_and_the_drawer_form_disables_its_buttons(
+    shop: Site,
+) -> None:
+    rule_id = _rule_id(shop)
+    drawer = shop.client.get(f"/categories/rules/{rule_id}/edit", headers=HTMX)
+    page = shop.client.get(f"/categories/rules/{rule_id}/edit")
+    assert 'maxlength="255"' in drawer.text
+    assert 'maxlength="255"' in page.text
+    assert 'hx-disabled-elt="find button[type=submit]"' in drawer.text
+    assert "hx-disabled-elt" not in page.text
+
+
+def test_a_too_long_keyword_is_refused_with_the_message_and_changes_nothing(shop: Site) -> None:
+    rule_id = _rule_id(shop)
+    form = _rule_form(shop, rule_id)
+    before = _categories_of(shop)
+    for confirmed in ({}, {"confirmed": "1", "recategorise": "yes"}):
+        response = _post(
+            shop, f"/categories/rules/{rule_id}/edit", {**form, "keyword": "K" * 256, **confirmed}
+        )
+        assert response.status_code == 400
+        assert "Keyword must be 255 characters or fewer" in visible_text(response.text)
+    assert _categories_of(shop) == before
+    assert [r.keyword for r in shop.rules() if r.source == "Yours"] == ["EXAMPLE SHOP"]
+
+
+def test_a_rejected_rule_edit_keeps_the_submitted_category_selected(shop: Site) -> None:
+    rule_id = _rule_id(shop)
+    gifts = _ids(shop)["Gifts & Charity"]
+    empty_keyword = _post(
+        shop, f"/categories/rules/{rule_id}/edit", {"keyword": " ", "category_id": gifts}
+    )
+    assert empty_keyword.status_code == 400
+    assert [
+        label
+        for _, label, selected in select_options(empty_keyword.text, "category_id")
+        if selected
+    ] == ["Gifts & Charity"]
+
+    gone = _post(
+        shop,
+        f"/categories/rules/{rule_id}/edit",
+        {"keyword": "EXAMPLE SHOP", "category_id": "9999"},
+    )
+    assert gone.status_code == 400
+    assert "Choose a category" in visible_text(gone.text)
+    assert [
+        (value, label)
+        for value, label, selected in select_options(gone.text, "category_id")
+        if selected
+    ] == [("", "Choose a category")]
+
+
+@pytest.mark.parametrize("sent", ["//evil.example/x", "/categoriesfoo", "/categories/../x"])
+def test_a_hostile_next_is_not_followed_after_a_rule_edit(shop: Site, sent: str) -> None:
+    rule_id = _rule_id(shop)
+    form = _rule_form(shop, rule_id)
+    response = _post(shop, f"/categories/rules/{rule_id}/edit", {**form, "next": sent})
+    assert (response.status_code, response.headers["location"]) == (303, "/categories")

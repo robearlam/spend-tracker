@@ -56,11 +56,11 @@
     <div data-rule-offer class="mt-5 rounded-lg border border-ui-accent bg-ui-accent-soft px-4 py-4">
       <label class="flex cursor-pointer items-start gap-3 text-sm">
         <input type="checkbox" name="remember_rule" value="on" class="checkbox checkbox-primary checkbox-sm mt-0.5 max-md:size-6"{% if form.remember %} checked{% endif %}>
-        <span>Always categorise descriptions containing this keyword as <b data-offer-category class="font-semibold">{{ chosen.name }}</b></span>
+        <span>Always categorise descriptions containing this keyword as <b data-offer-category class="font-semibold">{{ chosen.name if chosen else "" }}</b></span>
       </label>
       <div class="mt-3 pl-8">
         <label for="rule_keyword" class="sr-only">Keyword to match</label>
-        <input id="rule_keyword" name="rule_keyword" type="text" value="{{ form.keyword }}" autocomplete="off" spellcheck="false"
+        <input id="rule_keyword" name="rule_keyword" type="text" value="{{ form.keyword }}" maxlength="255" autocomplete="off" spellcheck="false"
                class="input {{ control_class }} font-mono text-sm">
         <p class="mt-2 text-xs text-ui-muted">Applies to future imports. Shorten the keyword to match more descriptions.</p>
         <p class="mt-1 text-xs text-ui-muted">Untick for Just this once: only this transaction changes.</p>

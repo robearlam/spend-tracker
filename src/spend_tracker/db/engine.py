@@ -10,10 +10,18 @@ from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import ConnectionPoolEntry
 
+from spend_tracker.domain.categorisation import normalise_text
+
+
+def _sql_key(value: str | None) -> str:
+    """The comparison key as SQL sees it: the same function the Python matcher uses."""
+    return "" if value is None else normalise_text(value)
+
 
 def _set_pragmas(dbapi_connection: Any, _record: ConnectionPoolEntry) -> None:
     if not isinstance(dbapi_connection, SQLiteConnection):  # pragma: no cover
         return
+    dbapi_connection.create_function("st_key", 1, _sql_key, deterministic=True)
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.execute("PRAGMA journal_mode=WAL")

@@ -8,7 +8,11 @@ from sqlalchemy import select
 from spend_tracker.db.models import Category, ImportBatch, LearnedRule, MerchantAlias, Transaction
 from spend_tracker.db.repositories import transactions as queries
 from spend_tracker.db.repositories.transactions import TransactionFilters
-from spend_tracker.domain.errors import InvalidTransactionError, TransactionNotFoundError
+from spend_tracker.domain.errors import (
+    InvalidTransactionError,
+    RuleValueTooLongError,
+    TransactionNotFoundError,
+)
 from spend_tracker.domain.merchant import apply_alias
 from spend_tracker.services import auth, merchants, rules, transactions
 from spend_tracker.services.session import Session
@@ -354,6 +358,99 @@ def test_a_chained_rename_repoints_the_first_alias(
     _save(db_session, fake_clock, found, _details(merchant="Bbb"), rename="all")
     _save(db_session, fake_clock, found, _details(merchant="Ccc"), rename="all")
     assert merchants.load_alias_map(db_session) == {"AAA": "Ccc", "BBB": "Ccc"}
+
+
+def test_a_non_ascii_merchant_is_renamed_every_time(
+    db_session: Session, fake_clock: FakeClock, batch_id: int
+) -> None:
+    ids = [
+        _add(db_session, batch_id, "CAFÉ ÉTOILE 1", "CAFÉ ÉTOILE"),
+        _add(db_session, batch_id, "Café Étoile 2", "Café Étoile"),
+        _add(db_session, batch_id, "café  étoile 3", "café  étoile"),
+    ]
+    assert merchants.count_for_merchant(db_session, "Café Étoile") == 3
+
+    _save(db_session, fake_clock, ids[0], _details(merchant="Café Noir"), rename="all")
+    assert [_row(db_session, i).merchant for i in ids] == ["Café Noir"] * 3
+    assert merchants.count_for_merchant(db_session, "CAFÉ NOIR") == 3
+
+    _save(db_session, fake_clock, ids[0], _details(merchant="Café Doré"), rename="all")
+    assert [_row(db_session, i).merchant for i in ids] == ["Café Doré"] * 3
+    assert merchants.count_for_merchant(db_session, "café doré") == 3
+    assert apply_alias("Café Étoile", merchants.load_alias_map(db_session)) == "Café Doré"
+
+
+def test_a_double_rename_all_shows_the_last_name_everywhere_and_for_future_imports(
+    db_session: Session, fake_clock: FakeClock, batch_id: int
+) -> None:
+    first = _add(db_session, batch_id, "SQ *AAA", "AAA")
+    second = _add(db_session, batch_id, "SQ *BBB", "Bbb")
+    _save(db_session, fake_clock, first, _details(merchant="Bbb"), rename="all")
+    _save(db_session, fake_clock, first, _details(merchant="Ccc"), rename="all")
+
+    assert _row(db_session, first).merchant == "Ccc"
+    assert _row(db_session, second).merchant == "Ccc"
+    aliases = merchants.load_alias_map(db_session)
+    assert aliases == {"AAA": "Ccc", "BBB": "Ccc"}
+    assert apply_alias("AAA", aliases) == "Ccc"
+    assert apply_alias("AAA", {"AAA": "Bbb", "BBB": "Ccc"}) == "Ccc"
+
+
+def test_a_too_long_rule_keyword_refuses_the_edit_and_changes_nothing(
+    db_session: Session, fake_clock: FakeClock, batch_id: int
+) -> None:
+    found = _add(db_session, batch_id, "SQ *AAA", "AAA")
+    with pytest.raises(RuleValueTooLongError):
+        transactions.save_edit(
+            db_session,
+            fake_clock,
+            found,
+            category_id=_category(db_session, "Shopping"),
+            note="kept out",
+            remember_rule=True,
+            rule_keyword="K" * 256,
+            details=_details(merchant="Renamed"),
+            rename="all",
+        )
+    db_session.rollback()
+    row = _row(db_session, found)
+    assert (row.merchant, row.note, row.category_id) == (
+        "AAA",
+        None,
+        _category(db_session, "Other"),
+    )
+    assert db_session.scalars(select(LearnedRule)).all() == []
+
+
+def test_a_learned_rule_from_an_edit_leaves_a_longer_keywords_row_alone(
+    db_session: Session, fake_clock: FakeClock, batch_id: int
+) -> None:
+    longer = _add(db_session, batch_id, "EXAMPLE BAKERY HILLTON", "EXAMPLE BAKERY HILLTON")
+    plain = _add(db_session, batch_id, "EXAMPLE SHOP", "EXAMPLE SHOP")
+    edited = _add(db_session, batch_id, "EXAMPLE SHOP TWO", "EXAMPLE SHOP TWO")
+    rules.learn_rule(
+        db_session,
+        fake_clock,
+        merchant="X",
+        keyword="EXAMPLE BAKERY",
+        category_id=_category(db_session, "Groceries"),
+    )
+
+    result = transactions.save_edit(
+        db_session,
+        fake_clock,
+        edited,
+        category_id=_category(db_session, "Shopping"),
+        note=None,
+        remember_rule=True,
+        rule_keyword="EXAMPLE",
+    )
+
+    assert (
+        result.recategorised == 1
+    )  # only the plain shop: the bakery row belongs to the longer rule
+    assert _row(db_session, plain).category_id == _category(db_session, "Shopping")
+    assert _row(db_session, longer).category_id == _category(db_session, "Other")
 
 
 def test_renaming_back_removes_the_loop(
