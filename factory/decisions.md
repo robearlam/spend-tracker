@@ -427,3 +427,7 @@
 ## T022 Build (RUN-2026-12-21-T022-BUILD)
 
 - T022 (RUN-2026-12-21-T022-BUILD): Existing history-rule unit and integration tests now filter out subscription and price rise entries, and the insights screens seed six monthly payments — a merchant billed every month with a jump is now correctly a recurring payment with a price rise, so the old data sets legitimately gain those entries; acceptance assertions untouched.
+
+## T022 QA (RUN-2026-12-21-T022-QA)
+
+- T022 (RUN-2026-12-21-T022-QA): Price-rise savings may overlap a category call-out or new-subscription saving for the same merchant in the headline total; accepted as non-blocking and left for a follow-up — the plan defines each saving independently (call-out = cancel all, price rise = increase x 12) and AT-070 only requires total = sum of listed savings. A recurring payment is accepted with any selected-month charge when a 3-of-4 run exists in the window, as the plan specifies, so that a rise in the selected month still lists at its new price.
