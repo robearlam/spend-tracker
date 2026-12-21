@@ -1,0 +1,37 @@
+# Spend Tracker image (ADR-007): multi-stage, non-root, data on /data.
+
+FROM python:3.12-slim AS builder
+COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /usr/local/bin/uv
+ENV UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/app/.venv
+WORKDIR /app
+COPY pyproject.toml uv.lock README.md .python-version package.json package-lock.json ./
+COPY src ./src
+COPY frontend ./frontend
+COPY scripts ./scripts
+# Build the git-ignored CSS and vendored JS first (needs the dev group for Node), so the
+# wheel installed below contains them.
+RUN uv sync --locked \
+    && uv run python scripts/build_assets.py
+RUN uv sync --locked --no-dev --no-editable
+# Fail the build if the assets did not make it into the installed package.
+RUN test -f /app/.venv/lib/python3.12/site-packages/spend_tracker/web/static/css/app.css \
+    && test -f /app/.venv/lib/python3.12/site-packages/spend_tracker/web/static/vendor/htmx.min.js \
+    && test -f /app/.venv/lib/python3.12/site-packages/spend_tracker/web/static/vendor/chart.umd.min.js
+
+FROM python:3.12-slim AS runtime
+RUN useradd --uid 10001 --user-group --no-create-home app \
+    && mkdir /data \
+    && chown app:app /data
+COPY --from=builder /app/.venv /app/.venv
+ENV PATH=/app/.venv/bin:$PATH \
+    SPEND_TRACKER_DATA_DIR=/data \
+    PYTHONUNBUFFERED=1
+VOLUME /data
+EXPOSE 8000
+USER app
+WORKDIR /data
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
+    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status == 200 else 1)"
+CMD ["spend-tracker", "serve", "--host", "0.0.0.0", "--port", "8000"]

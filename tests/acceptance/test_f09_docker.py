@@ -5,11 +5,8 @@ import pytest
 
 from tests.support.docker import compose_project
 
-PENDING = "pending: F9 Docker deployment"
-
 
 @pytest.mark.docker
-@pytest.mark.skip(reason=PENDING)
 def test_f09_compose_up_shows_the_create_account_page() -> None:
     """PRD F9: fresh host, `docker compose up -d` -> reachable on :8000, create-account page."""
     with compose_project() as compose:
@@ -20,7 +17,6 @@ def test_f09_compose_up_shows_the_create_account_page() -> None:
 
 
 @pytest.mark.docker
-@pytest.mark.skip(reason=PENDING)
 def test_f09_data_survives_down_and_up() -> None:
     """PRD F9: `docker compose down && docker compose up -d` -> data intact."""
     with compose_project() as compose:
@@ -35,7 +31,6 @@ def test_f09_data_survives_down_and_up() -> None:
 
 
 @pytest.mark.docker
-@pytest.mark.skip(reason=PENDING)
 def test_f09_app_does_not_run_as_root() -> None:
     """PRD F9: `docker compose exec app id -u` -> not 0."""
     with compose_project() as compose:

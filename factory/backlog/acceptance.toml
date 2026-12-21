@@ -412,7 +412,7 @@ task = "T013"
 id = "AT-051"
 title = "F9: docker compose up shows the create-account page"
 path = "tests/acceptance/test_f09_docker.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T014"
 
@@ -420,7 +420,7 @@ task = "T014"
 id = "AT-052"
 title = "F9: data survives docker compose down and up"
 path = "tests/acceptance/test_f09_docker.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T014"
 
@@ -428,7 +428,7 @@ task = "T014"
 id = "AT-053"
 title = "F9: the app does not run as root"
 path = "tests/acceptance/test_f09_docker.py"
-enabled = false
+enabled = true
 milestone = "M1"
 task = "T014"
 
