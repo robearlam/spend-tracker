@@ -1,0 +1,16 @@
+{% from "macros/icons.html" import icon %}
+
+{#- The "Marked reviewed" toast, appended to `<div id="toasts">` (out of band) when a card leaves the
+    list. `summary` is a ReviewedSummary, `transaction_id` the card's id; `currency` comes from the
+    route. Undo is a small form: it clears `reviewed`, and the server sends the browser back to
+    /review so the card returns in its place. app.js fades the toast after a few seconds. -#}
+<div hx-swap-oob="beforeend:#toasts">
+  <div data-toast data-testid="toast" class="flex items-center gap-3 rounded-lg bg-ui-positive-soft px-4 py-3 text-sm text-ui-text max-md:items-start">
+    <span class="shrink-0 text-ui-positive max-md:mt-3">{{ icon("check", 18) }}</span>
+    <p class="min-w-0 flex-1 break-words max-md:py-3"><b class="font-semibold text-ui-positive">Marked reviewed</b> · <span data-testid="toast-detail">{{ summary.description }}, {{ ((0 - summary.amount_minor) if summary.type == "refund" else summary.amount_minor) | money(currency) }}{% if summary.note %}, note "{{ summary.note }}"{% endif %}</span></p>
+    <form method="post" action="/review/{{ transaction_id }}/undo" hx-post="/review/{{ transaction_id }}/undo" hx-swap="none" class="shrink-0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" data-toast-undo class="btn btn-ghost btn-sm h-8 min-h-8 px-2 font-semibold text-ui-accent-text underline max-md:h-11 max-md:min-h-11">Undo</button>
+    </form>
+  </div>
+</div>

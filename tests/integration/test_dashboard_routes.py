@@ -275,10 +275,59 @@ def test_a_fresh_account_shows_the_empty_state_without_a_picker(site: Site) -> N
     assert html.count("border-dashed") == 4
 
 
-def test_the_review_callout_and_budgets_are_not_part_of_this_milestone(two_months: Site) -> None:
-    text = visible_text(_page(two_months))
-    assert "need review" not in text
-    assert "Budgets" not in text
+def test_the_budgets_card_is_not_part_of_this_milestone_yet(two_months: Site) -> None:
+    assert "Budgets" not in visible_text(_page(two_months))
+
+
+def test_the_callout_is_hidden_when_nothing_needs_review(site: Site, builders: Builders) -> None:
+    site.start()
+    builders.import_rows([("2026-11-03", "WOOLWORTHS 1234 SYDNEY", "15.10")])
+
+    html = _page(site)
+
+    assert elements_with_testid(html, "review-callout") == []
+    assert "need review" not in visible_text(html)
+    assert "needs review" not in visible_text(html)
+
+
+def test_the_callout_counts_the_transactions_and_links_to_review(
+    site: Site, builders: Builders
+) -> None:
+    site.start()
+    builders.import_rows(
+        [
+            ("2026-11-03", "ACME WIDGETS PTY", "45.00"),
+            ("2026-11-05", "GADGET HUT 77", "12.50"),
+            ("2026-11-09", "BOLT AND NUT CO", "8.20"),
+            ("2026-11-02", "WOOLWORTHS 1234 SYDNEY", "15.10"),
+        ]
+    )
+
+    html = _page(site)
+
+    [callout] = elements_with_testid(html, "review-callout")
+    assert callout.child_text("review-callout-text") == "3 transactions need review"
+    assert link_href(html, "Review them →") == "/review"
+    assert html.index('data-testid="review-callout"') < html.index('aria-label="Summary"')
+
+
+def test_the_callout_reads_in_the_singular_for_one(site: Site, builders: Builders) -> None:
+    site.start()
+    builders.import_rows([("2026-11-03", "ACME WIDGETS PTY", "45.00")])
+
+    [callout] = elements_with_testid(_page(site), "review-callout")
+
+    assert callout.child_text("review-callout-text") == "1 transaction needs review"
+
+
+def test_a_reviewed_row_leaves_the_callout(site: Site, builders: Builders) -> None:
+    site.start()
+    builders.import_rows([("2026-11-03", "ACME WIDGETS PTY", "45.00")])
+    [item] = site.review_items()
+
+    site.review_update(item, reviewed=True)
+
+    assert elements_with_testid(_page(site), "review-callout") == []
 
 
 @pytest.mark.parametrize("query", ["", "?month=2026-11"])

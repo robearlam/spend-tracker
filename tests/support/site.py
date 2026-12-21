@@ -29,6 +29,7 @@ from tests.fakes.clock import FakeClock
 from tests.support.html import (
     PageElement,
     elements_with_testid,
+    form_by_action,
     form_value,
     form_with_field,
     link_href,
@@ -730,7 +731,40 @@ class Site:
         reviewed: bool = False,
         just_this_once: bool = False,
     ) -> str:
-        raise pending("Feature 5, review page")
+        """Fill in a review card and press its button; returns the review page text afterwards.
+
+        Every field starts as the card's own form shows it (the CSRF token, the chosen category,
+        the note and the rule offer's keyword, which is the merchant); the arguments override what
+        they name. ``category`` is a name. The rule offer stays ticked unless ``just_this_once``.
+        ``reviewed`` presses Mark reviewed; without it only the note is saved (and a changed
+        category, which the page also marks reviewed). The page is that of the first listing that
+        carries the card."""
+        action = f"/review/{row.id}"
+        response = self.client.get("/review", follow_redirects=False)
+        while True:
+            assert response.status_code == 200, f"Review answered {response.status_code}"
+            if f'action="{action}"' in response.text:
+                break
+            next_page = rel_href(response.text, "next")
+            assert next_page is not None, f"No review card for transaction {row.id}"
+            response = self.client.get(next_page, follow_redirects=False)
+        html = response.text
+        fields = form_by_action(html, action)
+        by_label = {label: value for value, label, _ in select_options(html, "category_id")}
+        data = {
+            "csrf_token": fields["csrf_token"],
+            "note_included": fields["note_included"],
+            "page": fields["page"],
+            "category_id": by_label[category] if category else fields["category_id"],
+            "note": note if note is not None else fields["note"],
+            "rule_keyword": fields["rule_keyword"],
+        }
+        if not just_this_once and "remember_rule" in fields:
+            data["remember_rule"] = fields["remember_rule"]
+        if reviewed:
+            data["reviewed"] = "1"
+        posted: Response = self.client.post(action, data=data, follow_redirects=True)
+        return visible_text(posted.text)
 
     def insights(self, month: str | None = None) -> Insights:
         raise pending("Feature 7, insights page")

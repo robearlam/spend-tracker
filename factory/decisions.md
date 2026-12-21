@@ -329,3 +329,20 @@
 ## T016 QA (RUN-2026-12-21-T016-QA)
 
 - T016 (RUN-2026-12-21-T016-QA): Review badge uses text-white on bg-ui-warning: accepted, not a violation of colours-only-from-tokens — the design standard names white text on the amber nav badge as the one exception. The arbitrary text-[10px] size is a Low non-blocking cleanup (no 10px token exists).
+
+## T017 Plan (RUN-2026-12-21-T017-PLAN)
+
+- T017 (RUN-2026-12-21-T017-PLAN): Saving a changed category always marks the card reviewed; one Mark reviewed button submits category, rule choice and note together — task says saving a category also marks it reviewed and the mockup has one button
+- T017 (RUN-2026-12-21-T017-PLAN): Extract rules.set_user_category from save_edit and call it from both save_edit and the review service — satisfies the do-not-reimplement note without dragging edit-drawer validation into review
+- T017 (RUN-2026-12-21-T017-PLAN): Flag sweep is one repository DELETE of uncategorised flags on rows whose categorised_by is not none, called from set_user_category, recategorise_matching and the ends of save_edit and revert_edit — one statement at the service choke points
+- T017 (RUN-2026-12-21-T017-PLAN): Undo clears reviewed only and answers HX-Redirect to /review — restores the card in order, the empty-state case and the badge from 0 without client-side rendering; rules and category stay
+- T017 (RUN-2026-12-21-T017-PLAN): Nav badge and tab count are updated in JS from an HX-Trigger review-changed payload; dashboard callout uses the existing unreviewed_count global with singular wording at 1 — avoids new route parameters and queries
+- T017 (RUN-2026-12-21-T017-PLAN): Reviewing an unknown, already-reviewed or unflagged transaction is a 404; the reviewed field is optional so a note can be saved alone and the card stays — task requires 404 for stale cards; driver needs note-only
+
+## T017 Build (RUN-2026-12-21-T017-BUILD)
+
+- T017 (RUN-2026-12-21-T017-BUILD): Undo only requires the transaction to be reviewed, not flagged — a category change sweeps the card's own flag, so a flag check would make Undo 404 after the very action it reverses
+
+## T017 QA (RUN-2026-12-21-T017-QA)
+
+- T017 (RUN-2026-12-21-T017-QA): Undo after a category change keeps the category and rule and the card does not return; accepted as a non-blocking spec question — the plan's 'card is back' and 'sweep clears the flag' conflict for that path, the PRD has no Review Undo, and the toast still reverses 'reviewed'. Follow-up: make the toast wording or Undo behaviour match.

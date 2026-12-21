@@ -205,7 +205,9 @@ def test_other_saved_values_show_no_message(site: Site, query: str) -> None:
     site.start()
     response = site.client.get(f"/settings{query}")
     assert response.status_code == 200
-    assert 'role="status"' not in response.text
+    # The saved message is an alert (role="status" class=...); the page's empty toast region
+    # (role="status" aria-live=...) is always there.
+    assert 'role="status" class=' not in response.text
     assert "<b>x</b>" not in response.text
 
 

@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
-from spend_tracker.db.models import Category, ImportBatch, StarterRuleSetting, Transaction
+from spend_tracker.db.models import Category, Flag, ImportBatch, StarterRuleSetting, Transaction
 from spend_tracker.domain.categorisation import CategorisedBy, RuleKind
 from spend_tracker.domain.errors import (
     DuplicateRuleError,
@@ -770,3 +770,141 @@ def test_an_edit_to_a_too_long_keyword_is_refused_and_changes_nothing(
         "EXAMPLE SHOP",
         _category(db_session, "Shopping").id,
     )
+
+
+# -- clearing "couldn't categorise" flags --------------------------------------------------------
+
+
+def _flag(session: Session, row: Transaction, code: str = "uncategorised") -> None:
+    session.add(Flag(transaction_id=row.id, code=code, params={}, created_at=FakeClock().now()))
+    session.flush()
+
+
+def _flag_codes(session: Session) -> list[tuple[int, str]]:
+    return [
+        (tx_id, code)
+        for tx_id, code in session.execute(
+            select(Flag.transaction_id, Flag.code).order_by(Flag.transaction_id, Flag.code)
+        )
+    ]
+
+
+def test_recategorise_matching_clears_the_flags_of_the_rows_it_moves_only(
+    db_session: Session, batch_id: int
+) -> None:
+    mine = [
+        _add(db_session, batch_id, "EXAMPLE BAKERY HILLTON", merchant="EXAMPLE BAKERY HILLTON")
+        for _ in range(2)
+    ]
+    other = _add(db_session, batch_id, "EXAMPLE SHOP", merchant="EXAMPLE SHOP")
+    for row in (*mine, other):
+        _flag(db_session, row)
+
+    _move(
+        db_session,
+        kind=RuleKind.MERCHANT,
+        value="EXAMPLE BAKERY HILLTON",
+        category="Groceries",
+        exclude=None,
+    )
+
+    assert _flag_codes(db_session) == [(other.id, "uncategorised")]
+    db_session.refresh(mine[0])
+    assert mine[0].reviewed is False  # swept, not reviewed
+
+
+def test_a_flag_on_a_row_still_uncategorised_is_kept(db_session: Session, batch_id: int) -> None:
+    waiting = _add(db_session, batch_id, "EXAMPLE SHOP", merchant="EXAMPLE SHOP")
+    _flag(db_session, waiting)
+
+    moved = _move(
+        db_session, kind=RuleKind.MERCHANT, value="NOBODY", category="Groceries", exclude=None
+    )
+
+    assert moved == 0
+    assert _flag_codes(db_session) == [(waiting.id, "uncategorised")]
+
+
+def test_only_the_uncategorised_flag_is_cleared(db_session: Session, batch_id: int) -> None:
+    row = _add(db_session, batch_id, "EXAMPLE BAKERY", merchant="EXAMPLE BAKERY")
+    _flag(db_session, row)
+    _flag(db_session, row, "new_merchant")
+
+    _move(
+        db_session,
+        kind=RuleKind.MERCHANT,
+        value="EXAMPLE BAKERY",
+        category="Groceries",
+        exclude=None,
+    )
+
+    assert _flag_codes(db_session) == [(row.id, "new_merchant")]
+
+
+def test_editing_a_rule_and_moving_the_past_clears_the_flags_it_resolves(
+    db_session: Session, batch_id: int, fake_clock: FakeClock
+) -> None:
+    rule_id = _shop_rule(db_session, fake_clock)
+    row = _add(db_session, batch_id, "EXAMPLE SHOP", merchant="EXAMPLE SHOP")
+    _flag(db_session, row)
+
+    rules.save_rule_edit(
+        db_session,
+        rule_id,
+        category_id=_category(db_session, "Gifts & Charity").id,
+        keyword="EXAMPLE SHOP",
+        recategorise=True,
+    )
+
+    assert _flag_codes(db_session) == []
+
+
+def test_set_user_category_marks_the_row_clears_its_flag_and_learns_a_rule(
+    db_session: Session, batch_id: int, fake_clock: FakeClock
+) -> None:
+    row = _add(db_session, batch_id, "EXAMPLE BAKERY HILLTON", merchant="EXAMPLE BAKERY HILLTON")
+    sibling = _add(
+        db_session, batch_id, "EXAMPLE BAKERY HILLTON", merchant="EXAMPLE BAKERY HILLTON"
+    )
+    _flag(db_session, row)
+    _flag(db_session, sibling)
+    groceries = _category(db_session, "Groceries").id
+
+    change = rules.set_user_category(
+        db_session,
+        fake_clock,
+        row,
+        groceries,
+        remember_rule=True,
+        keyword="EXAMPLE BAKERY HILLTON",
+        merchant_before="EXAMPLE BAKERY HILLTON",
+    )
+
+    assert (change.created, change.moved) == (True, 1)
+    assert (row.category_id, row.categorised_by) == (groceries, "user")
+    assert _flag_codes(db_session) == []
+
+
+def test_set_user_category_just_this_once_makes_no_rule_and_moves_no_other_row(
+    db_session: Session, batch_id: int, fake_clock: FakeClock
+) -> None:
+    row = _add(db_session, batch_id, "EXAMPLE BAKERY HILLTON", merchant="EXAMPLE BAKERY HILLTON")
+    sibling = _add(
+        db_session, batch_id, "EXAMPLE BAKERY HILLTON", merchant="EXAMPLE BAKERY HILLTON"
+    )
+    _flag(db_session, row)
+    _flag(db_session, sibling)
+
+    change = rules.set_user_category(
+        db_session,
+        fake_clock,
+        row,
+        _category(db_session, "Groceries").id,
+        remember_rule=False,
+        keyword="",
+        merchant_before=row.merchant,
+    )
+
+    assert (change.created, change.moved) == (False, 0)
+    assert rules.list_rules(db_session, search="", source="yours", page=1).rows == []
+    assert _flag_codes(db_session) == [(sibling.id, "uncategorised")]

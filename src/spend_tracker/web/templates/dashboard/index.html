@@ -27,7 +27,14 @@
 {% if not report.has_any_transactions %}
 {% include "dashboard/_empty.html" %}
 {% else %}
-{#- M2 slot: the "N transactions need review" callout goes here, above the stat cards. -#}
+{% set need_review = unreviewed_count() %}
+{% if need_review > 0 %}
+<section data-testid="review-callout" class="flex items-center gap-3 rounded-lg border border-ui-warning/40 bg-ui-warning-soft px-4 py-3 max-md:flex-col max-md:items-stretch" aria-label="Payments to review">
+  <span class="shrink-0 text-ui-warning max-md:hidden" aria-hidden="true">{{ icon("review", 20) }}</span>
+  <p class="min-w-0 flex-1"><b data-testid="review-callout-text" class="font-semibold">{{ need_review }} {{ "transaction needs" if need_review == 1 else "transactions need" }} review</b> <span class="text-ui-muted">Tell us what {{ "it was" if need_review == 1 else "they were" }} so your categories stay accurate.</span></p>
+  <a href="/review" class="btn btn-ghost h-11 min-h-11 shrink-0 px-4 font-semibold text-ui-accent-text md:h-9 md:min-h-9">Review them →</a>
+</section>
+{% endif %}
 
 {% set month_name = report.month | month_label %}
 <section class="grid gap-4 md:grid-cols-2 lg:grid-cols-4" aria-label="Summary">

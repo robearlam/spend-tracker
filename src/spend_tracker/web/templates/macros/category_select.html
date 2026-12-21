@@ -2,18 +2,21 @@
 
 {#- A category picker: a labelled select with the chosen category's colour dot at its left.
     `choices` are CategoryChoice items (id, name, colour_index); `selected` is the chosen id.
+    `field_id` is the element id (and the label's `for`); it defaults to `name`, and a page that
+    holds several pickers (the review cards) gives each its own.
     app.js keeps the dot in step with the choice (`data-category-dot`, `data-colour` on each option)
     and, in the edit drawer, compares it with `data-original-value`. -#}
-{% macro category_select(name, label, choices, selected, original=none, error="") -%}
+{% macro category_select(name, label, choices, selected, original=none, error="", field_id="") -%}
+{% set element_id = field_id or name %}
 {% set current = (choices | selectattr("id", "equalto", selected) | list | first) %}
 <div>
-  <label for="{{ name }}" class="mb-1 block text-sm font-medium">{{ label }}</label>
+  <label for="{{ element_id }}" class="mb-1 block text-sm font-medium">{{ label }}</label>
   <div class="relative">
     <span data-category-dot class="cat-dot{% if current %} cat-{{ current.colour_index }}{% endif %} pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2"></span>
-    <select id="{{ name }}" name="{{ name }}" data-category-select
+    <select id="{{ element_id }}" name="{{ name }}" data-category-select
             {% if original is not none %}data-original-value="{{ original.id }}" data-original-name="{{ original.name }}"{% endif %}
             class="select {{ control_error_class if error else control_class }} pl-9"
-            {% if error %}aria-invalid="true" aria-describedby="{{ name }}-hint"{% endif %}>
+            {% if error %}aria-invalid="true" aria-describedby="{{ element_id }}-hint"{% endif %}>
       {% if not current %}
       <option value="" selected disabled>Choose a category</option>
       {% endif %}
@@ -22,7 +25,7 @@
       {% endfor %}
     </select>
   </div>
-  {{ hint_line(name, error) }}
+  {{ hint_line(element_id, error) }}
   {{ caller() if caller else "" }}
 </div>
 {%- endmacro %}

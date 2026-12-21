@@ -11,10 +11,14 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
+from spend_tracker.db.models import Category, Transaction
 from spend_tracker.db.repositories import flags as queries
 from spend_tracker.domain.anomalies import REASON_ORDER, FlagReason, reason_summary, reason_text
-from spend_tracker.domain.currencies import get_currency
+from spend_tracker.domain.currencies import Currency, get_currency
+from spend_tracker.domain.errors import TransactionNotFoundError, UnknownCategoryError
 from spend_tracker.domain.thresholds import REVIEW_PAGE_SIZE
+from spend_tracker.services import rules
+from spend_tracker.services.categories import CategoryChoice, category_choices
 from spend_tracker.services.paging import Pagination, build_pagination
 from spend_tracker.services.ports import Clock
 
@@ -40,6 +44,8 @@ class ReviewItem:
     category_name: str
     colour_index: int
     reasons: tuple[Reason, ...]  # already worded
+    category_id: int
+    note: str  # empty when there is none
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +53,34 @@ class ReviewPage:
     items: tuple[ReviewItem, ...]
     pagination: Pagination
     total: int
+    categories: list[CategoryChoice]
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewCard:
+    """One card to re-render after a save that kept it in the list."""
+
+    item: ReviewItem
+    categories: list[CategoryChoice]
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewedSummary:
+    """What the "Marked reviewed" toast shows."""
+
+    description: str
+    amount_minor: int
+    type: str
+    note: str  # empty when there is none
+
+
+@dataclass(frozen=True, slots=True)
+class CardResult:
+    """What saving a card did: whether it left the list, how many cards remain, the toast text."""
+
+    reviewed: bool
+    remaining: int
+    summary: ReviewedSummary
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,29 +115,123 @@ def review_items(session: Session, currency: str, page: int) -> ReviewPage:
     pagination = build_pagination(page, page_count, total, REVIEW_PAGE_SIZE)
     offset = (pagination.page - 1) * REVIEW_PAGE_SIZE
     records = queries.unreviewed_page(session, REVIEW_PAGE_SIZE, offset)
+    return ReviewPage(
+        items=_items(session, money, records),
+        pagination=pagination,
+        total=total,
+        categories=category_choices(session),
+    )
 
+
+def _items(
+    session: Session, money: Currency, records: list[queries.FlaggedTransaction]
+) -> tuple[ReviewItem, ...]:
     reasons: dict[int, list[Reason]] = {}
     for flag in queries.flags_for(session, [record.id for record in records]):
         text = reason_text(FlagReason(flag.code), flag.params, money)
         reasons.setdefault(flag.transaction_id, []).append(Reason(flag.code, text))
-    return ReviewPage(
-        items=tuple(
-            ReviewItem(
-                id=record.id,
-                description=record.description,
-                merchant=record.merchant,
-                date=record.date,
-                amount_minor=record.amount_minor,
-                type=record.type,
-                category_name=record.category_name,
-                colour_index=record.colour_index,
-                reasons=tuple(reasons.get(record.id, ())),
-            )
-            for record in records
-        ),
-        pagination=pagination,
-        total=total,
+    return tuple(
+        ReviewItem(
+            id=record.id,
+            description=record.description,
+            merchant=record.merchant,
+            date=record.date,
+            amount_minor=record.amount_minor,
+            type=record.type,
+            category_name=record.category_name,
+            colour_index=record.colour_index,
+            reasons=tuple(reasons.get(record.id, ())),
+            category_id=record.category_id,
+            note=record.note or "",
+        )
+        for record in records
     )
+
+
+def review_card(session: Session, currency: str, transaction_id: int) -> ReviewCard:
+    """One card with the category choices. ``TransactionNotFoundError`` unless it is still open
+    (flagged and not reviewed)."""
+    record = queries.unreviewed_one(session, transaction_id)
+    if record is None:
+        raise TransactionNotFoundError
+    [item] = _items(session, get_currency(currency), [record])
+    return ReviewCard(item=item, categories=category_choices(session))
+
+
+def clear_resolved_flags(session: Session) -> int:
+    """Drop the "couldn't categorise" flag of every transaction that now has a category; how many.
+
+    The one sweep every categorising write ends with. Flushes nothing and does not commit."""
+    return queries.clear_resolved_uncategorised(session)
+
+
+def update_card(
+    session: Session,
+    clock: Clock,
+    transaction_id: int,
+    *,
+    category_id: int | None,
+    note: str | None,
+    reviewed: bool,
+    remember_rule: bool,
+    rule_keyword: str,
+) -> CardResult:
+    """Save one review card: its category, its note, and whether it is reviewed.
+
+    ``category_id`` of None, or the current one, leaves the category alone. A different category
+    is the user's own choice (``rules.set_user_category``: a learned rule unless ``remember_rule``
+    is off) and also marks the card reviewed, as does ``reviewed``. ``note`` of None keeps the note
+    and a blank one clears it. Nothing is changed when the category is unknown or the keyword is
+    too long. One commit.
+
+    Raises ``TransactionNotFoundError`` unless the card is open, ``UnknownCategoryError`` and
+    ``RuleValueTooLongError``.
+    """
+    found = queries.flagged_transaction(session, transaction_id, reviewed=False)
+    if found is None:
+        raise TransactionNotFoundError
+    changed = category_id is not None and category_id != found.category_id
+    if changed:
+        if session.get(Category, category_id) is None:
+            raise UnknownCategoryError
+        if remember_rule:
+            rules.check_keyword_length(rule_keyword)
+    if note is not None:
+        found.note = note.strip() or None
+    if changed and category_id is not None:
+        rules.set_user_category(
+            session,
+            clock,
+            found,
+            category_id,
+            remember_rule=remember_rule,
+            keyword=rule_keyword,
+            merchant_before=found.merchant,
+        )
+    done = reviewed or changed
+    if done:
+        found.reviewed = True
+    summary = ReviewedSummary(
+        description=found.original_description,
+        amount_minor=found.amount_minor,
+        type=found.type,
+        note=found.note or "",
+    )
+    session.commit()
+    logger.info("Review card saved: id %d, reviewed %s", transaction_id, done)
+    return CardResult(reviewed=done, remaining=queries.unreviewed_count(session), summary=summary)
+
+
+def undo_reviewed(session: Session, transaction_id: int) -> None:
+    """Take a transaction back out of "reviewed". Its category and any rule stay as they are.
+
+    One commit. ``TransactionNotFoundError`` for an unknown id or one that is not reviewed."""
+    found = session.get(Transaction, transaction_id)
+    if found is None or not found.reviewed:
+        raise TransactionNotFoundError
+    found.reviewed = False
+    session.commit()
+    logger.info("Review undone: id %d", transaction_id)
 
 
 def batch_flag_summary(session: Session, batch_id: int) -> FlagSummary:

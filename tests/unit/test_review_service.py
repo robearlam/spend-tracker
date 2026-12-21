@@ -6,7 +6,12 @@ from datetime import date
 import pytest
 from sqlalchemy import delete, func, select
 
-from spend_tracker.db.models import Category, Flag, ImportBatch, Transaction
+from spend_tracker.db.models import Category, Flag, ImportBatch, LearnedRule, Transaction
+from spend_tracker.domain.errors import (
+    RuleValueTooLongError,
+    TransactionNotFoundError,
+    UnknownCategoryError,
+)
 from spend_tracker.domain.statement_reader.models import ExtractedPage
 from spend_tracker.domain.thresholds import REVIEW_PAGE_SIZE
 from spend_tracker.services import auth, imports, review, rules
@@ -259,3 +264,237 @@ def test_a_batch_without_flags_has_an_empty_summary(db_session: Session) -> None
 
     assert summary.total == 0
     assert summary.lines == ()
+
+
+# -- the card's actions --------------------------------------------------------------------------
+
+
+def _open_card(session: Session, batch: int, description: str, day: int = 5) -> Transaction:
+    """A flagged, unreviewed transaction no rule has categorised (it sits in Shopping)."""
+    row = _transaction(session, batch, description, day)
+    _flag(session, row, "uncategorised", {})
+    session.commit()
+    return row
+
+
+def _category_id(session: Session, name: str) -> int:
+    return session.scalars(select(Category.id).where(Category.name == name)).one()
+
+
+def _save(
+    session: Session,
+    clock: FakeClock,
+    row: Transaction,
+    *,
+    category: str | None = None,
+    note: str | None = None,
+    reviewed: bool = False,
+    remember: bool = True,
+    keyword: str = "",
+) -> review.CardResult:
+    return review.update_card(
+        session,
+        clock,
+        row.id,
+        category_id=_category_id(session, category) if category else None,
+        note=note,
+        reviewed=reviewed,
+        remember_rule=remember,
+        rule_keyword=keyword,
+    )
+
+
+def _fresh(session: Session, row: Transaction) -> Transaction:
+    session.expire_all()
+    return session.get(Transaction, row.id) or Transaction()
+
+
+def _learned(session: Session) -> list[tuple[str, str]]:
+    return [(rule.kind, rule.value) for rule in session.scalars(select(LearnedRule))]
+
+
+def test_a_new_category_marks_the_card_reviewed_and_teaches_the_merchant(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    row = _open_card(db_session, _batch(db_session), "ACME WIDGETS")
+    sibling = _open_card(db_session, row.import_batch_id, "ACME WIDGETS", day=6)
+
+    result = _save(db_session, fake_clock, row, category="Groceries", keyword="Acme Widgets")
+
+    saved = _fresh(db_session, row)
+    assert (saved.category_id, saved.categorised_by, saved.reviewed) == (
+        _category_id(db_session, "Groceries"),
+        "user",
+        True,
+    )
+    assert _learned(db_session) == [("merchant", "ACME WIDGETS")]
+    assert result.reviewed is True
+    assert result.remaining == 0  # the sibling's flag went with the rule
+    assert _fresh(db_session, sibling).reviewed is False  # swept, not reviewed
+
+
+def test_an_edited_keyword_teaches_a_keyword_rule(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    row = _open_card(db_session, _batch(db_session), "ACME WIDGETS PTY")
+
+    _save(db_session, fake_clock, row, category="Groceries", keyword="acme")
+
+    assert _learned(db_session) == [("keyword", "ACME")]
+
+
+def test_just_this_once_teaches_nothing_and_moves_no_other_card(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    row = _open_card(db_session, _batch(db_session), "ACME WIDGETS")
+    sibling = _open_card(db_session, row.import_batch_id, "ACME WIDGETS", day=6)
+
+    result = _save(db_session, fake_clock, row, category="Groceries", remember=False)
+
+    assert _learned(db_session) == []
+    assert _fresh(db_session, row).reviewed is True
+    assert _fresh(db_session, sibling).category_id == _category_id(db_session, "Shopping")
+    assert result.remaining == 1
+
+
+def test_a_note_alone_keeps_the_card_listed(db_session: Session, fake_clock: FakeClock) -> None:
+    row = _open_card(db_session, _batch(db_session), "ACME WIDGETS")
+
+    result = _save(db_session, fake_clock, row, note="  for the shed  ")
+
+    saved = _fresh(db_session, row)
+    assert (saved.note, saved.reviewed) == ("for the shed", False)
+    assert (result.reviewed, result.remaining) == (False, 1)
+    assert result.summary.note == "for the shed"
+
+
+def test_a_blank_note_clears_it_and_no_note_keeps_it(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    row = _open_card(db_session, _batch(db_session), "ACME WIDGETS")
+    _save(db_session, fake_clock, row, note="first")
+
+    _save(db_session, fake_clock, row, note=None)
+    assert _fresh(db_session, row).note == "first"
+
+    _save(db_session, fake_clock, row, note="   ")
+    assert _fresh(db_session, row).note is None
+
+
+def test_reviewed_with_the_same_category_teaches_nothing(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    row = _open_card(db_session, _batch(db_session), "ACME WIDGETS")
+
+    result = _save(db_session, fake_clock, row, reviewed=True, note="checked")
+
+    saved = _fresh(db_session, row)
+    assert (saved.reviewed, saved.categorised_by, saved.note) == (True, "none", "checked")
+    assert _learned(db_session) == []
+    assert result.remaining == 0
+    assert (result.summary.description, result.summary.amount_minor) == ("ACME WIDGETS", 4500)
+
+
+def test_choosing_the_current_category_again_is_not_a_change(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    row = _open_card(db_session, _batch(db_session), "ACME WIDGETS")
+
+    result = _save(db_session, fake_clock, row, category="Shopping")
+
+    assert result.reviewed is False
+    assert _learned(db_session) == []
+
+
+def test_an_unknown_category_or_a_too_long_keyword_changes_nothing(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    row = _open_card(db_session, _batch(db_session), "ACME WIDGETS")
+
+    with pytest.raises(UnknownCategoryError):
+        review.update_card(
+            db_session,
+            fake_clock,
+            row.id,
+            category_id=9999,
+            note="x",
+            reviewed=True,
+            remember_rule=True,
+            rule_keyword="",
+        )
+    with pytest.raises(RuleValueTooLongError):
+        _save(db_session, fake_clock, row, category="Groceries", note="y", keyword="K" * 256)
+
+    saved = _fresh(db_session, row)
+    assert (saved.note, saved.reviewed, saved.categorised_by) == (None, False, "none")
+    assert _learned(db_session) == []
+
+
+def test_only_an_open_card_can_be_saved(db_session: Session, fake_clock: FakeClock) -> None:
+    batch = _batch(db_session)
+    done = _open_card(db_session, batch, "DONE ALREADY")
+    _save(db_session, fake_clock, done, reviewed=True)
+    unflagged = _transaction(db_session, batch, "NO FLAG", 7)
+    db_session.commit()
+
+    for missing in (9999, done.id, unflagged.id):
+        with pytest.raises(TransactionNotFoundError):
+            review.update_card(
+                db_session,
+                fake_clock,
+                missing,
+                category_id=None,
+                note=None,
+                reviewed=True,
+                remember_rule=True,
+                rule_keyword="",
+            )
+
+
+def test_undo_clears_reviewed_and_keeps_the_category_and_the_rule(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    row = _open_card(db_session, _batch(db_session), "ACME WIDGETS")
+    _save(db_session, fake_clock, row, category="Groceries")
+
+    review.undo_reviewed(db_session, row.id)
+
+    saved = _fresh(db_session, row)
+    assert (saved.reviewed, saved.category_id) == (False, _category_id(db_session, "Groceries"))
+    assert len(_learned(db_session)) == 1
+
+
+def test_undo_of_an_unknown_or_unreviewed_transaction_is_not_found(db_session: Session) -> None:
+    row = _open_card(db_session, _batch(db_session), "ACME WIDGETS")
+
+    for missing in (9999, row.id):
+        with pytest.raises(TransactionNotFoundError):
+            review.undo_reviewed(db_session, missing)
+
+
+def test_a_card_comes_with_its_category_and_note(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    row = _open_card(db_session, _batch(db_session), "ACME WIDGETS")
+    _save(db_session, fake_clock, row, note="hello")
+
+    card = review.review_card(db_session, "AUD", row.id)
+
+    shopping = _category_id(db_session, "Shopping")
+    assert (card.item.category_id, card.item.note) == (shopping, "hello")
+    assert len(card.categories) == 13
+    with pytest.raises(TransactionNotFoundError):
+        review.review_card(db_session, "AUD", 9999)
+
+
+def test_the_card_log_line_has_ids_only(
+    db_session: Session, fake_clock: FakeClock, caplog: pytest.LogCaptureFixture
+) -> None:
+    row = _open_card(db_session, _batch(db_session), "SECRET SHOP")
+
+    with caplog.at_level(logging.INFO):
+        _save(db_session, fake_clock, row, note="private words", reviewed=True)
+
+    assert f"id {row.id}" in caplog.text
+    assert "SECRET" not in caplog.text
+    assert "private" not in caplog.text

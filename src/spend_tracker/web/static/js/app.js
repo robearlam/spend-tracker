@@ -521,6 +521,100 @@ document.addEventListener("htmx:afterSettle", (event) => {
 
 document.querySelectorAll("[data-edit-form]").forEach(syncEditForm);
 
+// Toasts. Messages are appended to <div id="toasts"> (the server adds "Marked reviewed" there; the
+// script adds errors). Each [data-toast] fades out and goes after 8 seconds. Pressing Undo inside a
+// toast stops its timer: the page is about to reload.
+//   [data-toast]       one toast            [data-toast-undo]  its Undo button
+const TOAST_SECONDS = 8;
+const toastTimers = new WeakMap();
+
+function dismissToast(toast) {
+  const timer = toastTimers.get(toast);
+  if (timer !== undefined) {
+    window.clearTimeout(timer);
+    toastTimers.delete(toast);
+  }
+  toast.classList.add("opacity-0", "transition-opacity", "duration-300");
+  window.setTimeout(() => toast.remove(), 300);
+}
+
+function watchToast(toast) {
+  if (!(toast instanceof HTMLElement) || !toast.matches("[data-toast]") || toastTimers.has(toast)) {
+    return;
+  }
+  toastTimers.set(
+    toast,
+    window.setTimeout(() => dismissToast(toast), TOAST_SECONDS * 1000),
+  );
+}
+
+const toastRegion = document.getElementById("toasts");
+if (toastRegion) {
+  new MutationObserver((records) => {
+    records.forEach((record) => record.addedNodes.forEach(watchToast));
+  }).observe(toastRegion, { childList: true });
+}
+
+document.addEventListener("click", (event) => {
+  const target = event.target;
+  const undo = target instanceof Element ? target.closest("[data-toast-undo]") : null;
+  const toast = undo?.closest("[data-toast]");
+  if (toast instanceof HTMLElement) {
+    const timer = toastTimers.get(toast);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      toastTimers.delete(toast);
+    }
+  }
+});
+
+function showErrorToast(message) {
+  const region = document.getElementById("toasts");
+  if (!region) {
+    return;
+  }
+  const toast = document.createElement("div");
+  toast.setAttribute("data-toast", "");
+  toast.setAttribute("data-testid", "toast-error");
+  toast.className =
+    "flex items-center gap-3 rounded-lg bg-ui-danger-soft px-4 py-3 text-sm text-ui-danger";
+  const text = document.createElement("p");
+  text.className = "min-w-0 flex-1 break-words font-semibold";
+  text.textContent = message;
+  toast.append(text);
+  region.append(toast);
+}
+
+// A request for something that is gone (a card reviewed in another tab, a deleted transaction).
+document.addEventListener("htmx:responseError", (event) => {
+  if (event.detail?.xhr?.status === 404) {
+    showErrorToast("That item no longer exists. Reload the page.");
+  }
+});
+
+// Review: the server tells the page how many payments still need review (an HX-Trigger header
+// carrying {"review-changed": {"count": N}}). The nav badges and the "To review" tab follow it; at 0
+// the badges go. Going from 0 up happens only after Undo, which reloads the page.
+document.body.addEventListener("review-changed", (event) => {
+  const count = Number(event.detail?.count);
+  if (!Number.isFinite(count)) {
+    return;
+  }
+  document.querySelectorAll("[data-testid=review-count]").forEach((badge) => {
+    if (count > 0) {
+      badge.textContent = String(count);
+    } else {
+      badge.remove();
+    }
+  });
+  document.querySelectorAll("a[href='/review'][aria-label^='Review']").forEach((link) => {
+    link.setAttribute("aria-label", count > 0 ? `Review, ${count} to review` : "Review");
+  });
+  document.querySelectorAll("[data-testid=to-review-count]").forEach((tab) => {
+    tab.textContent = String(count);
+  });
+});
+
 // Dashboard bars: [data-percent="53"] gets that width. A style attribute would break the CSP, but
 // setting the width through the DOM is allowed. Done on load and after HTMX swaps content in.
 function applyPercentWidths(root) {

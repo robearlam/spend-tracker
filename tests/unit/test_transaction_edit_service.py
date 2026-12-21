@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 import pytest
 from sqlalchemy import func, select
 
-from spend_tracker.db.models import Category, ImportBatch, LearnedRule, Transaction
+from spend_tracker.db.models import Category, Flag, ImportBatch, LearnedRule, Transaction
 from spend_tracker.domain.errors import TransactionNotFoundError, UnknownCategoryError
 from spend_tracker.services import auth, rules, transactions
 from spend_tracker.services.session import Session
@@ -293,3 +293,58 @@ def test_the_log_records_counts_and_ids_only(
         _save(db_session, fake_clock, found, "Shopping")
     assert "Rule learned: id 1, 0 transactions moved" in caplog.text
     assert "SECRET" not in caplog.text
+
+
+def _flag(session: Session, transaction_id: int) -> None:
+    session.add(
+        Flag(
+            transaction_id=transaction_id,
+            code="uncategorised",
+            params={},
+            created_at=datetime(2026, 12, 1, tzinfo=UTC),
+        )
+    )
+    session.commit()
+
+
+def _flagged_ids(session: Session) -> list[int]:
+    return list(session.scalars(select(Flag.transaction_id).order_by(Flag.transaction_id)))
+
+
+def test_saving_a_category_clears_the_flag_of_the_row_and_of_the_rows_the_rule_moves(
+    db_session: Session, fake_clock: FakeClock, batch_id: int
+) -> None:
+    edited = _add(db_session, batch_id, "EXAMPLE BAKERY HILLTON", "EXAMPLE BAKERY HILLTON")
+    sibling = _add(db_session, batch_id, "EXAMPLE BAKERY HILLTON", "EXAMPLE BAKERY HILLTON")
+    elsewhere = _add(db_session, batch_id, "EXAMPLE SHOP", "EXAMPLE SHOP")
+    for found in (edited, sibling, elsewhere):
+        _flag(db_session, found)
+
+    _save(db_session, fake_clock, edited, "Groceries", keyword="EXAMPLE BAKERY HILLTON")
+
+    assert _flagged_ids(db_session) == [elsewhere]
+    assert _row(db_session, sibling).reviewed is False
+
+
+def test_saving_just_this_once_clears_only_the_edited_rows_flag(
+    db_session: Session, fake_clock: FakeClock, batch_id: int
+) -> None:
+    edited = _add(db_session, batch_id, "EXAMPLE BAKERY HILLTON", "EXAMPLE BAKERY HILLTON")
+    sibling = _add(db_session, batch_id, "EXAMPLE BAKERY HILLTON", "EXAMPLE BAKERY HILLTON")
+    _flag(db_session, edited)
+    _flag(db_session, sibling)
+
+    _save(db_session, fake_clock, edited, "Groceries", remember=False)
+
+    assert _flagged_ids(db_session) == [sibling]
+
+
+def test_saving_only_a_note_leaves_the_flag(
+    db_session: Session, fake_clock: FakeClock, batch_id: int
+) -> None:
+    waiting = _add(db_session, batch_id, "EXAMPLE SHOP", "EXAMPLE SHOP")
+    _flag(db_session, waiting)
+
+    _save(db_session, fake_clock, waiting, "Other", note="to look at")
+
+    assert _flagged_ids(db_session) == [waiting]
