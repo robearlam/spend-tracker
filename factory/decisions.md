@@ -446,3 +446,14 @@
 
 - T023 (RUN-2026-12-21-T023-BUILD): Budget field posts on change and on submit (hx-trigger change, submit) — Enter in the field then works the same with JS as without it, and the double fire on Enter is an idempotent save
 - T023 (RUN-2026-12-21-T023-BUILD): Categories page grid changed from 5fr/7fr to 11fr/12fr and each row shows its transaction count under the name — the budget field no longer fits on the row beside the move, edit and delete buttons in the narrower card
+
+## T024 Plan (RUN-2026-12-21-T024-PLAN)
+
+- T024 (RUN-2026-12-21-T024-PLAN): Aggregate subscription entries (audit, category call-out) get no Not relevant button; members are dismissed from rows or the new: note — task keys subscriptions by merchant and an aggregate has none
+- T024 (RUN-2026-12-21-T024-PLAN): Dismissed subscriptions are removed before recommendations are built; stored amount is monthly_minor for subscriptions and saving_minor for other kinds, exact-equality compare; kinds are independent — task requires hidden everywhere incl. totals and any change reinstates
+- T024 (RUN-2026-12-21-T024-PLAN): Dismiss route resolves the amount server-side from an unfiltered report (404 on unknown key); HTMX re-renders one #insights-content region plus an out-of-band toast with Undo — avoids forged amounts and needs no new JS
+- T024 (RUN-2026-12-21-T024-PLAN): Fees dismissal key stays 'fees' (rule yields one recommendation); dashboard card sits after Transactions, shows only entries with a saving, no dismiss button; top_recommendations skips budgets; share uses positive-spend denominator and 0.0% chip is suppressed in service; PHONE_LIST_SHOWN exposed as Jinja global
+
+## T024 QA (RUN-2026-12-21-T024-QA)
+
+- T024 (RUN-2026-12-21-T024-QA): Audit and per-category call-out entries carry no Not relevant button, and the fees key stays fees: accepted against every recommendation in the PRD and AT-071 — the PRD example is a subscription or merchant dismissed by its amount, aggregates have no single merchant or amount key, and their members are dismissible from the subscription rows; fees is a single recommendation

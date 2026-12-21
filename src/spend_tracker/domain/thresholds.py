@@ -154,6 +154,9 @@ DASHBOARD_TRANSACTIONS_SHOWN = 8
 # Design standard: on a phone, a dashboard list shows this many rows until expanded.
 PHONE_LIST_SHOWN = 5
 
+# PRD Feature 6/7: the dashboard's recommendations card shows the "top three recommendations".
+DASHBOARD_RECOMMENDATIONS_SHOWN = 3
+
 # (assumed) PRD F4: the Categories & Rules page lists this many rules per page.
 RULES_PAGE_SIZE = 10
 

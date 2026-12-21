@@ -574,7 +574,7 @@ task = "T022"
 id = "AT-071"
 title = "F7: a dismissed subscription returns only when its price changes"
 path = "tests/acceptance/test_f07_insights.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T024"
 

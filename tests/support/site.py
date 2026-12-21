@@ -32,6 +32,7 @@ from tests.support.html import (
     form_by_action,
     form_value,
     form_with_field,
+    forms_by_action,
     link_href,
     rel_href,
     select_options,
@@ -790,8 +791,35 @@ class Site:
         )
 
     def dismiss_subscription(self, merchant: str, month: str | None = None) -> str:
-        """Press "Not relevant" on a subscription in the audit."""
-        raise pending("Feature 7, dismissing recommendations")
+        """Press "Not relevant" on a subscription's row of the Recurring payments card; returns
+        the Insights page text afterwards. ``merchant`` matches the start of the row's merchant,
+        ignoring case. Delivered by T024."""
+        params = {"month": month} if month else None
+        page = self.client.get("/insights", params=params, follow_redirects=False)
+        assert page.status_code == 200, f"Insights answered {page.status_code}"
+        wanted = merchant.upper()
+        rows = [
+            row
+            for row in elements_with_testid(page.text, "subscription-row")
+            if row.child_text("subscription-merchant").upper().startswith(wanted)
+        ]
+        assert rows, f"No recurring payment starting with {merchant!r}"
+        row = rows[0]
+        assert any(child.testid == "dismiss-recommendation" for child in row.nested), (
+            f"No Not relevant button on the {merchant!r} row"
+        )
+        shown = row.child_text("subscription-merchant")
+        forms = [
+            fields
+            for fields in forms_by_action(page.text, "/insights/dismiss")
+            if fields.get("kind") == "subscriptions" and fields.get("key") == shown
+        ]
+        assert forms, f"No Not relevant form for {shown!r}"
+        response: Response = self.client.post(
+            "/insights/dismiss", data=forms[0], follow_redirects=True
+        )
+        assert response.status_code == 200, f"Dismissing answered {response.status_code}"
+        return visible_text(response.text)
 
     def set_budget(self, category: str, amount: str) -> str:
         """Type an amount in a category's budget field on Categories & Rules and leave it (a plain

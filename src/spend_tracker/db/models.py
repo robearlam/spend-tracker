@@ -134,6 +134,20 @@ class Budget(Base):
     amount_minor: Mapped[int]
 
 
+class DismissedRecommendation(Base):
+    """A recommendation or subscription the user marked "Not relevant". It stays hidden while the
+    entry's amount equals ``amount_minor``. ``key`` is a merchant, a category id or ``fees``;
+    there are no foreign keys, so a deleted category's dismissal is just never matched."""
+
+    __tablename__ = "dismissed_recommendation"
+    __table_args__ = (UniqueConstraint("kind", "key"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    key: Mapped[str] = mapped_column(String(255))
+    amount_minor: Mapped[int]
+
+
 class Flag(Base):
     """Why a transaction is on the Review page. One row per (transaction, reason code); ``params``
     holds the numbers the reason's wording needs (ints and strings only)."""

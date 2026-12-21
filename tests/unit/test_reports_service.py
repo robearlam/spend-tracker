@@ -144,10 +144,38 @@ def test_a_category_whose_refunds_exceed_its_purchases_totals_negative(
     result = _dashboard(db_session)
     assert result.total_minor == 3920
     assert [(c.name, c.spend_minor, c.share_tenths) for c in result.categories] == [
-        ("Groceries", 5420, 1383),  # a share can pass 100% when another category is negative
+        ("Groceries", 5420, 1000),  # a share is of the positive spends, as the doughnut draws it
         ("Shopping", -1500, None),
     ]
     assert [c.name for c in result.chart_categories] == ["Groceries"]
+
+
+def test_shares_sum_to_a_hundred_percent_over_the_positive_rows(
+    db_session: Session, seed: Seeder
+) -> None:
+    seed.add("2026-11-03", 30_000, category="Groceries")
+    seed.add("2026-11-03", 20_000, category="Transport & Fuel")
+    seed.add("2026-11-04", 7_000, category="Shopping")
+    seed.add("2026-11-05", 5_000, kind="refund", category="Health & Personal Care", merchant="X")
+    result = _dashboard(db_session)
+    shares = {c.name: c.share_tenths for c in result.categories}
+    assert shares["Health & Personal Care"] is None
+    positive = [value for value in shares.values() if value is not None]
+    assert abs(sum(positive) - 1000) <= len(positive)  # within rounding
+    assert shares["Groceries"] == 526  # 30,000 of the 57,000 positive spend, not of the 52,000 net
+    chart_total = sum(c.spend_minor for c in result.chart_categories)
+    assert chart_total == 57_000
+
+
+def test_a_change_that_rounds_to_zero_percent_has_no_percentage_but_keeps_its_amount(
+    db_session: Session, seed: Seeder
+) -> None:
+    seed.add("2026-10-03", 100_000)
+    seed.add("2026-11-03", 100_001)
+    change = _dashboard(db_session, "2026-11").versus_previous
+    assert change is not None
+    assert change.amount_minor == 1
+    assert change.percent_tenths is None
 
 
 def test_categories_are_ordered_by_spend_then_sort_order(db_session: Session, seed: Seeder) -> None:

@@ -59,7 +59,7 @@ class CategorySpend:
     name: str
     colour_index: int
     spend_minor: int  # negative when refunds beat purchases
-    share_tenths: int | None  # None unless both this spend and the month's total are positive
+    share_tenths: int | None  # None unless this spend is positive
     budget: BudgetLine | None = None  # the category's budget against this month, if it has one
 
 
@@ -167,10 +167,12 @@ class _Totals:
 
 def _change(total: int, baseline: int) -> Change:
     amount = total - baseline
+    tenths = percent_tenths(amount, baseline) if amount != 0 else None
     return Change(
         amount_minor=amount,
         baseline_minor=baseline,
-        percent_tenths=percent_tenths(amount, baseline) if amount != 0 else None,
+        # A change that rounds to 0.0% shows no chip; the amount is still shown.
+        percent_tenths=tenths if tenths != 0 else None,
     )
 
 
@@ -266,13 +268,15 @@ def monthly_dashboard(
         session, {category.id: cell.spend for category, cell in in_month}
     )
     line_by_category = {line.category_id: line for line in budget_lines}
+    # A share is of the positive spends, as the doughnut draws them, so the rows sum to 100%.
+    positive_total = sum(cell.spend for _, cell in in_month if cell.spend > 0)
     category_rows = [
         CategorySpend(
             id=category.id,
             name=category.name,
             colour_index=category.colour_index,
             spend_minor=cell.spend,
-            share_tenths=percent_tenths(cell.spend, total) if cell.spend > 0 else None,
+            share_tenths=percent_tenths(cell.spend, positive_total) if cell.spend > 0 else None,
             budget=line_by_category.get(category.id),
         )
         for category, cell in ranked
