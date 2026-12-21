@@ -39,6 +39,7 @@ def _report() -> MonthlyDashboard:
             ],
         ),
         transactions=DashboardTransactions([], 0, "", None, []),
+        budgets=[],
     )
 
 

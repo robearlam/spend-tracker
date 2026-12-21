@@ -122,12 +122,14 @@ def test_the_average_card_names_what_it_is_measured_from(two_months: Site) -> No
     assert "average $100.00" in text
 
 
-def test_the_total_card_counts_purchases_and_refunds_and_the_stat_counts_everything(
+def test_the_total_card_counts_purchases_and_refunds_and_the_transactions_card_counts_everything(
     two_months: Site,
 ) -> None:
-    text = visible_text(_page(two_months))
-    assert "3 purchases and refunds" in text
-    assert "including 1 repayment" in text
+    # T023: the count moved from its own stat card (now Budgets) to the Transactions card's head.
+    html = _page(two_months)
+    assert "3 purchases and refunds" in visible_text(html)
+    count = elements_with_testid(html, "transaction-count")[0]
+    assert count.text == "4 transactions · including 1 repayment"
 
 
 def test_the_category_table_shows_negative_totals_with_a_real_minus(
@@ -275,8 +277,117 @@ def test_a_fresh_account_shows_the_empty_state_without_a_picker(site: Site) -> N
     assert html.count("border-dashed") == 4
 
 
-def test_the_budgets_card_is_not_part_of_this_milestone_yet(two_months: Site) -> None:
-    assert "Budgets" not in visible_text(_page(two_months))
+def _budget_month(site: Site, builders: Builders, spend: str = "680.00") -> Site:
+    """November 2026 with Groceries at ``spend`` and a $20 Eating Out purchase, nothing budgeted."""
+    site.start()
+    builders.import_rows(
+        [
+            ("2026-11-10", "WOOLWORTHS 1234 SYDNEY", spend),
+            ("2026-11-12", "EXAMPLE DINER", "20.00"),
+        ],
+        teach={"EXAMPLE DINER": "Eating Out & Takeaway"},
+    )
+    return site
+
+
+def _summary(html: str) -> str:
+    return elements_with_testid(html, "budgets-summary")[0].text
+
+
+def _budget_cells(html: str) -> dict[str, str]:
+    return {
+        row.child_text("category-name"): row.child_text("category-budget")
+        for row in elements_with_testid(html, "category-row")
+    }
+
+
+def test_with_no_budgets_the_stat_says_so_and_links_to_the_categories_page(
+    site: Site, builders: Builders
+) -> None:
+    html = _page(_budget_month(site, builders))
+    assert _summary(html) == "No budgets set"
+    assert link_href(html, "Set budgets →") == "/categories"
+    assert set(_budget_cells(html).values()) == {"—"}
+    assert elements_with_testid(html, "budget-over") == []
+
+
+def test_with_budgets_all_within_limit_the_stat_says_on_track(
+    site: Site, builders: Builders
+) -> None:
+    started = _budget_month(site, builders)
+    started.set_budget("Groceries", "900")
+    html = _page(started)
+    assert _summary(html) == "On track"
+    assert _budget_cells(html) == {"Groceries": "of $900", "Eating Out & Takeaway": "—"}
+    assert elements_with_testid(html, "budget-over") == []
+
+
+def test_an_over_budget_category_shows_how_far_over_and_its_row_is_amber(
+    site: Site, builders: Builders
+) -> None:
+    started = _budget_month(site, builders)
+    started.set_budget("Groceries", "600")
+    started.set_budget("Eating Out & Takeaway", "100")
+    html = _page(started)
+    assert _summary(html) == "1 over budget"
+    caption = visible_text(html)
+    assert "Groceries · 1 on track" in caption
+    assert _budget_cells(html)["Groceries"] == "$80 over budget"
+    assert elements_with_testid(html, "budget-over")[0].text == "$80 over budget"
+    table = elements_with_testid(html, "category-row")
+    rows = {row.child_text("category-name"): row for row in table}
+    assert "bg-ui-warning-soft" in rows["Groceries"].attrs["class"]
+    assert "bg-ui-warning-soft" not in rows["Eating Out & Takeaway"].attrs["class"]
+
+
+def test_the_stat_names_the_first_over_budget_category_and_how_many_more(
+    site: Site, builders: Builders
+) -> None:
+    started = _budget_month(site, builders)
+    started.set_budget("Groceries", "600")
+    started.set_budget("Eating Out & Takeaway", "10")
+    html = _page(started)
+    assert _summary(html) == "2 over budget"
+    assert "Groceries +1 more · 0 on track" in visible_text(html)
+
+
+@pytest.mark.parametrize(
+    ("budget", "stat"),
+    [("680", "On track"), ("679.99", "1 over budget"), ("680.01", "On track")],
+)
+def test_spending_exactly_the_budget_is_not_over_and_one_cent_more_is(
+    site: Site, builders: Builders, budget: str, stat: str
+) -> None:
+    started = _budget_month(site, builders)
+    started.set_budget("Groceries", budget)
+    html = _page(started)
+    assert _summary(html) == stat
+    if stat != "On track":
+        assert _budget_cells(html)["Groceries"] == "$0.01 over budget"
+
+
+def test_a_budget_with_no_spending_this_month_counts_as_on_track(
+    site: Site, builders: Builders
+) -> None:
+    started = _budget_month(site, builders)
+    started.set_budget("Shopping", "50")
+    html = _page(started)
+    assert _summary(html) == "On track"
+    assert "Shopping" not in _budget_cells(html)  # no spending, so no row in the table
+
+
+def test_a_budgeted_category_with_refunds_beating_purchases_is_on_track(
+    site: Site, builders: Builders
+) -> None:
+    site.start()
+    builders.import_rows(
+        [("2026-11-03", "EXAMPLE SHOP", "10.00"), ("2026-11-04", "EXAMPLE SHOP", "-30.00")],
+        teach={"EXAMPLE SHOP": "Shopping"},
+    )
+    site.set_budget("Shopping", "5")
+    html = _page(site)
+    assert _summary(html) == "On track"
+    assert _budget_cells(html)["Shopping"] == "of $5"
 
 
 def test_the_callout_is_hidden_when_nothing_needs_review(site: Site, builders: Builders) -> None:

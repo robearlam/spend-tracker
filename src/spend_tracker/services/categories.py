@@ -13,6 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from spend_tracker.db.models import Category
+from spend_tracker.db.repositories import budgets as budget_store
 from spend_tracker.db.repositories import rules as rule_store
 from spend_tracker.db.repositories import transactions as transaction_queries
 from spend_tracker.domain.categories import choose_colour_index, clean_category_name
@@ -48,6 +49,7 @@ class CategoryRow:
     colour_index: int
     transaction_count: int
     is_other: bool
+    budget_minor: int | None = None  # the monthly budget, if the category has one
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,8 +78,10 @@ def category_choices(session: Session) -> list[CategoryChoice]:
 
 
 def list_categories(session: Session) -> list[CategoryRow]:
-    """Every category in ``sort_order`` with its transaction count (repayments are not counted)."""
+    """Every category in ``sort_order`` with its transaction count (repayments are not counted)
+    and its monthly budget, if it has one."""
     counts = transaction_queries.category_counts(session)
+    budgets = budget_store.amounts_by_category(session)
     return [
         CategoryRow(
             id=category.id,
@@ -85,9 +89,18 @@ def list_categories(session: Session) -> list[CategoryRow]:
             colour_index=category.colour_index,
             transaction_count=counts.get(category.id, 0),
             is_other=category.is_other,
+            budget_minor=budgets.get(category.id),
         )
         for category in session.scalars(select(Category).order_by(Category.sort_order, Category.id))
     ]
+
+
+def get_category(session: Session, category_id: int) -> CategoryChoice:
+    """Any category, Other included. ``CategoryNotFoundError`` when there is none."""
+    found = session.get(Category, category_id)
+    if found is None:
+        raise CategoryNotFoundError
+    return CategoryChoice(found.id, found.name, found.colour_index)
 
 
 def suggested_colour_index(session: Session) -> int:
@@ -200,18 +213,20 @@ def delete_prompt(session: Session, category_id: int) -> DeletePrompt:
 
 
 def _remove_budgets(session: Session, category_id: int) -> None:
-    """M2 (budgets) deletes this category's budget rows here, in the same transaction.
+    """Delete the category's budget, in the same transaction as the category itself (no commit).
 
-    There is no budget table yet, so this does nothing; the call stays so the delete is already
-    one unit of work when budgets arrive."""
+    The row would also go with the category through its foreign key, but SQLite only does that
+    with foreign keys switched on, so it is removed explicitly."""
+    budget_store.delete_for_category(session, category_id)
 
 
 def delete_category(session: Session, category_id: int, move_to_id: int) -> None:
     """Delete a category, moving everything that points at it to ``move_to_id``.
 
-    Its transactions (repayments too), its learned rules and its starter rules all move, then the
-    row goes: all in one database transaction with one commit. Other, an unknown category, and a
-    target that is missing or is the category itself are refused before anything is written.
+    Its transactions (repayments too), its learned rules and its starter rules all move, its budget
+    is removed, then the row goes: all in one database transaction with one commit. Other, an
+    unknown category, and a target that is missing or is the category itself are refused before
+    anything is written.
     """
     category = session.get(Category, category_id)
     if category is None:

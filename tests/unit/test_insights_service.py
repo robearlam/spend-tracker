@@ -6,8 +6,9 @@ import pytest
 from sqlalchemy import select
 
 from spend_tracker.db.models import Category, ImportBatch, Transaction
+from spend_tracker.db.repositories import budgets as budget_store
 from spend_tracker.db.repositories import insights as queries
-from spend_tracker.services import auth, insights
+from spend_tracker.services import auth, insights, reports
 from spend_tracker.services.insights import InsightsReport
 from spend_tracker.services.session import Session
 
@@ -485,3 +486,68 @@ def test_first_purchase_dates_look_at_all_history(seed: Seeder, db_session: Sess
     seed.add("2026-10-05", 1000, "EXAMPLE GONE")
     dates = queries.first_purchase_dates(db_session, date(2026, 11, 1), date(2026, 12, 1))
     assert dates == {"EXAMPLE STREAM": date(2024, 3, 9)}
+
+
+# -- budgets (T023) ------------------------------------------------------------------------------
+
+
+def _budget(session: Session, category: str, amount_minor: int) -> None:
+    category_id = session.scalars(select(Category.id).where(Category.name == category)).one()
+    budget_store.upsert(session, category_id, amount_minor)
+    session.commit()
+
+
+def test_the_report_carries_the_budgets_without_enough_history(
+    seed: Seeder, db_session: Session
+) -> None:
+    seed.add("2026-11-03", 68_000)
+    _budget(db_session, "Groceries", 60_000)
+    report = _report(db_session)
+    assert not report.enough_history
+    [line] = report.budgets
+    assert (line.name, line.spend_minor, line.over_minor, line.is_over) == (
+        "Groceries",
+        68_000,
+        8_000,
+        True,
+    )
+
+
+def test_the_budgets_use_the_selected_months_spend(seed: Seeder, db_session: Session) -> None:
+    seed.add("2026-10-03", 10_000)
+    seed.add("2026-11-03", 68_000)
+    _budget(db_session, "Groceries", 60_000)
+    [october] = _report(db_session, "2026-10").budgets
+    [november] = _report(db_session, "2026-11").budgets
+    assert (october.is_over, october.spend_minor) == (False, 10_000)
+    assert (november.is_over, november.spend_minor) == (True, 68_000)
+
+
+def test_the_budgets_match_the_dashboards_over_budget_set(
+    seed: Seeder, db_session: Session
+) -> None:
+    seed.add("2026-11-03", 68_000)
+    seed.add("2026-11-04", 5_000, category="Shopping")
+    seed.add("2026-11-05", 3_000, category="Fun & Entertainment", kind="refund")
+    _budget(db_session, "Groceries", 60_000)
+    _budget(db_session, "Shopping", 5_000)  # exactly the budget
+    _budget(db_session, "Fun & Entertainment", 100)  # refunds beat purchases
+    from_insights = [line for line in _report(db_session).budgets if line.is_over]
+    dashboard = reports.monthly_dashboard(db_session, month=None, search="", category_id=None)
+    assert from_insights == dashboard.over_budget
+    assert [line.name for line in from_insights] == ["Groceries"]
+
+
+def test_suggestions_are_only_built_when_asked(seed: Seeder, db_session: Session) -> None:
+    seed.add("2026-11-03", 90_000)
+    assert _report(db_session).suggestions is None
+    asked = insights.insights_for_month(db_session, None, suggest=True)
+    assert asked.suggestions is not None
+    assert [(s.name, s.suggested_minor) for s in asked.suggestions] == [("Groceries", 27_000)]
+
+
+def test_an_empty_database_has_no_budgets_or_suggestions(
+    db_session: Session, batch_id: int
+) -> None:
+    report = insights.insights_for_month(db_session, None, suggest=True)
+    assert (report.budgets, report.suggestions) == ([], None)

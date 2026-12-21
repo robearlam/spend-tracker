@@ -1,0 +1,82 @@
+{% from "macros/field.html" import control_class, control_error_class, hint_line %}
+
+{#- The Budgets card. `report.budgets` has every budgeted category against the month's spend; with
+    `report.suggestions` set (Suggest budgets pressed) the rows become a form of proposed budgets,
+    saved only by "Save budgets". `suggestion_form` holds what a refused save typed, and its errors.
+    `currency` comes from the route. -#}
+{% set secondary_button = "btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-4 font-semibold md:h-9 md:min-h-9" %}
+<section class="rounded-lg border border-ui-border bg-ui-surface p-4 shadow-sm md:px-6 md:py-5" aria-labelledby="budgets-heading">
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <h2 id="budgets-heading" class="text-md font-bold">Budgets</h2>
+    <div class="flex items-center gap-3">
+      <a href="/categories" class="font-semibold text-ui-accent-text">Edit budgets</a>
+      {% if report.suggestions is none %}
+      <a href="{{ links.suggest(report.month) }}" data-testid="suggest-budgets" class="{{ secondary_button }}">Suggest budgets</a>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if report.suggestions is not none %}
+  <form method="post" action="/budgets" data-testid="suggest-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ links.month(report.month) }}">
+    {% if not report.suggestions %}
+    <p data-testid="budget-suggestions-empty" class="text-ui-muted">No spending to base suggestions on yet.</p>
+    {% else %}
+    <p class="mb-3 text-sm text-ui-muted">10% below your average of the last 3 months. Change any amount, then save. Nothing is saved until you do.</p>
+    <ul class="-mx-3 flex flex-col gap-1">
+      {% for each in report.suggestions %}
+      {% set typed = suggestion_form.typed.get(each.category_id) %}
+      {% set error = suggestion_form.errors.get(each.category_id, "") %}
+      {% set field_id = "budget-suggestion-" ~ each.category_id %}
+      <li data-testid="budget-suggestion" class="flex flex-wrap items-start gap-x-3 gap-y-1 rounded-md px-3 py-2">
+        <div class="flex min-w-0 flex-1 basis-40 items-center gap-2 pt-2.5 md:pt-2">
+          <span class="cat-dot cat-{{ each.colour_index }}"></span>
+          <span data-testid="budget-suggestion-category" class="break-words font-medium">{{ each.name }}</span>
+        </div>
+        <div class="flex flex-col items-end pt-2 text-sm text-ui-muted md:pt-1.5">
+          <span>Suggested <b data-testid="budget-suggestion-amount" class="text-ui-text">{{ each.suggested_minor | compact_money(currency) }}</b></span>
+          {% if each.current_minor is not none %}<span>Current {{ each.current_minor | compact_money(currency) }}</span>{% endif %}
+        </div>
+        <div class="w-32 shrink-0">
+          <input type="hidden" name="category_id" value="{{ each.category_id }}">
+          <div class="relative">
+            <span class="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-sm text-ui-subtle" aria-hidden="true">{{ currency | currency_symbol }}</span>
+            <input id="{{ field_id }}" name="amount" type="text" inputmode="decimal" autocomplete="off" data-testid="budget-input"
+                   value="{{ typed if typed is not none else (each.suggested_minor | amount_field) }}"
+                   aria-label="Monthly budget for {{ each.name }}"
+                   {% if error %}aria-invalid="true" aria-describedby="{{ field_id }}-hint"{% endif %}
+                   class="input {{ control_error_class if error else control_class }} pl-8 pr-3 text-right tabular-nums">
+          </div>
+        </div>
+        {% if error %}<div class="w-full text-right">{{ hint_line(field_id, error) }}</div>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <div class="mt-4 flex flex-wrap items-center gap-3">
+      {% if report.suggestions %}<button type="submit" class="btn btn-primary h-11 min-h-11 px-5 font-semibold md:h-10 md:min-h-10">Save budgets</button>{% endif %}
+      <a href="{{ links.month(report.month) }}" class="{{ secondary_button }}">Cancel</a>
+    </div>
+  </form>
+
+  {% elif not report.budgets %}
+  <p data-testid="budgets-empty" class="text-ui-muted">No budgets set. <a href="/categories" class="font-semibold text-ui-accent-text">Set a monthly budget</a> for a category in Categories &amp; Rules.</p>
+
+  {% else %}
+  <ul class="-mx-3 flex flex-col gap-1">
+    {% for line in report.budgets %}
+    <li data-testid="budget-row" data-category-id="{{ line.category_id }}" class="grid grid-cols-[1fr_auto] items-baseline gap-x-3 gap-y-1.5 rounded-md px-3 py-2 md:grid-cols-[1fr_auto_auto] {{ 'bg-ui-warning-soft' if line.is_over else '' }}">
+      <span class="flex min-w-0 items-center gap-2"><span class="cat-dot cat-{{ line.colour_index }}"></span><b data-testid="budget-name" class="break-words text-sm">{{ line.name }}</b></span>
+      {% if line.is_over %}
+      <span data-testid="budget-over" class="text-sm font-semibold tabular-nums text-ui-warning">{{ line.over_minor | compact_money(currency) }} over budget</span>
+      {% else %}
+      <span data-testid="budget-left" class="text-sm tabular-nums">{{ line.left_minor | compact_money(currency) }} left</span>
+      {% endif %}
+      <span class="text-sm tabular-nums text-ui-muted max-md:col-span-2 max-md:row-start-3">{{ line.spend_minor | compact_money(currency) }} of {{ line.budget_minor | compact_money(currency) }}</span>
+      <div class="col-span-full row-start-2 h-2 overflow-hidden rounded-full bg-ui-surface-muted" aria-hidden="true"><i class="block h-full w-0 rounded-full {{ 'bg-ui-warning' if line.is_over else 'bg-ui-accent' }}" data-percent="{{ line.percent }}"></i></div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>

@@ -9,6 +9,7 @@ import string
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 
+from spend_tracker.domain.budgets import amount_text
 from spend_tracker.domain.currencies import get_currency
 from spend_tracker.domain.dates import format_date
 from spend_tracker.domain.money import format_money
@@ -43,6 +44,16 @@ _DAY_NAMES = (
 def day_heading(day: dt.date) -> str:
     """``2026-11-28`` as ``Saturday 28 November`` (English names, whatever the locale)."""
     return f"{_DAY_NAMES[day.weekday()]} {day.day} {_MONTH_NAMES[day.month - 1]}"
+
+
+def currency_symbol(currency_code: str) -> str:
+    """``AUD`` as ``$``: the prefix of an amount field."""
+    return get_currency(currency_code).symbol
+
+
+def amount_field(amount_minor: int) -> str:
+    """An amount as it is typed into a field (``600``, ``600.50``): no symbol, no commas."""
+    return amount_text(amount_minor)
 
 
 def money(amount_minor: int, currency_code: str) -> str:

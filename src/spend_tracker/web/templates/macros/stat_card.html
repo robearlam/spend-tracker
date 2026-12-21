@@ -53,11 +53,22 @@
 </div>
 {%- endmacro %}
 
-{#- The Transactions count card (the slot Budgets takes in a later milestone). -#}
-{% macro count_stat(count, repayments) -%}
+{#- The Budgets card. `report` is the MonthlyDashboard: its `over_budget` lines (amber caption names
+    the first, and how many more), `on_track_count` and `budgets`. With no budgets it says so and
+    links to where they are set. -#}
+{% macro budget_stat(report) -%}
+{% set over = report.over_budget -%}
 <div class="rounded-lg border border-ui-border bg-ui-surface px-6 py-5 shadow-sm max-md:hidden">
-  <div class="text-sm text-ui-muted">Transactions</div>
-  <div class="my-1 text-2xl font-bold leading-[1.15] tracking-[-0.5px] tabular-nums">{{ "{:,}".format(count) }}</div>
-  <div class="text-sm text-ui-muted">including {{ repayments }} repayment{{ "" if repayments == 1 else "s" }}</div>
+  <div class="text-sm text-ui-muted">Budgets</div>
+  {% if over -%}
+  <div class="my-1 text-2xl font-bold leading-[1.15] tracking-[-0.5px] tabular-nums" data-testid="budgets-summary">{{ over | length }} over budget</div>
+  <div class="text-sm text-ui-muted"><b class="font-semibold text-ui-warning">{{ over[0].name }}{{ " +" ~ (over | length - 1) ~ " more" if over | length > 1 else "" }}</b> · {{ report.on_track_count }} on track</div>
+  {%- elif report.budgets -%}
+  <div class="my-1 text-2xl font-bold leading-[1.15] tracking-[-0.5px]" data-testid="budgets-summary">On track</div>
+  <div class="text-sm text-ui-muted">{{ report.budgets | length }} budget{{ "" if report.budgets | length == 1 else "s" }} within limit</div>
+  {%- else -%}
+  <div class="my-1 text-2xl font-bold leading-[1.15] tracking-[-0.5px] text-ui-subtle" data-testid="budgets-summary">No budgets set</div>
+  <div class="text-sm"><a href="/categories" class="font-semibold text-ui-accent-text">Set budgets →</a></div>
+  {%- endif %}
 </div>
 {%- endmacro %}

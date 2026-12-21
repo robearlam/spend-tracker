@@ -8,12 +8,14 @@ from sqlalchemy import event, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from spend_tracker.db.models import (
+    Budget,
     Category,
     ImportBatch,
     LearnedRule,
     StarterRuleSetting,
     Transaction,
 )
+from spend_tracker.db.repositories import budgets as budget_store
 from spend_tracker.domain.categorisation import CategorisedBy
 from spend_tracker.domain.errors import (
     CategoryNameError,
@@ -347,6 +349,66 @@ def test_a_failure_part_way_leaves_nothing_moved(
     assert db_session.get(Category, gifts) is not None
     assert db_session.get(StarterRuleSetting, "netflix") is None
     assert rules.starter_rule_count(db_session, gifts) > 0
+
+
+def test_deleting_a_category_deletes_its_budget_and_keeps_the_others(
+    db_session: Session, batch_id: int
+) -> None:
+    moved = _add_tx(db_session, batch_id, "EXAMPLE GIFT SHOP", category="Gifts & Charity")
+    gifts, shopping = _id(db_session, "Gifts & Charity"), _id(db_session, "Shopping")
+    budget_store.upsert(db_session, gifts, 5_000)
+    budget_store.upsert(db_session, shopping, 9_000)
+    db_session.commit()
+
+    categories.delete_category(db_session, gifts, shopping)
+
+    db_session.refresh(moved)
+    assert moved.category_id == shopping  # its transactions still move
+    remaining = {
+        category_id: amount
+        for category_id, amount in db_session.execute(
+            select(Budget.category_id, Budget.amount_minor)
+        )
+    }
+    assert remaining == {shopping: 9_000}  # the target keeps its own budget, untouched
+
+
+def test_the_budget_goes_in_the_same_commit_as_the_category(
+    db_session: Session, commits: list[int]
+) -> None:
+    gifts = _id(db_session, "Gifts & Charity")
+    budget_store.upsert(db_session, gifts, 5_000)
+    db_session.commit()
+    commits.clear()
+    categories.delete_category(db_session, gifts, _id(db_session, "Shopping"))
+    assert len(commits) == 1
+    assert db_session.scalars(select(Budget)).all() == []
+
+
+def test_a_failure_part_way_keeps_the_budget(db_session: Session) -> None:
+    gifts = _id(db_session, "Gifts & Charity")
+    budget_store.upsert(db_session, gifts, 5_000)
+    db_session.commit()
+
+    def fail(_session: Session) -> None:
+        raise SQLAlchemyError("disk full")
+
+    event.listen(db_session, "before_commit", fail)
+    try:
+        with pytest.raises(SQLAlchemyError):
+            categories.delete_category(db_session, gifts, _id(db_session, "Shopping"))
+    finally:
+        event.remove(db_session, "before_commit", fail)
+    assert db_session.scalars(select(Budget.amount_minor)).all() == [5_000]
+
+
+def test_renaming_a_category_keeps_its_budget(db_session: Session) -> None:
+    gifts = _id(db_session, "Gifts & Charity")
+    budget_store.upsert(db_session, gifts, 5_000)
+    db_session.commit()
+    categories.update_category(db_session, gifts, "Presents", 4)
+    rows = {row.name: row.budget_minor for row in categories.list_categories(db_session)}
+    assert rows["Presents"] == 5_000
 
 
 def test_nothing_breaks_when_fees_and_interest_is_deleted(db_session: Session) -> None:

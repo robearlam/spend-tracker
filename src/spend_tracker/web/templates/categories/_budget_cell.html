@@ -1,0 +1,23 @@
+{% from "macros/field.html" import control_class, control_error_class, hint_line %}
+
+{#- One category's monthly budget field. From the caller: `budget_category_id`, `budget_category_name`,
+    `budget_value` (the text in the field), `budget_error` (empty when fine) and `currency` (the code).
+    Changing the value and leaving the field saves it (HTMX swaps this form for the answer);
+    without JavaScript the hidden Save button sends it as a plain form (Enter in the field). A
+    blank value removes the budget. -#}
+{% set budget_dom_id = "budget-" ~ budget_category_id %}
+<form id="{{ budget_dom_id }}" method="post" action="/budgets/{{ budget_category_id }}" data-swap-errors
+      hx-post="/budgets/{{ budget_category_id }}" hx-trigger="change, submit" hx-target="#{{ budget_dom_id }}" hx-swap="outerHTML"
+      class="shrink-0 {{ 'w-44' if budget_error else 'w-24' }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="next" value="{{ current_url | default('/categories') }}">
+  <div class="relative">
+    <span class="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-sm text-ui-subtle" aria-hidden="true">{{ currency | currency_symbol }}</span>
+    <input name="amount" type="text" inputmode="decimal" value="{{ budget_value }}" placeholder="—" autocomplete="off" data-testid="budget-input"
+           aria-label="Monthly budget for {{ budget_category_name }}"
+           {% if budget_error %}aria-invalid="true" aria-describedby="{{ budget_dom_id }}-hint"{% endif %}
+           class="input {{ control_error_class if budget_error else control_class }} pl-8 pr-3 text-right tabular-nums">
+  </div>
+  {{ hint_line(budget_dom_id, budget_error) }}
+  <button type="submit" class="sr-only">Save budget for {{ budget_category_name }}</button>
+</form>

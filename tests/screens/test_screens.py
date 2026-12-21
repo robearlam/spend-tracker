@@ -65,6 +65,17 @@ NEEDS_SEED = {"import-upload", "import-preview", "import-error", "import-done"}
 # Screens that need the history imported, then are simply opened by their path.
 NEEDS_HISTORY = {"settings", "transactions", "transactions-phone"}
 
+# The budgets the dashboard, Insights and Categories & Rules mockups show.
+DESIGN_BUDGETS = {"Groceries": "900", "Eating Out & Takeaway": "400", "Shopping": "450"}
+
+# November spending for the Insights screens, against those budgets: under, over and under again
+# (day, description, amount, keyword, category).
+BUDGETED_NOVEMBER = [
+    (14, "FRESHWAY SUPERMARKET 3021", "842.30", "FRESHWAY", "Groceries"),
+    (15, "LANTERN NOODLE HOUSE", "486.75", "LANTERN", "Eating Out & Takeaway"),
+    (16, "PAPERBARK HOME STORE", "401.15", "PAPERBARK", "Shopping"),
+]
+
 # Screens that need the history and a busier November, taught to the app (the dashboard).
 NEEDS_BUSY_MONTH = {"dashboard", "dashboard-phone"}
 
@@ -129,6 +140,12 @@ def _seed(live_app: FastAPI, tmp_path: Path) -> DesignStatements:
     return Builders(site, directory).seed_design_dataset()
 
 
+def _set_design_budgets(site: Site) -> None:
+    """The three budgets the mockups show (T023), so the budget fields, bars and columns appear."""
+    for category, amount in DESIGN_BUDGETS.items():
+        site.set_budget(category, amount)
+
+
 def _seed_with_barber(live_app: FastAPI, tmp_path: Path, *, teach: bool) -> None:
     """The history, plus the barber the mockup shows. With ``teach`` the user has also taught two
     merchants, so the rules list has "Yours" rows."""
@@ -143,6 +160,7 @@ def _seed_with_barber(live_app: FastAPI, tmp_path: Path, *, teach: bool) -> None
         site.edit_transaction(barber, category="Health & Personal Care")
         bakery = site.transactions(search="CORNER BAKERY")[0]
         site.edit_transaction(bakery, category="Eating Out & Takeaway")
+        _set_design_budgets(site)
 
 
 def _seed_flags(live_app: FastAPI, tmp_path: Path) -> None:
@@ -165,6 +183,11 @@ def _seed_fees(live_app: FastAPI, tmp_path: Path) -> None:
     builders.seed_design_dataset()
     builders.import_rows([INTEREST_CHARGE])
     builders.import_rows(_recurring_payments(), teach=RECURRING_CATEGORIES)
+    builders.import_rows(
+        [(f"2026-11-{day:02d}", text, amount) for day, text, amount, _, _ in BUDGETED_NOVEMBER],
+        teach={keyword: category for _, _, _, keyword, category in BUDGETED_NOVEMBER},
+    )
+    _set_design_budgets(site)
 
 
 def _recurring_payments() -> list[tuple[str, str, str]]:
@@ -197,6 +220,7 @@ def _seed_busy_month(live_app: FastAPI, tmp_path: Path) -> None:
     builders.import_rows(
         rows, teach={keyword: category for _, _, _, keyword, category in BUSY_NOVEMBER}
     )
+    _set_design_budgets(site)
 
 
 def _drive_edit_screen(page: Page) -> None:

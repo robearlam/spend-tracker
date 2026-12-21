@@ -2,7 +2,7 @@
 {% from "macros/icons.html" import icon %}
 {% from "macros/field.html" import control_class %}
 {% from "macros/month_picker.html" import month_picker %}
-{% from "macros/stat_card.html" import total_stat, delta_stat, delta_inline, count_stat %}
+{% from "macros/stat_card.html" import total_stat, delta_stat, delta_inline, budget_stat %}
 {% block title %}Dashboard{% endblock %}
 
 {#- `report` (a MonthlyDashboard), `links`, `doughnut` and `bars` (the charts' JSON), `currency` and
@@ -46,8 +46,7 @@
   {% endcall %}
   {{ delta_stat("vs " ~ (report.previous_month | month_label), report.versus_previous, "from", currency) }}
   {{ delta_stat("vs 12-month average", report.versus_average, "average", currency) }}
-  {#- M2 slot: the Budgets stat card takes this place and this fourth column. -#}
-  {{ count_stat(report.transaction_count, report.repayment_count) }}
+  {{ budget_stat(report) }}
 </section>
 
 <div class="grid gap-4 md:gap-6 lg:grid-cols-12">
@@ -72,14 +71,22 @@
             <th class="border-b border-ui-border px-2 pb-2 font-semibold">Category</th>
             <th class="border-b border-ui-border px-2 pb-2 text-right font-semibold">Spend</th>
             <th class="border-b border-ui-border px-2 pb-2 text-right font-semibold">Share</th>
+            <th class="border-b border-ui-border px-2 pb-2 text-right font-semibold">Budget</th>
           </tr>
         </thead>
         <tbody class="max-md:block">
           {% for each in report.categories %}
-          <tr data-testid="category-row" class="border-b border-ui-border last:border-b-0 max-md:items-center max-md:gap-3 max-md:py-3 {{ 'max-md:hidden max-md:group-data-[expanded]:flex' if loop.index > 5 else 'max-md:flex' }}">
+          {% set over = each.budget is not none and each.budget.is_over %}
+          <tr data-testid="category-row" class="border-b border-ui-border last:border-b-0 max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-1 max-md:py-3 {{ 'bg-ui-warning-soft' if over else '' }} {{ 'max-md:hidden max-md:group-data-[expanded]:flex' if loop.index > 5 else 'max-md:flex' }}">
             <td class="whitespace-nowrap px-2 py-2 md:w-full max-md:flex-1 max-md:p-0"><span class="cat-dot cat-{{ each.colour_index }} mr-2 align-middle"></span><span data-testid="category-name">{{ each.name }}</span></td>
             <td class="whitespace-nowrap px-2 py-2 text-right max-md:order-3 max-md:w-20 max-md:p-0 max-md:font-bold" data-testid="category-spend">{{ each.spend_minor | money(currency) }}</td>
             <td class="whitespace-nowrap px-2 py-2 text-right text-ui-muted max-md:order-2 max-md:w-14 max-md:p-0">{{ each.share_tenths | percent if each.share_tenths is not none else "—" }}</td>
+            {#- On a phone only an over-budget row shows its budget text, on a line of its own under the name. -#}
+            <td data-testid="category-budget" class="whitespace-nowrap px-2 py-2 text-right text-ui-muted max-md:order-4 max-md:w-full max-md:p-0 max-md:text-left {{ '' if over else 'max-md:hidden' }}">
+              {%- if each.budget is none %}—
+              {%- elif over %}<span data-testid="budget-over" class="font-semibold text-ui-warning">{{ each.budget.over_minor | compact_money(currency) }} over budget</span>
+              {%- else %}of {{ each.budget.budget_minor | compact_money(currency) }}{% endif -%}
+            </td>
           </tr>
           {% endfor %}
         </tbody>
@@ -143,7 +150,10 @@
 
 <section class="{{ panel }}" aria-labelledby="transactions-heading">
   <div class="flex flex-wrap items-center justify-between gap-3 max-md:flex-col max-md:items-stretch">
-    <h2 id="transactions-heading" class="text-md font-bold">Transactions</h2>
+    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+      <h2 id="transactions-heading" class="text-md font-bold">Transactions</h2>
+      <span data-testid="transaction-count" class="text-sm tabular-nums text-ui-muted">{{ "{:,}".format(report.transaction_count) }} transactions · including {{ report.repayment_count }} repayment{{ "" if report.repayment_count == 1 else "s" }}</span>
+    </div>
     <form method="get" action="/dashboard" role="search" class="flex flex-wrap items-center gap-3 max-md:flex-col max-md:items-stretch"
           hx-get="/dashboard" hx-target="#dashboard-transactions" hx-swap="outerHTML" hx-push-url="true"
           hx-trigger="input changed delay:300ms from:input[name=q], change from:select[name=category], submit">

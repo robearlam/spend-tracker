@@ -67,8 +67,8 @@ def test_the_page_header_and_the_unbuilt_controls(started: Site) -> None:
         "Categories group your spending. Rules decide which category a new transaction goes into."
         in text
     )
-    for absent in ("Add rule", "Budget"):
-        assert absent not in text
+    assert "Add rule" not in text
+    assert "Monthly budget is optional" in text  # T023: budgets are delivered
     # Other cannot be changed, and the page says why (T011) instead of the mockup's "can't delete".
     assert "Other is used for transactions that don't match a rule" in text
     assert "can't delete" not in text

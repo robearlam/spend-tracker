@@ -3,7 +3,17 @@
 import datetime as dt
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, Date, ForeignKey, Index, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    Date,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from spend_tracker.db.types import UtcDateTime
@@ -108,6 +118,20 @@ class Transaction(Base):
     categorised_by: Mapped[str] = mapped_column(String(16), default="none")
     reviewed: Mapped[bool] = mapped_column(Boolean, default=False)
     import_batch_id: Mapped[int] = mapped_column(ForeignKey("import_batch.id", ondelete="CASCADE"))
+
+
+class Budget(Base):
+    """A category's optional monthly budget, in hundredths. At most one per category; it goes with
+    the category."""
+
+    __tablename__ = "budget"
+    __table_args__ = (CheckConstraint("amount_minor > 0", name="ck_budget_amount_positive"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    category_id: Mapped[int] = mapped_column(
+        ForeignKey("category.id", ondelete="CASCADE"), unique=True
+    )
+    amount_minor: Mapped[int]
 
 
 class Flag(Base):

@@ -8,7 +8,8 @@
 
 {#- From the route: `category_rows` (CategoryRow items), `listing` (a RuleList), `links`,
     `date_format`, `current_url` (where every change returns to), and for a refused change
-    `add_name`, `add_colour`, `add_error` and `page_error`. Budgets arrive later. -#}
+    `add_name`, `add_colour`, `add_error`, `page_error` and `budget_edit` (the refused budget:
+    category id, typed text and message). `currency` is the account's currency code. -#}
 {% block content %}
 {% set pager = listing.pagination %}
 {% set icon_button = "grid size-8 shrink-0 place-items-center rounded-md text-ui-muted hover:bg-ui-surface-muted hover:text-ui-text focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)] max-md:size-11" %}
@@ -21,26 +22,38 @@
   </div>
   {% if page_error %}{{ error_alert(page_error) }}{% endif %}
 
-  <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+  <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,11fr)_minmax(0,12fr)]">
     <section class="rounded-lg border border-ui-border bg-ui-surface px-6 py-6 shadow-sm max-md:px-4" aria-labelledby="categories-title">
-      <h2 id="categories-title" class="mb-4 text-lg font-bold leading-tight">Categories</h2>
-      <div class="flex items-center justify-between border-b border-ui-border px-2 pb-2 text-xs font-semibold uppercase tracking-[.04em] text-ui-muted">
-        <span>Name</span><span>Transactions</span>
+      <div class="mb-4 flex items-center justify-between gap-3"><h2 id="categories-title" class="text-lg font-bold leading-tight">Categories</h2><span class="text-sm text-ui-muted">Monthly budget is optional</span></div>
+      <div class="flex items-center gap-x-2 border-b border-ui-border px-2 pb-2 text-xs font-semibold uppercase tracking-[.04em] text-ui-muted">
+        <span class="min-w-0 flex-1">Name</span><span class="w-24 text-right max-md:hidden">Budget</span><span class="w-32 max-md:hidden"></span>
       </div>
       <ul data-reorder-list>
         {% for category in category_rows %}
         <li data-testid="category-row" data-category-id="{{ category.id }}" data-colour="cat-{{ category.colour_index }}"{% if not category.is_other %} draggable="true"{% endif %} class="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 data-dragging:opacity-50 border-b border-ui-border px-2 py-2 last:border-b-0">
-          <div class="flex min-w-0 flex-1 basis-44 items-center gap-2">
+          <div class="flex min-w-0 flex-1 basis-20 items-center gap-2">
             {% if category.is_other %}
             <span class="size-4 shrink-0" aria-hidden="true"></span>
             {% else %}
             <span data-drag-handle role="img" aria-label="Drag to reorder {{ category.name }}" class="grid size-4 shrink-0 cursor-grab place-items-center text-ui-subtle max-md:hidden">{{ icon("grip", 16) }}</span>
             {% endif %}
             <span class="cat-dot shrink-0 cat-{{ category.colour_index }}"></span>
-            <span data-testid="category-name" class="break-words">{{ category.name }}</span>
+            <div class="min-w-0">
+              <span data-testid="category-name" class="break-words">{{ category.name }}</span>
+              <span class="block text-xs tabular-nums text-ui-muted"><span data-testid="category-count">{{ "{:,}".format(category.transaction_count) }}</span> transaction{{ "" if category.transaction_count == 1 else "s" }}</span>
+            </div>
           </div>
-          <span data-testid="category-count" class="text-sm tabular-nums text-ui-muted">{{ "{:,}".format(category.transaction_count) }}</span>
-          <div class="ml-auto flex items-center">
+          {% set budget_category_id = category.id %}
+          {% set budget_category_name = category.name %}
+          {% if budget_edit and budget_edit.category_id == category.id %}
+          {% set budget_value = budget_edit.value %}
+          {% set budget_error = budget_edit.error %}
+          {% else %}
+          {% set budget_value = category.budget_minor | amount_field if category.budget_minor else "" %}
+          {% set budget_error = "" %}
+          {% endif %}
+          {% include "categories/_budget_cell.html" %}
+          <div class="ml-auto flex items-center md:w-32 md:justify-end">
             {% if category.is_other %}
             <button type="button" disabled data-testid="category-edit" aria-label="Edit {{ category.name }}" title="Other is used for transactions that don't match a rule" class="{{ icon_disabled }}">{{ icon("pencil", 16) }}</button>
             <button type="button" disabled data-testid="category-delete" aria-label="Delete {{ category.name }}" title="Other is used for transactions that don't match a rule" class="{{ icon_disabled }}">{{ icon("trash", 16) }}</button>
