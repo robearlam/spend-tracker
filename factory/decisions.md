@@ -541,3 +541,8 @@
 - T029 (RUN-2026-12-21-T029-QA): Pass all 7 code-review findings to QA as carry-forwards; QA to confirm or reject each — correctness pass is advisory, it can't see the plan
 - T029 (RUN-2026-12-21-T029-QA): Workflow-level permissions and major-tag action pins stay as planned; job-level permissions and SHA pins are not required — the acceptance criteria require top-level permissions to be exactly contents: write and packages: write, and require major-version tags, and a unit test enforces both.
 - T029 (RUN-2026-12-21-T029-QA): Tag and commit are pushed before the image build, as the plan and criteria require; a partial failure after the push is handled by the RELEASING.md rollback — the ordering is deliberate and not a defect, but the rollback text should also mention reverting the bump commit (follow-up).
+
+## T030 Plan (RUN-2026-12-21-T030-PLAN)
+
+- T030 (RUN-2026-12-21-T030-PLAN): Keep auth pages' version line and leave get_version/templating unchanged unless a test fails — login mockup shows the version under the card and the version is read once at import
+- T030 (RUN-2026-12-21-T030-PLAN): Add tests/integration/test_upgrade.py with a local Alembic helper migrating to 0004 before app start — AT-081 only restarts at head, and no src change is needed for a test helper
