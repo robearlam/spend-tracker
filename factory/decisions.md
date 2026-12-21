@@ -498,3 +498,19 @@
 - T026 (RUN-2026-12-21-T026-QA): Finding 1 (trailing whole-number run keeps the first two) is a spec question, not a defect: plan criterion 1 fixes 'the first two of the run'; a store code is assumed to follow amount and balance. A code before the amount in a zero-decimal line is a documented limit fixed by the no-balance correction — non-blocking, follow-up candidate
 - T026 (RUN-2026-12-21-T026-QA): Finding 2 (extract_tables skipped when any page has a header-like line) is a recorded decision: plan Risks and Decisions accept the looser rule and the lost signature for a header found only in a table with a later header-like line — non-blocking, follow-up candidate to compute needs_tables from the signature rule
 - T026 (RUN-2026-12-21-T026-QA): Findings 3 and 5 are spec-conformant: criterion 5 and the test plan require a repeated no_balance to be refused, and criterion 2 requires the first own-currency amount after the label. Not defects — nothing sent back
+
+## T027 Plan (RUN-2026-12-21-T027-PLAN)
+
+- T027 (RUN-2026-12-21-T027-PLAN): Loopback bind fixed in docker-compose.yml with no new bind variable — editing the mapping makes exposure a deliberate, visible act
+- T027 (RUN-2026-12-21-T027-PLAN): Add pyyaml and types-pyyaml as dev dependencies for the static tests — PyYAML is only a transitive runtime dep today and strict mypy needs stubs
+- T027 (RUN-2026-12-21-T027-PLAN): Pin the multi-arch index digest on both FROM lines, with an update comment — builds on amd64 CI and arm64 dev machines
+- T027 (RUN-2026-12-21-T027-PLAN): Vendored-JS test asserts build inputs and the in-image asset check rather than un-ignoring static/vendor — the JS is generated inside the builder stage, so ignoring host copies is correct
+- T027 (RUN-2026-12-21-T027-PLAN): README upgrade uses git pull and docker compose up -d --build, online backup uses Python sqlite3 backup via compose exec — matches build: . and the image has no sqlite3 CLI
+
+## T027 Build (RUN-2026-12-21-T027-BUILD)
+
+- T027 (RUN-2026-12-21-T027-BUILD): Digest pin deferred — the sandbox cannot reach the registry and a digest must not be guessed. Build does every other slice, leaves the FROM lines on their tags with a comment on how to pin, and omits the digest-pin test. Logged as a follow-up.
+
+## T027 QA (RUN-2026-12-21-T027-QA)
+
+- T027 (RUN-2026-12-21-T027-QA): Criterion 6 digest pin not met: treated as a spec question, non-blocking. Build deferred it by recorded decision because the registry was unreachable and a digest must not be guessed; the tag-only FROM lines and update comment stay, and a follow-up pins both lines and adds the digest test. CI-on-main check also unverified (gh denied); Ship relies on the PR docker job.
