@@ -794,8 +794,27 @@ class Site:
         raise pending("Feature 7, dismissing recommendations")
 
     def set_budget(self, category: str, amount: str) -> str:
-        raise pending("Feature 7, budgets")
+        """Type an amount in a category's budget field on Categories & Rules and leave it (a plain
+        form post, as without JavaScript); returns the page text afterwards. A blank amount clears
+        the budget. Delivered by T023."""
+        page = self._categories_page()
+        category_id = self._category_row(category).attrs["data-category-id"]
+        response: Response = self.client.post(
+            f"/budgets/{category_id}",
+            data={"csrf_token": form_value(page, "csrf_token"), "amount": amount},
+            follow_redirects=True,
+        )
+        return visible_text(response.text)
 
     def suggest_budgets(self, month: str | None = None) -> dict[str, str]:
-        """Press "Suggest budgets": the proposed monthly budget per category, e.g. ``$630``."""
-        raise pending("Feature 7, budgets")
+        """Press "Suggest budgets": the proposed monthly budget per category, e.g. ``$630``.
+        Delivered by T023."""
+        params = {"suggest": "1"}
+        if month:
+            params["month"] = month
+        response = self.client.get("/insights", params=params, follow_redirects=False)
+        assert response.status_code == 200, f"Insights answered {response.status_code}"
+        return {
+            row.child_text("budget-suggestion-category"): row.child_text("budget-suggestion-amount")
+            for row in elements_with_testid(response.text, "budget-suggestion")
+        }

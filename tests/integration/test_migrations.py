@@ -187,6 +187,48 @@ def test_flag_is_unique_per_transaction_and_code_and_cascades(tmp_path: Path) ->
     engine.dispose()
 
 
+def test_budget_is_one_per_category_positive_and_goes_with_its_category(tmp_path: Path) -> None:
+    engine = make_engine(tmp_path / "test.db")
+    upgrade_head(engine)
+    inspector = inspect(engine)
+    uniques = inspector.get_unique_constraints("budget")
+    assert {tuple(u["column_names"]) for u in uniques} == {("category_id",)}
+    keys = inspector.get_foreign_keys("budget")
+    assert [(k["referred_table"], k["options"].get("ondelete")) for k in keys] == [
+        ("category", "CASCADE")
+    ]
+    columns = {c["name"]: c["nullable"] for c in inspector.get_columns("budget")}
+    assert columns == {"id": False, "category_id": False, "amount_minor": False}
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO category (id, name, name_key, colour_index, sort_order, is_other)"
+                " VALUES (1, 'Other', 'other', 1, 1, 1)"
+            )
+        )
+        connection.execute(text("INSERT INTO budget (category_id, amount_minor) VALUES (1, 5000)"))
+    for bad in (
+        "INSERT INTO budget (category_id, amount_minor) VALUES (1, 100)",  # a second budget
+        "INSERT INTO budget (category_id, amount_minor) VALUES (2, 100)",  # no such category
+    ):
+        with pytest.raises(IntegrityError), engine.begin() as connection:
+            connection.execute(text(bad))
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO category (id, name, name_key, colour_index, sort_order, is_other)"
+                " VALUES (3, 'Fun', 'fun', 2, 2, 0)"
+            )
+        )
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        connection.execute(text("INSERT INTO budget (category_id, amount_minor) VALUES (3, 0)"))
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM category WHERE id = 1"))
+        left = connection.execute(text("SELECT count(*) FROM budget")).scalar_one()
+    assert left == 0
+    engine.dispose()
+
+
 def test_upgrade_head_can_run_twice(tmp_path: Path) -> None:
     engine = make_engine(tmp_path / "test.db")
     upgrade_head(engine)

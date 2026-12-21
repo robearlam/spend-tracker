@@ -72,6 +72,15 @@ class RuleLinks:
         return PAGE_PATH
 
 
+@dataclass(frozen=True, slots=True)
+class BudgetEdit:
+    """A budget the user typed that was refused: shown back in its field with the message."""
+
+    category_id: int
+    value: str
+    error: str
+
+
 def render_page(
     request: Request,
     session: Session,
@@ -84,6 +93,7 @@ def render_page(
     add_colour: int | None = None,
     add_error: str = "",
     page_error: str = "",
+    budget_edit: BudgetEdit | None = None,
 ) -> HTMLResponse:
     """The whole page. A refused change shows its message here with a 400."""
     listing = rules.list_rules(session, search=q, source=source, page=page)
@@ -99,6 +109,8 @@ def render_page(
             "listing": listing,
             "links": links,
             "date_format": settings.date_format,
+            "currency": settings.currency,
+            "budget_edit": budget_edit,
             # Every change returns here, to the same search, source and (clamped) page.
             "current_url": links.page(listing.pagination.page),
             "add_name": add_name,

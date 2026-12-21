@@ -592,6 +592,21 @@ document.addEventListener("htmx:responseError", (event) => {
   }
 });
 
+// A refused value (the budget field: "Enter an amount greater than zero") comes back as a 400 whose
+// body is the form with its message. HTMX does not swap 4xx answers by default, so a form marked
+// [data-swap-errors] asks for it: its 400 is swapped in like any answer and is not an error.
+document.addEventListener("htmx:beforeSwap", (event) => {
+  const source = event.detail?.elt;
+  if (
+    event.detail?.xhr?.status === 400 &&
+    source instanceof Element &&
+    source.closest("[data-swap-errors]")
+  ) {
+    event.detail.shouldSwap = true;
+    event.detail.isError = false;
+  }
+});
+
 // Review: the server tells the page how many payments still need review (an HX-Trigger header
 // carrying {"review-changed": {"count": N}}). The nav badges and the "To review" tab follow it; at 0
 // the badges go. Going from 0 up happens only after Undo, which reloads the page.

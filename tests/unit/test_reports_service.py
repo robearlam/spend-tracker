@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from spend_tracker.db.models import Category, ImportBatch, Transaction
+from spend_tracker.db.repositories import budgets as budget_store
 from spend_tracker.services import auth, reports
 from spend_tracker.services.reports import MonthlyDashboard
 from spend_tracker.services.session import Session
@@ -418,3 +419,71 @@ def test_the_transactions_card_counts_repayments(db_session: Session, seed: Seed
     card = _dashboard(db_session).transactions
     assert card.total_count == 2
     assert [row.type for row in card.rows] == ["repayment", "purchase"]
+
+
+# -- budgets (T023) ------------------------------------------------------------------------------
+
+
+def _budget(session: Session, category: str, amount_minor: int) -> None:
+    category_id = session.scalars(select(Category.id).where(Category.name == category)).one()
+    budget_store.upsert(session, category_id, amount_minor)
+    session.commit()
+
+
+def test_budgets_are_listed_in_category_order_and_attached_to_their_rows(
+    db_session: Session, seed: Seeder
+) -> None:
+    seed.add("2026-11-03", 68_000)
+    seed.add("2026-11-04", 4_000, category="Shopping")
+    _budget(db_session, "Shopping", 45_000)
+    _budget(db_session, "Groceries", 60_000)
+    result = _dashboard(db_session)
+    assert [line.name for line in result.budgets] == ["Groceries", "Shopping"]
+    by_name = {row.name: row.budget for row in result.categories}
+    assert by_name["Groceries"] is not None
+    assert by_name["Groceries"].is_over
+    assert by_name["Shopping"] is not None
+    assert not by_name["Shopping"].is_over
+    assert [line.name for line in result.over_budget] == ["Groceries"]
+    assert result.on_track_count == 1
+
+
+def test_spend_equal_to_the_budget_is_on_track_and_one_cent_more_is_over(
+    db_session: Session, seed: Seeder
+) -> None:
+    seed.add("2026-11-03", 60_000)
+    _budget(db_session, "Groceries", 60_000)
+    assert _dashboard(db_session).over_budget == []
+    seed.add("2026-11-04", 1)
+    [line] = _dashboard(db_session).over_budget
+    assert line.over_minor == 1
+
+
+def test_a_budgeted_category_with_no_spend_this_month_is_on_track(
+    db_session: Session, seed: Seeder
+) -> None:
+    seed.add("2026-10-03", 99_000)
+    seed.add("2026-11-03", 100, category="Shopping")
+    _budget(db_session, "Groceries", 60_000)
+    result = _dashboard(db_session)
+    assert [(line.name, line.spend_minor) for line in result.budgets] == [("Groceries", 0)]
+    assert result.over_budget == []
+    assert result.on_track_count == 1
+    assert [row.budget for row in result.categories] == [None]
+
+
+def test_a_negative_month_total_with_a_budget_is_on_track_with_an_empty_bar(
+    db_session: Session, seed: Seeder
+) -> None:
+    seed.add("2026-11-03", 1_000)
+    seed.add("2026-11-04", 3_000, kind="refund")
+    _budget(db_session, "Groceries", 500)
+    [line] = _dashboard(db_session).budgets
+    assert (line.spend_minor, line.is_over, line.percent) == (-2_000, False, 0)
+
+
+def test_no_budgets_means_no_lines(db_session: Session, seed: Seeder) -> None:
+    seed.add("2026-11-03", 1_000)
+    result = _dashboard(db_session)
+    assert (result.budgets, result.over_budget, result.on_track_count) == ([], [], 0)
+    assert [row.budget for row in result.categories] == [None]

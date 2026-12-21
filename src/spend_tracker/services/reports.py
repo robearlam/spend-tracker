@@ -33,6 +33,8 @@ from spend_tracker.domain.thresholds import (
     SPEND_OVER_TIME_MONTHS,
     TOP_MERCHANTS,
 )
+from spend_tracker.services import budgets
+from spend_tracker.services.budgets import BudgetLine
 from spend_tracker.services.transactions import CategoryOption, MonthPicker, TransactionRow
 
 logger = logging.getLogger(__name__)
@@ -58,6 +60,7 @@ class CategorySpend:
     colour_index: int
     spend_minor: int  # negative when refunds beat purchases
     share_tenths: int | None  # None unless both this spend and the month's total are positive
+    budget: BudgetLine | None = None  # the category's budget against this month, if it has one
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,10 +125,20 @@ class MonthlyDashboard:
     top_merchants: list[MerchantSpend]
     over_time: SpendOverTime
     transactions: DashboardTransactions
+    budgets: list[BudgetLine]  # every budgeted category, with or without spend this month
 
     @property
     def has_spending(self) -> bool:
         return self.purchase_refund_count > 0
+
+    @property
+    def over_budget(self) -> list[BudgetLine]:
+        """The budgeted categories whose spend is above their budget, in category order."""
+        return [line for line in self.budgets if line.is_over]
+
+    @property
+    def on_track_count(self) -> int:
+        return len(self.budgets) - len(self.over_budget)
 
     @property
     def chart_categories(self) -> list[CategorySpend]:
@@ -180,6 +193,7 @@ def _empty_dashboard(
         top_merchants=[],
         over_time=SpendOverTime(months=[], selected_index=0, series=[]),
         transactions=DashboardTransactions([], 0, search, category_id, categories),
+        budgets=[],
     )
 
 
@@ -248,6 +262,10 @@ def monthly_dashboard(
         if (selected, category.id) in totals.cells
     ]
     ranked = sorted(in_month, key=lambda pair: (-pair[1].spend, pair[0].sort_order, pair[0].id))
+    budget_lines = budgets.budget_lines(
+        session, {category.id: cell.spend for category, cell in in_month}
+    )
+    line_by_category = {line.category_id: line for line in budget_lines}
     category_rows = [
         CategorySpend(
             id=category.id,
@@ -255,6 +273,7 @@ def monthly_dashboard(
             colour_index=category.colour_index,
             spend_minor=cell.spend,
             share_tenths=percent_tenths(cell.spend, total) if cell.spend > 0 else None,
+            budget=line_by_category.get(category.id),
         )
         for category, cell in ranked
     ]
@@ -313,4 +332,5 @@ def monthly_dashboard(
         top_merchants=top,
         over_time=_over_time(selected, totals, by_id),
         transactions=DashboardTransactions(rows, matching, term, resolved_category, options),
+        budgets=budget_lines,
     )

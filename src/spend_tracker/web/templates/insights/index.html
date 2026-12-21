@@ -51,11 +51,12 @@
   {% endif %}
 </section>
 
-{% if report.enough_history %}
-<div class="grid gap-6 lg:grid-cols-2">
+<div class="grid items-start gap-6 lg:grid-cols-2">
+  {% if report.enough_history %}
   {% include "insights/_above_usual.html" %}
+  {% endif %}
+  {% include "insights/_budgets.html" %}
 </div>
-{% endif %}
 {% include "insights/_recurring.html" %}
 {% include "insights/_price_rises.html" %}
 {% endif %}

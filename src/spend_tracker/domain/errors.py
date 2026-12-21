@@ -167,6 +167,18 @@ class InvalidTransactionError(SpendTrackerError):
         self.field_errors = field_errors
 
 
+class BudgetAmountError(SpendTrackerError):
+    """A typed budget is not a usable amount; the message says why (as the transaction edit)."""
+
+
+class InvalidBudgetsError(SpendTrackerError):
+    """One or more budgets of a bulk save are wrong; ``errors`` maps category id to message."""
+
+    def __init__(self, errors: dict[int, str]) -> None:
+        super().__init__(next(iter(errors.values()), "Invalid budgets"))
+        self.errors = errors
+
+
 class AliasNotFoundError(SpendTrackerError):
     def __init__(self) -> None:
         super().__init__("That alias doesn't exist")

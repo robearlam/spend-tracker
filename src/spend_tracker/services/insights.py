@@ -53,6 +53,8 @@ from spend_tracker.domain.thresholds import (
     SUBSCRIPTION_WINDOW_MONTHS,
 )
 from spend_tracker.domain.transaction_type import TransactionType
+from spend_tracker.services import budgets
+from spend_tracker.services.budgets import BudgetLine, BudgetSuggestion
 from spend_tracker.services.transactions import MonthPicker
 
 logger = logging.getLogger(__name__)
@@ -131,6 +133,8 @@ class InsightsReport:
     subscriptions_monthly_minor: int
     subscriptions_annual_minor: int
     price_rises: list[PriceRiseLine]  # newest first
+    budgets: list[BudgetLine]  # every budgeted category against this month, whatever the history
+    suggestions: list[BudgetSuggestion] | None  # None unless "Suggest budgets" was pressed
 
     @property
     def has_saving(self) -> bool:
@@ -152,6 +156,8 @@ def _empty_report() -> InsightsReport:
         subscriptions_monthly_minor=0,
         subscriptions_annual_minor=0,
         price_rises=[],
+        budgets=[],
+        suggestions=None,
     )
 
 
@@ -388,10 +394,26 @@ def _subscription_items(
     return items, lines, rise_lines
 
 
-def insights_for_month(session: Session, month: str | None) -> InsightsReport:
+def _budget_lines(session: Session, selected: str) -> list[BudgetLine]:
+    """The budgeted categories against ``selected``'s spend: the dashboard's own figures, through
+    the same function, so both pages list the same over-budget categories."""
+    month_first, after = month_bounds(selected)
+    spend = {
+        category_id: amount
+        for _month, category_id, amount, _count in report_queries.spend_by_month_and_category(
+            session, month_first, after
+        )
+    }
+    return budgets.budget_lines(session, spend)
+
+
+def insights_for_month(
+    session: Session, month: str | None, *, suggest: bool = False
+) -> InsightsReport:
     """The recommendations for ``month`` (the latest month with data by default).
 
-    An unknown, malformed or out-of-range month falls back to the latest.
+    An unknown, malformed or out-of-range month falls back to the latest. With ``suggest`` the
+    report also holds the proposed budgets for that month; nothing is saved.
     """
     span = tx_queries.month_range(session)
     if span is None:
@@ -417,7 +439,6 @@ def insights_for_month(session: Session, month: str | None) -> InsightsReport:
     if ready:
         history_items, above_usual = _history_items(session, selected, first_month)
         items.extend(history_items)
-        # The budgets rules (T023) are added here.
     subscription_items, subscription_lines, price_rise_lines = _subscription_items(
         session, selected
     )
@@ -439,4 +460,6 @@ def insights_for_month(session: Session, month: str | None) -> InsightsReport:
         subscriptions_monthly_minor=sum(line.monthly_minor for line in subscription_lines),
         subscriptions_annual_minor=sum(line.annual_minor for line in subscription_lines),
         price_rises=price_rise_lines,
+        budgets=_budget_lines(session, selected),
+        suggestions=budgets.suggest_budgets(session, selected) if suggest else None,
     )

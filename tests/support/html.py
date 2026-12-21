@@ -54,6 +54,26 @@ def form_value(html: str, name: str) -> str:
     return finder.value
 
 
+class _LabelledInputs(HTMLParser):
+    def __init__(self, name: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self._name = name
+        self.values: dict[str, str] = {}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = {key: value or "" for key, value in attrs}
+        if tag == "input" and attributes.get("name") == self._name and "aria-label" in attributes:
+            self.values[attributes["aria-label"]] = attributes.get("value", "")
+
+
+def labelled_inputs(html: str, name: str) -> dict[str, str]:
+    """Every ``<input name=...>`` that has an ``aria-label``, as ``{label: value}`` (the budget
+    fields: ``Monthly budget for Groceries`` -> ``600``)."""
+    finder = _LabelledInputs(name)
+    finder.feed(html)
+    return finder.values
+
+
 class _FormFinder(HTMLParser):
     """Collects the named inputs of every form, in page order."""
 

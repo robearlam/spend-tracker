@@ -9,7 +9,6 @@ from tests.support.site import Site
 
 PENDING_RULES = "pending: F7 insight rules"
 PENDING_RANKING = "pending: F7 ranking and dismissing"
-PENDING_BUDGETS = "pending: F7 budgets"
 
 DINING = {"EXAMPLE DINER": "Eating Out & Takeaway"}
 
@@ -127,7 +126,6 @@ def test_f07_less_than_three_months_of_data_limits_the_recommendations(
     assert not any("above your 12-month average" in r.title for r in insights.recommendations)
 
 
-@pytest.mark.skip(reason=PENDING_BUDGETS)
 def test_f07_over_budget_category_is_highlighted(site: Site, builders: Builders) -> None:
     """PRD F7: Groceries budget $600, this month $680 -> `$80 over budget`."""
     site.start()
@@ -137,7 +135,6 @@ def test_f07_over_budget_category_is_highlighted(site: Site, builders: Builders)
     assert "$80 over budget" in site.dashboard("2026-11").text
 
 
-@pytest.mark.skip(reason=PENDING_BUDGETS)
 def test_f07_suggest_budgets_proposes_ten_percent_below_the_three_month_average(
     site: Site, builders: Builders
 ) -> None:

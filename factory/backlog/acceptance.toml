@@ -550,7 +550,7 @@ task = "T020"
 id = "AT-068"
 title = "F7: an over-budget category is highlighted"
 path = "tests/acceptance/test_f07_insights.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T023"
 
@@ -558,7 +558,7 @@ task = "T023"
 id = "AT-069"
 title = "F7: Suggest budgets proposes 10% below the 3-month average"
 path = "tests/acceptance/test_f07_insights.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T023"
 

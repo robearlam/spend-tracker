@@ -32,8 +32,8 @@ _GENERAL_TIP = "Paying on time and staying under your limit avoids these charges
 
 
 class InsightKind(enum.StrEnum):
-    """The seven rules. Every one but ``budgets`` is produced so far; that arrives with a later
-    task."""
+    """The seven rules. ``budgets`` is never ranked: over-budget categories are shown on the
+    Budgets card and the dashboard, which have no saving to rank."""
 
     CREEP = "creep"
     SUBSCRIPTIONS = "subscriptions"

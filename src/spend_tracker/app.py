@@ -21,6 +21,7 @@ from spend_tracker.web.middleware import (
 )
 from spend_tracker.web.routes import (
     auth,
+    budgets,
     categories,
     dashboard,
     health,
@@ -83,6 +84,7 @@ def create_app(
     app.include_router(dashboard.router)
     app.include_router(imports.router)
     app.include_router(transactions.router)
+    app.include_router(budgets.router)
     app.include_router(categories.router)
     app.include_router(rules.router)
     app.include_router(insights.router)
