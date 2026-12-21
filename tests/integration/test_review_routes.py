@@ -79,7 +79,8 @@ def test_the_page_lists_cards_and_the_badge_matches(started: Site, builders: Bui
 
 def test_a_card_shows_every_reason_it_was_flagged_for(started: Site, builders: Builders) -> None:
     builders.import_rows(
-        [(f"2026-{month:02d}-10", "WOOLWORTHS 1234 SYDNEY", "50.00") for month in range(1, 6)]
+        [(f"2026-{month:02d}-10", "EXAMPLE GROCER 1234 SYDNEY", "50.00") for month in range(1, 6)],
+        teach={"EXAMPLE GROCER": "Groceries"},
     )
     builders.import_rows([("2026-06-12", "EXAMPLE APPLIANCE CENTRE", "400.00")])
 
