@@ -408,3 +408,7 @@
 ## T021 Build (RUN-2026-12-21-T021-BUILD)
 
 - T021 (RUN-2026-12-21-T021-BUILD): Category creep skips the Other category (is_other) — Other is the catch-all for unmatched payments, so its growth is not a spending habit; and AT-061/AT-065 (frozen) put unmatched history and cafe purchases in Other, where a creep card would otherwise shadow the small-purchases card. The plan assumed Other had no history there.
+
+## T021 QA (RUN-2026-12-21-T021-QA)
+
+- T021 (RUN-2026-12-21-T021-QA): Small purchases inside a creeping category can both count in the total saving; accepted for now — the task scopes the double-count skip to risers (plan decision 7, recorded risk), AT-070 checks only order and sum consistency; revisit in T022 ranking.
