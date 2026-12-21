@@ -60,8 +60,18 @@
 </form>
 {%- endmacro %}
 
-{% set has_lines =file.unreadable_lines | length > 0 %}
-<details id="file-{{ file_index }}"data-testid="file-section" class="group overflow-hidden rounded-lg border border-ui-border bg-ui-surface shadow-sm" {% if file.unreadable or file.rows or has_lines %}open{% endif %}>
+{#- "Forget this statement layout": its own POST form too, so it works without JavaScript. -#}
+{% macro clear_layout_form() -%}
+<form method="post" action="/import/layout/clear">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="preview_id" value="{{ view.preview_id }}">
+  <input type="hidden" name="file_index" value="{{ file_index }}">
+  <button type="submit" class="btn btn-sm btn-outline border-ui-border-strong max-md:h-11 max-md:min-h-11">Forget this statement layout</button>
+</form>
+{%- endmacro %}
+
+{% set has_lines = file.unreadable_lines | length > 0 %}
+<details id="file-{{ file_index }}" data-testid="file-section" class="group overflow-hidden rounded-lg border border-ui-border bg-ui-surface shadow-sm" {% if file.unreadable or file.rows or has_lines %}open{% endif %}>
   <summary class="flex cursor-pointer list-none items-center gap-3 px-5 py-4 max-md:flex-wrap max-md:px-4 [&::-webkit-details-marker]:hidden">
     {{ file_badge() }}
     <div class="min-w-0">
@@ -97,6 +107,14 @@
   </div>
   {% else %}
   {% set reading = file.interpretation %}
+  {% if notice and notice_file == file_index %}
+  <div class="border-t border-ui-border px-5 py-4 max-md:px-4">
+    <div class="flex items-start gap-3 rounded-md bg-ui-warning-soft px-4 py-3">
+      <span class="mt-0.5 text-ui-warning">{{ icon("alert-circle", 18) }}</span>
+      <p data-testid="correction-notice" class="text-sm font-semibold text-ui-warning">{{ notice }}</p>
+    </div>
+  </div>
+  {% endif %}
   <div class="border-t border-ui-border px-5 py-4 max-md:px-4">
     <h3 class="mb-2 text-sm font-semibold">How this statement was read</h3>
     <ul class="flex list-disc flex-col gap-1 pl-5 text-sm text-ui-muted">
@@ -118,13 +136,16 @@
         {%- endif -%}
       </li>
     </ul>
-    {% if file.held and (reading.two_dates_seen or reading.balance_column_found) %}
+    {% if file.held and (reading.two_dates_seen or reading.balance_column_found or file.layout_stored) %}
     <div class="mt-3 flex flex-wrap gap-2">
       {% if reading.two_dates_seen %}
       {{ correction_form("swap_date", "Use the other date column") }}
       {% endif %}
       {% if reading.balance_column_found %}
       {{ correction_form("no_balance", "There is no balance column") }}
+      {% endif %}
+      {% if file.layout_stored %}
+      {{ clear_layout_form() }}
       {% endif %}
     </div>
     {% endif %}

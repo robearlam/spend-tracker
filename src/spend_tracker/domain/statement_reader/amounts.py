@@ -1,11 +1,13 @@
 """Money tokens: finding amounts in a line, spotting foreign ones, reading credit notations."""
 
+import re
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
 from spend_tracker.domain.currencies import get_currency
 from spend_tracker.domain.statement_reader.models import CreditNotation
 from spend_tracker.domain.statement_reader.tokens import MONEY_REGEX, SYMBOL_CODES
+from spend_tracker.domain.thresholds import MAX_TRAILING_WHOLE_AMOUNTS
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,14 +74,23 @@ def _drop_loose_whole_numbers(
 ) -> list[MoneyToken]:
     if all(token.has_decimals for token in tokens):
         return tokens
-    trailing: set[int] = set()
+    run: list[int] = []
     next_start = len(text)
     for index in range(len(tokens) - 1, -1, -1):
         token = tokens[index]
         if text[token.end : next_start].strip():
             break
-        trailing.add(index)
+        run.append(index)
         next_start = token.start
+    run.reverse()
+    # A store code is printed with a leading zero, and only an amount and a balance follow the
+    # description, so a longer run is an amount, a balance and then a code.
+    candidates = [
+        index
+        for index in run
+        if not tokens[index].has_decimals and not _has_leading_zero(text, tokens[index])
+    ]
+    trailing = set(candidates[:MAX_TRAILING_WHOLE_AMOUNTS])
     # A whole number printed with a foreign symbol or code is clearly an amount: keep it so it is
     # dropped as foreign and stays out of the description.
     return [
@@ -89,6 +100,14 @@ def _drop_loose_whole_numbers(
         or (zero_decimal and index in trailing)
         or is_foreign(token, currency_code)
     ]
+
+
+def _has_leading_zero(text: str, token: MoneyToken) -> bool:
+    """A whole number such as ``0042``: a store or terminal code, never an amount."""
+    if token.has_decimals:
+        return False
+    digits = re.search(r"\d[\d,]*", text[token.start : token.end])
+    return digits is not None and len(digits.group()) > 1 and digits.group().startswith("0")
 
 
 def is_foreign(token: MoneyToken, currency_code: str) -> bool:

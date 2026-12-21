@@ -179,6 +179,10 @@ MERCHANT_SUBURB_MIN_WORDS = 3
 # (assumed) A line is a table header when it holds at least this many header words.
 MIN_HEADER_WORDS = 2
 
+# (assumed) A zero-decimal currency line ends in at most this many whole-number amounts: the
+# amount plus a running balance. A third whole number is a store code.
+MAX_TRAILING_WHOLE_AMOUNTS = 2
+
 # (assumed) PRD F8: an edited transaction date may not be earlier than this.
 TRANSACTION_DATE_MIN = date(2000, 1, 1)
 

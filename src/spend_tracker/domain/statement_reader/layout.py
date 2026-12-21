@@ -12,7 +12,8 @@ def _normalise(text: str) -> str:
     return " ".join(text.lower().split())
 
 
-def _is_header(text: str) -> bool:
+def is_header_line(text: str) -> bool:
+    """True when ``text`` reads like a table header (it holds enough header words)."""
     words = re.findall(r"[a-z]+", text.lower())
     return sum(1 for word in words if word in HEADER_VOCABULARY) >= MIN_HEADER_WORDS
 
@@ -25,12 +26,12 @@ def layout_signature(document: ExtractedDocument, date_format: str) -> str | Non
         len(lines),
     )
     for line in reversed(lines[:first_dated]):
-        if _is_header(line):
+        if is_header_line(line):
             return _normalise(line)
     for page in document.pages:
         for table in page.tables:
             for row in table:
                 joined = _normalise(" ".join(cell for cell in row if cell))
-                if _is_header(joined):
+                if is_header_line(joined):
                     return joined
     return None

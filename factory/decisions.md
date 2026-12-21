@@ -478,3 +478,23 @@
 ## T025 QA (RUN-2026-12-21-T025-QA)
 
 - T025 (RUN-2026-12-21-T025-QA): Concurrent set-up is guaranteed within one process only; the multi-process IntegrityError fallback covers the same username only — the app is a single-user, single-process deployment (one uvicorn worker), the unique constraint is on username, so a second process with a different username is an accepted limit, recorded as a non-blocking follow-up not a rework
+
+## T026 Plan (RUN-2026-12-21-T026-PLAN)
+
+- T026 (RUN-2026-12-21-T026-PLAN): Cap the trailing whole-number run for zero-decimal currencies at the first two tokens (amount plus balance) and never read a leading-zero whole number as an amount — the task asked for a cap without a number; store codes are printed with leading zeros
+- T026 (RUN-2026-12-21-T026-PLAN): Totals fallback needs exactly one fallback label on the line and takes the first amount after it; Total-purchases and Total-credits patterns unchanged — removes the footer defect without altering T007 behaviour
+- T026 (RUN-2026-12-21-T026-PLAN): Skip extract_tables when any page text line is header-like, sharing one is_header_line with the layout signature — the extractor does not know the date format so cannot reproduce the before-first-dated-line rule
+- T026 (RUN-2026-12-21-T026-PLAN): A refused or empty-re-read correction answers 400 and re-renders the preview with a callout in that file's section, with plain messages (That correction doesn't apply to this statement; That change would leave no transactions, so the previous reading was kept) — form-error convention, no flash storage, PRD gives no wording
+- T026 (RUN-2026-12-21-T026-PLAN): Clearing a stored layout deletes the row at once via POST /import/layout/clear and re-reads the file with no override or corrections — immediate, visible effect and confirm will not re-save dropped corrections
+- T026 (RUN-2026-12-21-T026-PLAN): Duplicates scenario for import-preview reuses an already-imported November line inside the December design statement — rows to import stay at 10, no new layout, no change to duplicate behaviour
+
+## T026 Build (RUN-2026-12-21-T026-BUILD)
+
+- T026 (RUN-2026-12-21-T026-BUILD): Layout upsert and delete call session.expire_all() after executing core statements — the SQL bypasses the identity map, so a StatementLayout loaded earlier in the unit of work would otherwise be stale for find_by_signature.
+- T026 (RUN-2026-12-21-T026-BUILD): clear_layout re-reads the file first and deletes the stored row only after the re-read succeeds — so an empty re-read leaves both the preview and the stored layout untouched, with no rollback needed.
+
+## T026 QA (RUN-2026-12-21-T026-QA)
+
+- T026 (RUN-2026-12-21-T026-QA): Finding 1 (trailing whole-number run keeps the first two) is a spec question, not a defect: plan criterion 1 fixes 'the first two of the run'; a store code is assumed to follow amount and balance. A code before the amount in a zero-decimal line is a documented limit fixed by the no-balance correction — non-blocking, follow-up candidate
+- T026 (RUN-2026-12-21-T026-QA): Finding 2 (extract_tables skipped when any page has a header-like line) is a recorded decision: plan Risks and Decisions accept the looser rule and the lost signature for a header found only in a table with a later header-like line — non-blocking, follow-up candidate to compute needs_tables from the signature rule
+- T026 (RUN-2026-12-21-T026-QA): Findings 3 and 5 are spec-conformant: criterion 5 and the test plan require a repeated no_balance to be refused, and criterion 2 requires the first own-currency amount after the label. Not defects — nothing sent back

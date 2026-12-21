@@ -174,6 +174,33 @@ def test_a_store_number_is_not_an_amount_for_a_zero_decimal_currency() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "EXAMPLE SHOP TOKYO  1,235  98,000  1234",
+        "EXAMPLE SHOP TOKYO  1,235  0042",
+        "EXAMPLE SHOP TOKYO  0042  1,235",
+    ],
+)
+def test_a_store_code_after_a_zero_decimal_amount_is_not_an_amount(line: str) -> None:
+    result = read_one(line, "JPY")
+    assert result is not None
+    assert result[0] == 123500
+    assert result[2].startswith("EXAMPLE SHOP TOKYO")
+
+
+def test_at_most_two_trailing_whole_numbers_are_amounts_for_a_zero_decimal_currency() -> None:
+    tokens = find_money_tokens("EXAMPLE SHOP  1,235  98,000  1234", "JPY")
+    assert [t.amount_minor for t in tokens] == [123500, 9800000]
+
+
+def test_a_whole_number_with_a_leading_zero_is_never_an_amount() -> None:
+    assert find_money_tokens("EXAMPLE SHOP  0042", "JPY") == []
+    assert [t.amount_minor for t in find_money_tokens("EXAMPLE SHOP  0042  1,235", "JPY")] == [
+        123500
+    ]
+
+
 @pytest.mark.parametrize("text", ["5% OFF", "SAVE 12.5% TODAY", "NO NUMBERS"])
 def test_percentages_and_words_are_not_amounts(text: str) -> None:
     assert find_money_tokens(text, "AUD") == []

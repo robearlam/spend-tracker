@@ -22,6 +22,11 @@ OPTIONS = ReaderOptions(date_format="DD/MM/YYYY", currency="AUD")
         (["Total credits"], None, None),
         (["Opening balance $10.00"], None, None),
         ([], None, None),
+        (["Purchases and credits  $10.00  $20.00"], None, None),
+        (["Purchases  $50.00  $20.00"], 5000, None),
+        (["Credits  $15.00  $99.00"], None, 1500),
+        (["Purchases  $50.00 Purchases  $60.00"], None, None),
+        (["Purchases and credits  $10.00  $20.00", "Total purchases  $5.00"], 500, None),
     ],
 )
 def test_totals(lines: list[str], purchases: int | None, credits: int | None) -> None:

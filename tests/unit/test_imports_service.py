@@ -16,6 +16,8 @@ from spend_tracker.db.models import (
     Transaction,
 )
 from spend_tracker.domain.errors import (
+    CorrectionNotApplicableError,
+    EmptyRereadError,
     NoFilesError,
     NotAPdfError,
     NothingToImportError,
@@ -23,7 +25,7 @@ from spend_tracker.domain.errors import (
     TooManyFilesError,
     UnreadablePdfError,
 )
-from spend_tracker.domain.statement_reader.models import ExtractedPage
+from spend_tracker.domain.statement_reader.models import ExtractedPage, LayoutOverride
 from spend_tracker.domain.transaction_type import TransactionType
 from spend_tracker.services import auth, imports, rules
 from spend_tracker.services.imports import StatementUpload
@@ -572,19 +574,154 @@ def test_a_correction_after_expiry_says_the_preview_expired(
         imports.correct_file(db_session, fake_clock, view.preview_id, 0, "swap_date")
 
 
+def _payload(session: Session, preview_id: str) -> str:
+    """The stored payload as canonical JSON, read fresh from the database."""
+    pending = session.get(PendingImport, preview_id)
+    assert pending is not None
+    session.refresh(pending)
+    return json.dumps(pending.payload, sort_keys=True)
+
+
 @pytest.mark.usefixtures("account")
-def test_no_balance_on_a_statement_with_balances_leaves_the_file_unreadable(
+def test_a_correction_that_would_leave_no_transactions_keeps_the_previous_reading(
     db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor
 ) -> None:
     fake_pdf.pages = [ExtractedPage(1, ["Total purchases  $192.60", *A_LINES])]
     view = _preview(db_session, fake_clock, fake_pdf, _upload())
     assert view.preview_id is not None
     assert view.files[0].warnings == []  # 2.00 + 55.35 + 13.00 + 38.00 + 84.25
+    before = _payload(db_session, view.preview_id)
+    expires = db_session.get(PendingImport, view.preview_id)
+    assert expires is not None
+    expiry = expires.expires_at
+
+    # every two-amount line would be unreadable, so nothing would be left to import
+    with pytest.raises(EmptyRereadError) as raised:
+        imports.correct_file(db_session, fake_clock, view.preview_id, 0, "no_balance")
+
+    assert raised.value.message == (
+        "That change would leave no transactions, so the previous reading was kept"
+    )
+    assert _payload(db_session, view.preview_id) == before
+    after = imports.get_preview(db_session, fake_clock, view.preview_id)
+    assert not after.files[0].unreadable
+    assert len(after.files[0].rows) == 7
+    db_session.refresh(expires)
+    assert expires.expires_at == expiry
+
+
+@pytest.mark.usefixtures("account")
+@pytest.mark.parametrize("correction", ["swap_date", "no_balance"])
+def test_a_correction_that_does_not_apply_is_refused_and_changes_nothing(
+    db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor, correction: str
+) -> None:
+    fake_pdf.pages = _pages(*NOVEMBER)  # one date per line, no balance column
+    view = _preview(db_session, fake_clock, fake_pdf, _upload())
+    assert view.preview_id is not None
+    before = _payload(db_session, view.preview_id)
+
+    with pytest.raises(CorrectionNotApplicableError) as raised:
+        imports.correct_file(db_session, fake_clock, view.preview_id, 0, correction)
+
+    assert raised.value.message == "That correction doesn't apply to this statement"
+    assert _payload(db_session, view.preview_id) == before
+
+
+@pytest.mark.usefixtures("account")
+def test_no_balance_applies_once_and_is_then_refused(
+    db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = [
+        ExtractedPage(
+            1,
+            [
+                "Date  Description  Amount  Balance",
+                "2026-11-01  EXAMPLE CAFE HILLTON  5.50  100.00",
+                "2026-11-02  EXAMPLE FUEL NORTHTOWN  6.00  106.00",
+                "2026-11-03  EXAMPLE BAKERY HILLTON  7.00",
+            ],
+        )
+    ]
+    view = _preview(db_session, fake_clock, fake_pdf, _upload())
+    assert view.preview_id is not None
+    assert view.files[0].interpretation is not None
+    assert view.files[0].interpretation.balance_column_found
 
     imports.correct_file(db_session, fake_clock, view.preview_id, 0, "no_balance")
 
-    # every two-amount line is now unreadable, so nothing is left to import
-    assert imports.get_preview(db_session, fake_clock, view.preview_id).files[0].unreadable
+    corrected = imports.get_preview(db_session, fake_clock, view.preview_id).files[0]
+    assert corrected.interpretation is not None
+    assert not corrected.interpretation.balance_column_found
+    with pytest.raises(CorrectionNotApplicableError):
+        imports.correct_file(db_session, fake_clock, view.preview_id, 0, "no_balance")
+
+
+@pytest.mark.usefixtures("account")
+def test_layout_stored_shows_only_for_a_file_with_a_stored_layout(
+    db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = [ExtractedPage(1, A_LINES)]
+    first = _preview(db_session, fake_clock, fake_pdf, _upload())
+    assert first.preview_id is not None
+    assert not imports.get_preview(db_session, fake_clock, first.preview_id).files[0].layout_stored
+    imports.correct_file(db_session, fake_clock, first.preview_id, 0, "swap_date")
+    imports.confirm_import(db_session, fake_clock, first.preview_id)
+
+    second = _preview(db_session, fake_clock, fake_pdf, _upload("december.pdf"))
+    assert second.preview_id is not None
+    assert imports.get_preview(db_session, fake_clock, second.preview_id).files[0].layout_stored
+
+
+@pytest.mark.usefixtures("account")
+def test_clearing_a_layout_deletes_it_and_reads_the_file_without_it(
+    db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = [ExtractedPage(1, A_LINES)]
+    first = _preview(db_session, fake_clock, fake_pdf, _upload())
+    assert first.preview_id is not None
+    imports.correct_file(db_session, fake_clock, first.preview_id, 0, "swap_date")
+    imports.confirm_import(db_session, fake_clock, first.preview_id)
+    fake_pdf.pages = [ExtractedPage(1, [line.replace("EXAMPLE", "SAMPLE") for line in A_LINES])]
+    second = _preview(db_session, fake_clock, fake_pdf, _upload("december.pdf"))
+    assert second.preview_id is not None
+    assert second.files[0].rows[0].date == date(2026, 11, 3)  # the stored layout applies
+    assert _count(db_session, StatementLayout) == 1
+
+    imports.clear_layout(db_session, fake_clock, second.preview_id, 0)
+
+    assert _count(db_session, StatementLayout) == 0
+    cleared = imports.get_preview(db_session, fake_clock, second.preview_id).files[0]
+    assert cleared.rows[0].date == date(2026, 11, 1)  # read as an unstored statement
+    assert not cleared.layout_stored
+    assert cleared.held is not None
+    assert cleared.held.override == LayoutOverride()
+    assert cleared.held.corrections == LayoutOverride()
+
+
+@pytest.mark.usefixtures("account")
+@pytest.mark.parametrize("index", [-1, 1])
+def test_clearing_a_layout_with_a_bad_index_is_refused(
+    db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor, index: int
+) -> None:
+    fake_pdf.pages = [ExtractedPage(1, A_LINES)]
+    view = _preview(db_session, fake_clock, fake_pdf, _upload())
+    assert view.preview_id is not None
+
+    with pytest.raises(LookupError):
+        imports.clear_layout(db_session, fake_clock, view.preview_id, index)
+
+
+@pytest.mark.usefixtures("account")
+def test_clearing_a_layout_after_expiry_says_the_preview_expired(
+    db_session: Session, fake_clock: FakeClock, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = [ExtractedPage(1, A_LINES)]
+    view = _preview(db_session, fake_clock, fake_pdf, _upload())
+    assert view.preview_id is not None
+    fake_clock.advance(timedelta(minutes=61))
+
+    with pytest.raises(PreviewExpiredError):
+        imports.clear_layout(db_session, fake_clock, view.preview_id, 0)
 
 
 @pytest.mark.usefixtures("account")

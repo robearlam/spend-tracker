@@ -17,7 +17,7 @@ from spend_tracker.web import middleware
 from tests.fakes.clock import FakeClock
 from tests.fakes.pdf import FakePdfExtractor
 from tests.support import statements
-from tests.support.html import elements_with_testid, form_value, visible_text
+from tests.support.html import elements_with_testid, form_value, forms_by_action, visible_text
 from tests.support.site import AppFactory, Site, read_preview
 
 UNREADABLE = "Couldn't read any transactions from this PDF"
@@ -825,10 +825,181 @@ def test_an_unreadable_file_cannot_be_corrected(
     assert _correct(fake_site, preview_id, 1, "swap_date").status_code == 404
 
 
+NOT_APPLICABLE = "That correction doesn't apply to this statement"
+KEPT_PREVIOUS = "That change would leave no transactions, so the previous reading was kept"
+FORGET = "Forget this statement layout"
+CLEAR_PATH = "/import/layout/clear"
+
+
+def _notices(response: Response) -> list[list[str]]:
+    """The correction notices inside each file section, one list per section."""
+    return [
+        [notice.text for notice in section.nested if notice.testid == "correction-notice"]
+        for section in elements_with_testid(response.text, "file-section")
+    ]
+
+
+def test_each_file_section_has_its_id_and_test_id_separated_by_a_space(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = _layout_a()
+
+    page = _shown(fake_site, _upload_one(fake_site))
+
+    assert page.status_code == 200
+    assert 'id="file-0" data-testid="file-section"' in page.text
+
+
+def test_a_correction_that_would_leave_nothing_keeps_the_reading_and_says_so(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages_by_name = {"a.pdf": _layout_a(), "c.pdf": _pages(*LINES)}
+    preview_id = _preview_id(_post_upload(fake_site, [("a.pdf", PDF), ("c.pdf", PDF)]))
+    before = read_preview(_shown(fake_site, preview_id).text)
+    expires_at = _expires_at(fake_site, preview_id)
+
+    response = _correct(fake_site, preview_id, 0, "no_balance")  # every line has a balance
+
+    assert response.status_code == 400
+    assert _notices(response) == [[KEPT_PREVIOUS], []]
+    shown = read_preview(response.text)
+    assert [row.iso_date for row in shown.to_import] == [row.iso_date for row in before.to_import]
+    assert "A balance column was found and ignored" in visible_text(response.text)
+    assert _expires_at(fake_site, preview_id) == expires_at
+    assert read_preview(_shown(fake_site, preview_id).text).to_import == before.to_import
+    assert _layouts(fake_site) == []
+
+
+@pytest.mark.parametrize("correction", ["swap_date", "no_balance"])
+def test_a_correction_that_does_not_apply_is_refused_in_that_files_section(
+    fake_site: Site, fake_pdf: FakePdfExtractor, correction: str
+) -> None:
+    fake_pdf.pages_by_name = {"a.pdf": _layout_a(), "c.pdf": _pages(*LINES)}
+    preview_id = _preview_id(_post_upload(fake_site, [("a.pdf", PDF), ("c.pdf", PDF)]))
+    before = _shown(fake_site, preview_id)
+
+    response = _correct(fake_site, preview_id, 1, correction)
+
+    assert response.status_code == 400
+    assert _notices(response) == [[], [NOT_APPLICABLE]]
+    assert read_preview(response.text).to_import == read_preview(before.text).to_import
+    assert read_preview(_shown(fake_site, preview_id).text).to_import == (
+        read_preview(before.text).to_import
+    )
+
+
+def test_a_balance_correction_cannot_be_repeated(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = _layout_a(SINGLE_AMOUNT_LINE)
+    preview_id = _upload_one(fake_site)
+    assert _correct(fake_site, preview_id, 0, "no_balance").status_code == 303
+
+    again = _correct(fake_site, preview_id, 0, "no_balance")
+
+    assert again.status_code == 400
+    assert _notices(again) == [[NOT_APPLICABLE]]
+
+
+def _stored_layout_preview(site: Site, fake_pdf: FakePdfExtractor) -> str:
+    """Store a corrected layout, then upload a different file with the same header row."""
+    fake_pdf.pages = _layout_a()
+    first = _upload_one(site)
+    _correct(site, first, 0, "swap_date")
+    _confirm(site, first)
+    fake_pdf.pages = _layout_a(merchant="SAMPLE")
+    return _upload_one(site, "december.pdf")
+
+
+def test_the_forget_layout_button_shows_only_when_a_layout_is_stored(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages = _layout_a()
+    first = _upload_one(fake_site)
+    assert FORGET not in visible_text(_shown(fake_site, first).text)
+    _correct(fake_site, first, 0, "swap_date")
+    _confirm(fake_site, first)
+
+    fake_pdf.pages = _pages(*LINES)  # a different header row: nothing stored for it
+    assert FORGET not in visible_text(_shown(fake_site, _upload_one(fake_site, "b.pdf")).text)
+
+    fake_pdf.pages = _layout_a(merchant="SAMPLE")
+    page = _shown(fake_site, _upload_one(fake_site, "c.pdf"))
+    assert FORGET in visible_text(page.text)
+    assert len(forms_by_action(page.text, CLEAR_PATH)) == 1
+
+
+def test_forgetting_a_layout_deletes_it_and_reads_the_file_as_an_unstored_statement(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    preview_id = _stored_layout_preview(fake_site, fake_pdf)
+    page = _shown(fake_site, preview_id)
+    assert read_preview(page.text).to_import[0].iso_date == "2026-11-03"  # the stored layout
+    [form] = forms_by_action(page.text, CLEAR_PATH)
+    assert form["preview_id"] == preview_id
+    expires_at = _expires_at(fake_site, preview_id)
+
+    response = fake_site.client.post(CLEAR_PATH, data=form, follow_redirects=False)
+
+    assert (response.status_code, response.headers["location"]) == (
+        303,
+        f"/import/preview/{preview_id}#file-0",
+    )
+    assert _layouts(fake_site) == []
+    after = _shown(fake_site, preview_id)
+    assert read_preview(after.text).to_import[0].iso_date == "2026-11-01"
+    assert FORGET not in visible_text(after.text)
+    assert _expires_at(fake_site, preview_id) == expires_at
+    _confirm(fake_site, preview_id)
+    assert _layouts(fake_site) == []  # the dropped correction is not stored again
+
+
+def test_forget_layout_needs_a_real_file_and_a_live_preview(
+    fake_site: Site, fake_pdf: FakePdfExtractor, fake_clock: FakeClock
+) -> None:
+    preview_id = _stored_layout_preview(fake_site, fake_pdf)
+    token = form_value(fake_site.client.get("/import").text, "csrf_token")
+
+    for index in ("5", "-1"):
+        bad = fake_site.client.post(
+            CLEAR_PATH,
+            data={"csrf_token": token, "preview_id": preview_id, "file_index": index},
+            follow_redirects=False,
+        )
+        assert bad.status_code == 404
+    assert len(_layouts(fake_site)) == 1
+
+    fake_clock.advance(timedelta(minutes=61))
+    expired = fake_site.client.post(
+        CLEAR_PATH,
+        data={"csrf_token": token, "preview_id": preview_id, "file_index": "0"},
+        follow_redirects=False,
+    )
+    assert expired.status_code == 404
+    assert EXPIRED in visible_text(expired.text)
+    assert len(_layouts(fake_site)) == 1
+
+
+def test_an_unreadable_file_has_nothing_to_forget(
+    fake_site: Site, fake_pdf: FakePdfExtractor
+) -> None:
+    fake_pdf.pages_by_name = {"good.pdf": _layout_a(), "empty.pdf": _pages("Page 1 of 1")}
+    preview_id = _preview_id(_post_upload(fake_site, [("good.pdf", PDF), ("empty.pdf", PDF)]))
+    token = form_value(fake_site.client.get("/import").text, "csrf_token")
+
+    response = fake_site.client.post(
+        CLEAR_PATH,
+        data={"csrf_token": token, "preview_id": preview_id, "file_index": "1"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 404
+
+
 # -- access control ----------------------------------------------------------------------------
 
 GET_ROUTES = ["/import", "/import/preview/anything", "/import/done/1"]
-POST_ROUTES = ["/import", "/import/confirm", "/import/cancel", "/import/correct"]
+POST_ROUTES = ["/import", "/import/confirm", "/import/cancel", "/import/correct", CLEAR_PATH]
 
 
 @pytest.mark.parametrize("path", GET_ROUTES)
@@ -852,7 +1023,9 @@ def test_posts_redirect_to_login_when_logged_out(fake_site: Site, path: str) -> 
     assert (response.status_code, response.headers["location"]) == (303, "/login")
 
 
-@pytest.mark.parametrize("path", ["/import/confirm", "/import/cancel", "/import/correct"])
+@pytest.mark.parametrize(
+    "path", ["/import/confirm", "/import/cancel", "/import/correct", CLEAR_PATH]
+)
 def test_form_posts_without_a_csrf_token_are_forbidden(fake_site: Site, path: str) -> None:
     response = fake_site.client.post(path, data={"preview_id": "x"}, follow_redirects=False)
 

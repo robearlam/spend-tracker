@@ -2,7 +2,9 @@
 
 from datetime import date
 from pathlib import Path
+from typing import Any
 
+import pdfplumber
 import pytest
 from fpdf import FPDF
 
@@ -63,6 +65,38 @@ def test_a_pdf_with_no_transaction_lines_extracts_but_reads_as_nothing(tmp_path:
     assert result.transactions == []
     assert result.unreadable == []
     assert result.period is not None
+
+
+def _count_table_reads(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Wrap pdfplumber's table finder so a test can see how often it ran."""
+    calls: list[int] = []
+    original = pdfplumber.page.Page.extract_tables
+
+    def counting(self: pdfplumber.page.Page, *args: Any, **kwargs: Any) -> Any:
+        calls.append(self.page_number)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(pdfplumber.page.Page, "extract_tables", counting)
+    return calls
+
+
+def test_tables_are_not_read_when_a_text_line_is_the_header(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = _count_table_reads(monkeypatch)
+    result = read(statements.layout_b(tmp_path, "b.pdf"))
+    assert calls == []
+    assert result.layout_signature == "date description amount"
+
+
+def test_tables_are_still_read_when_no_text_line_is_a_header(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = _count_table_reads(monkeypatch)
+    path = statements.statement(tmp_path, "headerless.pdf", statements.LAYOUT_C_LINES)
+    document = PdfplumberExtractor().extract(path.name, path.read_bytes())
+    assert calls == [1]
+    assert [page.number for page in document.pages] == [1]
 
 
 def test_pages_are_numbered_from_one(tmp_path: Path) -> None:

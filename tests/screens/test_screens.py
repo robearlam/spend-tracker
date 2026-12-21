@@ -296,6 +296,9 @@ def test_screen(name: str, page: Page, live_app: FastAPI, tmp_path: Path) -> Non
             log_in(page)
         page.goto(DELIVERED[name])
     if name == "import-preview":
+        # The mockup shows a skipped duplicate: the block and its pill must be on the screen.
+        expect(page.get_by_text("Duplicates skipped")).to_be_visible()
+        expect(page.get_by_text("1 duplicate", exact=True)).to_be_visible()
         # The sticky action bar sits at the foot of the viewport: grow the viewport to the page
         # so it ends the page, as in the mockup.
         height = page.evaluate("document.documentElement.scrollHeight")

@@ -58,6 +58,8 @@ DESIGN_NEXT: dict[str, tuple[str, list[DesignLine]]] = {
             (9, 12, "ONLINE MARKETPLACE AU", "$15.00", True),
             (8, 12, "STREAMBOX.COM", "$18.99", False),
             (6, 12, "PAPERBARK HOME STORE", "$129.00", False),
+            # Already in the November statement, so the preview skips it as a duplicate.
+            (2, 11, "STREAMBOX.COM", "$18.99", False),
         ],
     ),
     "statement-2027-01.pdf": (
