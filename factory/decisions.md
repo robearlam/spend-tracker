@@ -346,3 +346,18 @@
 ## T017 QA (RUN-2026-12-21-T017-QA)
 
 - T017 (RUN-2026-12-21-T017-QA): Undo after a category change keeps the category and rule and the card does not return; accepted as a non-blocking spec question — the plan's 'card is back' and 'sweep clears the flag' conflict for that path, the PRD has no Review Undo, and the toast still reverses 'reviewed'. Follow-up: make the toast wording or Undo behaviour match.
+
+## T018 Plan (RUN-2026-12-21-T018-PLAN)
+
+- T018 (RUN-2026-12-21-T018-PLAN): Unusual-amount chip shows the threshold multiple (3), not the actual ratio — PRD AT-054 flags 210.00 against a 50.00 median (4.2x) and expects '3× your usual Groceries spend'; the task says the multiple is shown as a whole number
+- T018 (RUN-2026-12-21-T018-PLAN): Median window is purchases only in the same category dated from 12 calendar months before the transaction up to the day before it, including earlier rows of the same import — PRD says previous 12 months; refunds and repayments are not usual spend
+- T018 (RUN-2026-12-21-T018-PLAN): median() returns a Fraction and amounts stay integer minor units — avoids floats for money while an even-count median can be x.5 hundredths
+- T018 (RUN-2026-12-21-T018-PLAN): has_history adds 3 calendar months to the earliest date clamping to the month end (30 Nov + 3 months = 28 Feb), true when on_date >= that; earliest is over all transaction types in the database including the importing batch — matches AT-058 and the 10 Nov/10 Feb boundary
+- T018 (RUN-2026-12-21-T018-PLAN): New-merchant threshold is NEW_MERCHANT_MIN_MINOR=15000 hundredths for every currency, strictly over, because amounts are always stored in hundredths (JPY too); first means lowest (date, id) among all rows of that merchant name in the database — any earlier row of any type makes it known
+- T018 (RUN-2026-12-21-T018-PLAN): flag_batch returns the count of distinct transactions newly flagged for any reason and stays idempotent by skipping (transaction, code) pairs already flagged — keeps the existing contract and the unique constraint safe
+
+## T018 QA (RUN-2026-12-21-T018-QA)
+
+- T018 (RUN-2026-12-21-T018-QA): Same-day rows are excluded from the unusual-amount median window — the plan and acceptance criteria say earlier than its date and the day before the transaction; the carry-forward finding is a spec question, not a defect, and is non-blocking
+- T018 (RUN-2026-12-21-T018-QA): New-merchant first position counts rows of every type, and the unusual-amount check also runs on the Uncategorised fallback category — both follow the plan (all rows in the database; recorded risk on Other) so these are non-blocking spec questions
+- T018 (RUN-2026-12-21-T018-QA): The 1.0 s wall-clock assertion in test_flag_performance stays — the plan requires it and mirrors the dashboard performance test; flakiness risk is non-blocking
