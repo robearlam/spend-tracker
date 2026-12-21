@@ -22,13 +22,16 @@ from tests.support.html import (
     visible_text,
 )
 from tests.support.site import Site, TxRow
+from tests.support.starter import starter
+
+GROCER_KEYWORD = starter("groceries").keyword  # a shipped starter rule
 
 UNKNOWN = [
     ("2026-11-03", "ACME WIDGETS PTY", "45.00"),
     ("2026-11-05", "GADGET HUT 77", "12.50"),
     ("2026-11-09", "BOLT AND NUT CO", "8.20"),
 ]
-CATEGORISED = ("2026-11-02", "WOOLWORTHS 1234 SYDNEY", "15.10")
+CATEGORISED = ("2026-11-02", f"{GROCER_KEYWORD} 1234 SYDNEY", "15.10")
 
 
 @pytest.fixture
@@ -519,7 +522,7 @@ def test_an_unknown_or_already_reviewed_card_is_not_found(
 ) -> None:
     builders.import_rows([UNKNOWN[0], CATEGORISED])
     [target] = started.review_items()
-    unflagged = next(t for t in started.transactions() if t.description.startswith("WOOLWORTHS"))
+    unflagged = next(t for t in started.transactions() if t.description.startswith(GROCER_KEYWORD))
     assert _post(started, f"/review/{target.id}", {"reviewed": "1"}, htmx=htmx).status_code in (
         200,
         303,

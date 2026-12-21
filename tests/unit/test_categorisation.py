@@ -36,29 +36,32 @@ def _keyword_rule(rule_id: int, value: str, category_id: int) -> LearnedRuleSpec
 @pytest.mark.parametrize(
     ("description", "matches"),
     [
-        ("APPLE.COM/BILL", True),
-        ("APPLE", True),
-        ("PAYMENT TO APPLE SYDNEY", True),
-        ("PINEAPPLE CAFE", False),
-        ("APPLES AND PEARS", False),
-        ("apple.com/bill", True),
-        ("EXAMPLE  APPLE   STORE", True),
-        ("APPLE2 STORE", False),
+        ("ORCHARD.COM/BILL", True),
+        ("ORCHARD", True),
+        ("PAYMENT TO ORCHARD SYDNEY", True),
+        ("PINEORCHARD CAFE", False),
+        ("ORCHARDS AND PEARS", False),
+        ("orchard.com/bill", True),
+        ("EXAMPLE  ORCHARD   STORE", True),
+        ("ORCHARD2 STORE", False),
     ],
 )
 def test_starter_keywords_match_whole_words_only(description: str, matches: bool) -> None:
-    assert matches_starter(_starter("APPLE", SUBSCRIPTIONS), description) is matches
+    assert matches_starter(_starter("ORCHARD", SUBSCRIPTIONS), description) is matches
 
 
 def test_starter_keywords_with_punctuation_match() -> None:
-    assert matches_starter(_starter("DISNEY+", SUBSCRIPTIONS), "DISNEY+ SUBSCRIPTION")
-    assert matches_starter(_starter("MCDONALD'S", EATING), "MCDONALD'S 1234")
-    assert not matches_starter(_starter("MCDONALD'S", EATING), "MCDONALDS 1234")
+    assert matches_starter(_starter("EXAMPLEPLUS+", SUBSCRIPTIONS), "EXAMPLEPLUS+ SUBSCRIPTION")
+    assert matches_starter(_starter("JOE'S DINER", EATING), "JOE'S DINER 1234")
+    assert not matches_starter(_starter("JOE'S DINER", EATING), "JOES DINER 1234")
 
 
 def test_a_starter_rule_sets_the_category_and_says_so() -> None:
     match = categorise(
-        "WOOLWORTHS 1234 SYDNEY", "WOOLWORTHS", [], [_starter("WOOLWORTHS", GROCERIES)]
+        "EXAMPLE GROCER 1234 SYDNEY",
+        "EXAMPLE GROCER",
+        [],
+        [_starter("EXAMPLE GROCER", GROCERIES)],
     )
     assert match is not None
     assert (match.category_id, match.categorised_by) == (GROCERIES, CategorisedBy.STARTER)
@@ -66,21 +69,21 @@ def test_a_starter_rule_sets_the_category_and_says_so() -> None:
 
 def test_no_matching_rule_gives_none() -> None:
     assert (
-        categorise("EXAMPLE CAFE", "EXAMPLE CAFE", [], [_starter("APPLE", SUBSCRIPTIONS)]) is None
+        categorise("EXAMPLE CAFE", "EXAMPLE CAFE", [], [_starter("ORCHARD", SUBSCRIPTIONS)]) is None
     )
 
 
 def test_a_learned_rule_beats_a_longer_starter_rule() -> None:
-    learned = [_keyword_rule(1, "NET", FUN)]
-    starter = [_starter("NETFLIX", SUBSCRIPTIONS)]
-    match = categorise("NETFLIX.COM", "NETFLIX.COM", learned, starter)
+    learned = [_keyword_rule(1, "EXAM", FUN)]
+    starter = [_starter("EXAMPLESTREAM", SUBSCRIPTIONS)]
+    match = categorise("EXAMPLESTREAM.COM", "EXAMPLESTREAM.COM", learned, starter)
     assert match is not None
     assert (match.category_id, match.categorised_by) == (FUN, CategorisedBy.LEARNED)
 
 
 def test_within_the_starter_tier_the_longest_keyword_wins() -> None:
-    starter = [_starter("UBER", TRANSPORT), _starter("UBER EATS", EATING)]
-    match = categorise("UBER EATS HILLTON", "UBER EATS HILLTON", [], starter)
+    starter = [_starter("EXAMPLE RIDES", TRANSPORT), _starter("EXAMPLE RIDES FOOD", EATING)]
+    match = categorise("EXAMPLE RIDES FOOD HILLTON", "EXAMPLE RIDES FOOD HILLTON", [], starter)
     assert match is not None
     assert match.category_id == EATING
 
@@ -128,8 +131,8 @@ def test_learned_rules_ignore_case_and_repeated_spaces() -> None:
 
 
 def test_disabled_starter_rules_are_skipped() -> None:
-    starter = [_starter("NETFLIX", SUBSCRIPTIONS, enabled=False)]
-    assert categorise("NETFLIX.COM", "NETFLIX.COM", [], starter) is None
+    starter = [_starter("EXAMPLESTREAM", SUBSCRIPTIONS, enabled=False)]
+    assert categorise("EXAMPLESTREAM.COM", "EXAMPLESTREAM.COM", [], starter) is None
 
 
 def test_a_repayment_is_never_categorised() -> None:

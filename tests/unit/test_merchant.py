@@ -10,7 +10,7 @@ from spend_tracker.domain.merchant import apply_alias, normalise_merchant
     [
         # The PRD's examples.
         ("SQ *EXAMPLE PROVIDORE HILLTON", "EXAMPLE PROVIDORE"),
-        ("WOOLWORTHS 1234 SYDNEY", "WOOLWORTHS"),
+        ("EXAMPLEGROCER 1234 SYDNEY", "EXAMPLEGROCER"),
         ("PAYPAL *EXAMPLESTREAM 4029357733", "EXAMPLESTREAM"),
         ("SQ *JOES BARBERS HILLTON", "JOES BARBERS"),
         ("SQ *JOES BARBERS NORTHTOWN", "JOES BARBERS"),

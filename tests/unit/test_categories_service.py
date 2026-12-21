@@ -28,6 +28,10 @@ from spend_tracker.domain.errors import (
 from spend_tracker.services import auth, categories, rules
 from spend_tracker.services.session import Session
 from tests.fakes.clock import FakeClock
+from tests.support.starter import starter
+
+SUB = starter("subscriptions")  # a shipped starter rule, taken from the data
+SUB_MERCHANT = f"{SUB.keyword}.COM"
 
 
 @pytest.fixture(autouse=True)
@@ -101,8 +105,8 @@ def _learn(session: Session, clock: FakeClock, merchant: str, category: str) -> 
     session.commit()
 
 
-def _netflix(session: Session) -> str:
-    return rules.load_categoriser(session).assign("NETFLIX.COM", "NETFLIX.COM", "purchase").name
+def _starter_category(session: Session) -> str:
+    return rules.load_categoriser(session).assign(SUB_MERCHANT, SUB_MERCHANT, "purchase").name
 
 
 @pytest.fixture
@@ -203,7 +207,7 @@ def test_an_unknown_category_cannot_be_renamed(db_session: Session) -> None:
 
 def test_a_starter_rule_follows_a_rename(db_session: Session) -> None:
     categories.update_category(db_session, _id(db_session, "Subscriptions"), "Streaming", 4)
-    assert _netflix(db_session) == "Streaming"
+    assert _starter_category(db_session) == "Streaming"
 
 
 def test_a_new_category_with_the_old_default_name_does_not_capture_starter_rules(
@@ -211,7 +215,7 @@ def test_a_new_category_with_the_old_default_name_does_not_capture_starter_rules
 ) -> None:
     categories.update_category(db_session, _id(db_session, "Subscriptions"), "Streaming", 4)
     categories.add_category(db_session, "Subscriptions", None)
-    assert _netflix(db_session) == "Streaming"
+    assert _starter_category(db_session) == "Streaming"
 
 
 # -- delete: the prompt --------------------------------------------------------------------------
@@ -275,17 +279,17 @@ def test_starter_rules_survive_a_later_re_creation_of_the_deleted_name(db_sessio
     categories.delete_category(
         db_session, _id(db_session, "Subscriptions"), _id(db_session, "Shopping")
     )
-    assert _netflix(db_session) == "Shopping"
+    assert _starter_category(db_session) == "Shopping"
     categories.add_category(db_session, "Subscriptions", None)
-    assert _netflix(db_session) == "Shopping"
+    assert _starter_category(db_session) == "Shopping"
 
 
 def test_a_turned_off_starter_rule_stays_off_after_the_move(db_session: Session) -> None:
-    rules.set_starter_enabled(db_session, "netflix", False)
+    rules.set_starter_enabled(db_session, SUB.key, False)
     categories.delete_category(
         db_session, _id(db_session, "Subscriptions"), _id(db_session, "Shopping")
     )
-    setting = db_session.get(StarterRuleSetting, "netflix")
+    setting = db_session.get(StarterRuleSetting, SUB.key)
     assert setting is not None
     assert (setting.enabled, setting.category_id) == (False, _id(db_session, "Shopping"))
 
@@ -347,7 +351,7 @@ def test_a_failure_part_way_leaves_nothing_moved(
     assert kept.category_id == gifts
     assert db_session.scalars(select(LearnedRule.category_id)).all() == [gifts]
     assert db_session.get(Category, gifts) is not None
-    assert db_session.get(StarterRuleSetting, "netflix") is None
+    assert db_session.get(StarterRuleSetting, SUB.key) is None
     assert rules.starter_rule_count(db_session, gifts) > 0
 
 
@@ -416,7 +420,7 @@ def test_nothing_breaks_when_fees_and_interest_is_deleted(db_session: Session) -
         db_session, _id(db_session, "Fees & Interest"), _id(db_session, "Other")
     )
     assert "Fees & Interest" not in _names(db_session)
-    assignment = rules.load_categoriser(db_session).assign("NETFLIX.COM", "NETFLIX.COM", "purchase")
+    assignment = rules.load_categoriser(db_session).assign(SUB_MERCHANT, SUB_MERCHANT, "purchase")
     assert assignment.categorised_by == CategorisedBy.STARTER
     assert rules.list_rules(db_session, search="", source="all", page=1).rows
 

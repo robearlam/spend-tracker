@@ -6,6 +6,9 @@ from spend_tracker.domain.thresholds import DASHBOARD_RECOMMENDATIONS_SHOWN, PHO
 from tests.support.builders import Builders, Row
 from tests.support.html import elements_with_testid, forms_by_action, visible_text
 from tests.support.site import Site
+from tests.support.starter import starter
+
+SUB_MERCHANT = f"{starter('subscriptions').keyword}.COM"  # a shipped starter rule's merchant
 
 STREAMS = {"EXAMPLE STREAM ONE": "Subscriptions", "EXAMPLE STREAM TWO": "Subscriptions"}
 
@@ -18,8 +21,8 @@ def _busy_rows() -> list[Row]:
     ]
     rows += [(f"2026-11-{day:02d}", "EXAMPLE CAFE", "5.50") for day in range(1, 21)]
     rows += [("2026-11-15", "INTEREST CHARGED", "42.18")]
-    rows += [(f"2026-{m:02d}-05", "NETFLIX.COM", "16.99") for m in range(5, 11)]
-    rows += [("2026-11-05", "NETFLIX.COM", "18.99")]
+    rows += [(f"2026-{m:02d}-05", SUB_MERCHANT, "16.99") for m in range(5, 11)]
+    rows += [("2026-11-05", SUB_MERCHANT, "18.99")]
     for month in ("2026-08", "2026-09", "2026-10", "2026-11"):
         rows += [(f"{month}-08", "EXAMPLE STREAM ONE", "13.99")]
         rows += [(f"{month}-11", "EXAMPLE STREAM TWO", "12.00")]

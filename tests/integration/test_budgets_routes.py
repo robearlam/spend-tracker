@@ -15,12 +15,15 @@ from tests.support.html import (
     visible_text,
 )
 from tests.support.site import Site
+from tests.support.starter import starter
+
+GROCER = f"{starter('groceries').keyword} 1234 SYDNEY"  # a shipped starter rule's merchant
 
 HTMX = {"HX-Request": "true"}
 BAD = "Enter an amount greater than zero"
 MONTHS = ["2026-08", "2026-09", "2026-10"]
 ROWS: list[Row] = [
-    *[(f"{month}-10", "WOOLWORTHS 1234 SYDNEY", "700.00") for month in MONTHS],
+    *[(f"{month}-10", GROCER, "700.00") for month in MONTHS],
     *[(f"{month}-12", "EXAMPLE CAFE", "40.00") for month in MONTHS],
 ]
 
@@ -237,7 +240,7 @@ def test_spending_exactly_the_budget_is_not_over_budget(groceries: Site) -> None
 def test_the_card_works_with_less_than_three_months_of_data(
     started: Site, builders: Builders
 ) -> None:
-    builders.import_rows([("2026-10-10", "WOOLWORTHS 1234 SYDNEY", "50.00")])
+    builders.import_rows([("2026-10-10", GROCER, "50.00")])
     started.set_budget("Groceries", "100")
     html = _page(started, "/insights")
     assert "Import at least 3 months of statements for recommendations" in visible_text(html)
@@ -263,7 +266,7 @@ def test_the_dashboard_and_insights_list_the_same_over_budget_categories(
 ) -> None:
     builders.import_rows(
         [
-            ("2026-10-03", "WOOLWORTHS 1234 SYDNEY", "700.00"),
+            ("2026-10-03", GROCER, "700.00"),
             ("2026-10-04", "EXAMPLE DINER", "200.00"),
             ("2026-10-05", "EXAMPLE SHOP", "50.00"),
         ],

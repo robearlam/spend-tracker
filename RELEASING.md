@@ -9,6 +9,19 @@ workflow but never runs it: only the maintainer does.
 - **MINOR** (1.3.0): new features that keep working with existing data.
 - **PATCH** (1.2.1): bug fixes and small improvements only.
 
+## Before you release
+
+Check the repository for names that must not be public. Keep a local file called
+`.hygiene-denylist` in the project root, with one term per line (the real brands, banks and
+people you want kept out). The file is git-ignored: never commit it. Then run:
+
+```
+uv run python scripts/check_repo_hygiene.py
+```
+
+It must print `Repository hygiene: clean`. CI cannot do this check, because the denylist is
+not in the repository; it prints a warning there instead.
+
 ## Running it
 
 1. Open the repository on GitHub and choose **Actions**.

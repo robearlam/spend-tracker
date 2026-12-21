@@ -9,6 +9,11 @@ from spend_tracker.domain.thresholds import RULES_PAGE_SIZE
 from tests.support.builders import Builders
 from tests.support.html import elements_with_testid, form_value, rel_href, visible_text
 from tests.support.site import Site
+from tests.support.starter import first_by_keyword, starter
+
+GROCER = f"{starter('groceries').keyword} 1234 SYDNEY"  # shipped starter rules' merchants
+SUB = starter("subscriptions")
+FIRST = first_by_keyword()
 
 DEFAULT_CATEGORIES = [category.name for category in DEFAULTS]
 
@@ -43,8 +48,8 @@ def test_the_thirteen_categories_are_listed_in_order_with_their_colour_and_count
 ) -> None:
     builders.import_rows(
         [
-            ("2026-11-03", "WOOLWORTHS 1234 SYDNEY", "54.20"),
-            ("2026-11-04", "WOOLWORTHS 1234 SYDNEY", "20.00"),
+            ("2026-11-03", GROCER, "54.20"),
+            ("2026-11-04", GROCER, "20.00"),
             ("2026-11-05", "EXAMPLE CAFE", "5.00"),
             ("2026-11-10", "PAYMENT - THANK YOU", "-500.00"),
         ]
@@ -78,8 +83,8 @@ def test_starter_rules_are_listed_alphabetically_with_their_category(started: Si
     rules = started.rules()
     starters = [rule for rule in rules if rule.source == "Starter"]
     assert [rule.keyword for rule in starters] == sorted(rule.keyword for rule in starters)
-    netflix = next(rule for rule in starters if rule.keyword == "NETFLIX")
-    assert (netflix.category, netflix.matches) == ("Subscriptions", 0)
+    sample = next(rule for rule in starters if rule.keyword == SUB.keyword)
+    assert (sample.category, sample.matches) == ("Subscriptions", 0)
     assert not [rule for rule in rules if rule.source == "Yours"]
 
 
@@ -111,8 +116,8 @@ def test_learned_rules_come_first_newest_first_with_the_newest_highlighted(
 
 
 def test_search_narrows_the_rules_ignoring_case(started: Site) -> None:
-    keywords = _keywords(_page(started, "?q=net"))
-    assert keywords == ["NETFLIX"]
+    keywords = _keywords(_page(started, f"?q={SUB.keyword.lower()}"))
+    assert keywords == [SUB.keyword]
     assert "No rules match" in visible_text(_page(started, "?q=zzzzzz"))
 
 
@@ -123,7 +128,7 @@ def test_the_source_filter_keeps_only_that_source(started: Site, builders: Build
     assert _keywords(_page(started, "?source=yours")) == ["EXAMPLE SHOP"]
     starter_only = _keywords(_page(started, "?source=starter"))
     assert "EXAMPLE SHOP" not in starter_only
-    assert starter_only[0] == "ADOBE"
+    assert starter_only[0] == FIRST.keyword
     assert _keywords(_page(started, "?source=nonsense"))[0] == "EXAMPLE SHOP"
 
 

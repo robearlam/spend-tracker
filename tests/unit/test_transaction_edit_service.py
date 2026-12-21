@@ -10,6 +10,9 @@ from spend_tracker.domain.errors import TransactionNotFoundError, UnknownCategor
 from spend_tracker.services import auth, rules, transactions
 from spend_tracker.services.session import Session
 from tests.fakes.clock import FakeClock
+from tests.support.starter import starter
+
+SUB_MERCHANT = f"{starter('subscriptions').keyword}.COM"  # a shipped starter rule's merchant
 
 
 @pytest.fixture
@@ -182,8 +185,8 @@ def test_an_edited_keyword_makes_a_keyword_rule_that_moves_matching_descriptions
 def test_just_this_once_changes_only_that_transaction(
     db_session: Session, fake_clock: FakeClock, batch_id: int
 ) -> None:
-    edited = _add(db_session, batch_id, "BUNNINGS 0123 NORTHTOWN", "BUNNINGS")
-    sibling = _add(db_session, batch_id, "BUNNINGS 0456 HILLTON", "BUNNINGS")
+    edited = _add(db_session, batch_id, "EXAMPLE HARDWARE 0123 NORTHTOWN", "EXAMPLE HARDWARE")
+    sibling = _add(db_session, batch_id, "EXAMPLE HARDWARE 0456 HILLTON", "EXAMPLE HARDWARE")
 
     result = _save(db_session, fake_clock, edited, "Gifts & Charity", remember=False)
 
@@ -276,9 +279,9 @@ def test_a_missing_transaction_cannot_be_saved(
 def test_the_learned_rule_applies_to_the_next_import_via_the_categoriser(
     db_session: Session, fake_clock: FakeClock, batch_id: int
 ) -> None:
-    found = _add(db_session, batch_id, "NETFLIX.COM", "NETFLIX.COM", category="Subscriptions")
+    found = _add(db_session, batch_id, SUB_MERCHANT, SUB_MERCHANT, category="Subscriptions")
     _save(db_session, fake_clock, found, "Fun & Entertainment")
-    assignment = rules.load_categoriser(db_session).assign("NETFLIX.COM", "NETFLIX.COM", "purchase")
+    assignment = rules.load_categoriser(db_session).assign(SUB_MERCHANT, SUB_MERCHANT, "purchase")
     assert (assignment.name, assignment.categorised_by) == ("Fun & Entertainment", "learned")
 
 

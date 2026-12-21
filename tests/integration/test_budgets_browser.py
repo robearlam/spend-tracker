@@ -11,6 +11,9 @@ from tests.fakes.clock import FakeClock
 from tests.support.browser import log_in_existing
 from tests.support.builders import Builders
 from tests.support.site import Site
+from tests.support.starter import starter
+
+GROCER = f"{starter('groceries').keyword} 1234 SYDNEY"  # a shipped starter rule's merchant
 
 pytestmark = pytest.mark.browser
 
@@ -18,7 +21,7 @@ PHONE_WIDTH = 390
 PHONE_HEIGHT = 900
 MIN_TOUCH_TARGET = 44
 ROWS = [
-    ("2026-11-03", "WOOLWORTHS 1234 SYDNEY", "300.00"),  # Groceries: half of a $600 budget
+    ("2026-11-03", GROCER, "300.00"),  # Groceries: half of a $600 budget
     ("2026-11-04", "EXAMPLE DINER", "240.00"),  # Eating Out: 120% of a $200 budget
 ]
 

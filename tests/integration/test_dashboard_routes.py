@@ -9,6 +9,9 @@ from tests.support.builders import Builders, Row
 from tests.support.html import MINUS, elements_with_testid, link_href, visible_text
 from tests.support.rows import RowSpec, insert_rows
 from tests.support.site import Site
+from tests.support.starter import starter
+
+GROCER = f"{starter('groceries').keyword} 1234 SYDNEY"  # a shipped starter rule's merchant
 
 TWO_MONTHS: list[Row] = [
     ("2026-10-20", "EXAMPLE METRO FUEL", "100.00"),
@@ -282,7 +285,7 @@ def _budget_month(site: Site, builders: Builders, spend: str = "680.00") -> Site
     site.start()
     builders.import_rows(
         [
-            ("2026-11-10", "WOOLWORTHS 1234 SYDNEY", spend),
+            ("2026-11-10", GROCER, spend),
             ("2026-11-12", "EXAMPLE DINER", "20.00"),
         ],
         teach={"EXAMPLE DINER": "Eating Out & Takeaway"},
@@ -392,7 +395,7 @@ def test_a_budgeted_category_with_refunds_beating_purchases_is_on_track(
 
 def test_the_callout_is_hidden_when_nothing_needs_review(site: Site, builders: Builders) -> None:
     site.start()
-    builders.import_rows([("2026-11-03", "WOOLWORTHS 1234 SYDNEY", "15.10")])
+    builders.import_rows([("2026-11-03", GROCER, "15.10")])
 
     html = _page(site)
 
@@ -410,7 +413,7 @@ def test_the_callout_counts_the_transactions_and_links_to_review(
             ("2026-11-03", "ACME WIDGETS PTY", "45.00"),
             ("2026-11-05", "GADGET HUT 77", "12.50"),
             ("2026-11-09", "BOLT AND NUT CO", "8.20"),
-            ("2026-11-02", "WOOLWORTHS 1234 SYDNEY", "15.10"),
+            ("2026-11-02", GROCER, "15.10"),
         ]
     )
 

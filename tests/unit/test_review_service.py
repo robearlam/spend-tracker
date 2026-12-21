@@ -20,10 +20,12 @@ from spend_tracker.services.session import Session
 from tests.fakes.clock import FakeClock
 from tests.fakes.pdf import FakePdfExtractor
 from tests.support import statements
+from tests.support.starter import starter
 
 PDF = b"%PDF-1.7 fake"
+GROCER = f"{starter('groceries').keyword} 1234 SYDNEY"  # a shipped starter rule's merchant
 MIXED = [
-    "2026-11-02  WOOLWORTHS 1234 SYDNEY  15.10",  # starter rule
+    f"2026-11-02  {GROCER}  15.10",  # starter rule
     "2026-11-03  ACME WIDGETS PTY  45.00",  # no rule
     "2026-11-04  EXAMPLE ONLINE MARKETPLACE  -15.00",  # a refund no rule knows
     "2026-11-10  PAYMENT - THANK YOU  -500.00",  # a repayment
