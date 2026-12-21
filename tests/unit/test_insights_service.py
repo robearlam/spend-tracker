@@ -234,8 +234,21 @@ def test_the_picker_ends_where_the_data_ends(seed: Seeder, db_session: Session) 
     assert (earliest.previous, earliest.next) == (None, "2026-11")
 
 
+SUBSCRIPTION_KINDS = {"subscriptions", "price_rise"}
+
+
 def _kinds(report: InsightsReport) -> list[str]:
-    return [str(item.recommendation.kind) for item in report.items]
+    """The kinds of the history rules' recommendations (the subscription rules are tested apart:
+    a merchant billed every month in these data sets is also a recurring payment)."""
+    return [
+        str(item.recommendation.kind)
+        for item in report.items
+        if item.recommendation.kind not in SUBSCRIPTION_KINDS
+    ]
+
+
+def _history(report: InsightsReport) -> list[insights.InsightItem]:
+    return [item for item in report.items if item.recommendation.kind not in SUBSCRIPTION_KINDS]
 
 
 def _seed_creep(seed: Seeder) -> None:
@@ -259,14 +272,13 @@ def test_creep_is_listed_with_its_transactions_and_saving(
 ) -> None:
     _seed_creep(seed)
     report = _report(db_session)
-    [item] = report.items
+    [item] = _history(report)
     recommendation = item.recommendation
     assert recommendation.kind == "creep"
     assert recommendation.saving_minor == 9000 * 12
     assert [each.month for each in item.transactions] == ["2026-11"]
     assert [each.id for each in item.transactions] == list(recommendation.transaction_ids)
     assert [each.name for each in report.above_usual] == ["Eating Out & Takeaway"]
-    assert report.total_saving_minor == recommendation.saving_minor
 
 
 def test_the_merchant_of_a_creeping_category_is_not_also_a_riser(
@@ -300,7 +312,7 @@ def test_a_refund_in_a_riser_is_linked_with_a_negative_amount(
     seed.add("2026-11-04", 1000, "EXAMPLE BOOKSHOP", kind="refund", category="Shopping")
     seed.add("2026-11-05", 4000, "EXAMPLE STATIONERS", category="Shopping")
     report = _report(db_session)
-    [item] = report.items
+    [item] = _history(report)
     assert item.recommendation.kind == "risers"
     assert [each.amount_minor for each in item.transactions] == [17000, -1000]
     assert item.recommendation.saving_minor == 6000 * 12
@@ -335,3 +347,141 @@ def test_the_total_is_the_sum_of_the_ranked_savings(seed: Seeder, db_session: Se
     assert savings == sorted(savings, reverse=True)
     assert report.total_saving_minor == sum(savings)
     assert set(_kinds(report)) == {"creep", "small_purchases"}
+
+
+MONTHS = ("2026-08", "2026-09", "2026-10", "2026-11")
+
+
+def _monthly(
+    seed: Seeder,
+    description: str,
+    amount_minor: int,
+    months: tuple[str, ...] = MONTHS,
+    category: str = "Subscriptions",
+) -> None:
+    for month in months:
+        seed.add(f"{month}-05", amount_minor, description, category=category)
+
+
+def test_the_report_holds_the_audit_the_lines_and_the_totals(
+    seed: Seeder, db_session: Session
+) -> None:
+    _monthly(seed, "EXAMPLE STREAM", 1699)
+    _monthly(seed, "EXAMPLE MUSIC", 1399, category="Fun & Entertainment")
+    report = _report(db_session)
+    assert [
+        (line.merchant, line.monthly_minor, line.annual_minor) for line in report.subscriptions
+    ] == [
+        ("EXAMPLE STREAM", 1699, 20388),
+        ("EXAMPLE MUSIC", 1399, 16788),
+    ]
+    assert report.subscriptions[0].category_name == "Subscriptions"
+    assert report.subscriptions[0].last_date == date(2026, 11, 5)
+    assert (report.subscriptions_monthly_minor, report.subscriptions_annual_minor) == (3098, 37176)
+    [item] = report.items
+    assert item.recommendation.key == "audit"
+    assert [each.id for each in item.transactions] == list(item.recommendation.transaction_ids)
+    assert report.total_saving_minor == 0
+    assert not report.has_saving
+    assert report.price_rises == []
+
+
+def test_a_price_rise_has_a_line_and_marks_the_subscription(
+    seed: Seeder, db_session: Session
+) -> None:
+    _monthly(seed, "EXAMPLE STREAM", 1699, ("2026-05", "2026-06", "2026-07", "2026-08", "2026-09"))
+    _monthly(seed, "EXAMPLE STREAM", 1699, ("2026-10",))
+    _monthly(seed, "EXAMPLE STREAM", 1899, ("2026-11",))
+    report = _report(db_session)
+    [line] = report.price_rises
+    assert (line.merchant, line.month, line.before_minor, line.now_minor) == (
+        "EXAMPLE STREAM",
+        "2026-11",
+        1699,
+        1899,
+    )
+    assert (line.percent, line.extra_per_year_minor) == (12, 2400)
+    assert report.subscriptions[0].rise_percent == 12
+    rise = next(item for item in report.items if item.recommendation.kind == "price_rise")
+    assert rise.recommendation.saving_minor == 2400
+    assert [each.amount_minor for each in rise.transactions] == [1699, 1899]
+    assert report.total_saving_minor == 2400
+
+
+def test_one_month_of_data_shows_the_note_and_no_audit(seed: Seeder, db_session: Session) -> None:
+    seed.add("2026-11-05", 1699, "EXAMPLE STREAM", category="Subscriptions")
+    report = _report(db_session)
+    assert not report.enough_history
+    assert report.items == []
+    assert report.subscriptions == []
+
+
+def test_the_subscription_rules_run_without_enough_history_when_three_charges_exist(
+    seed: Seeder, db_session: Session
+) -> None:
+    _monthly(seed, "EXAMPLE STREAM", 1699, ("2026-09", "2026-10", "2026-11"))
+    seed.add("2026-11-09", 100, "EXAMPLE SHOP")
+    report = _report(db_session)
+    assert report.enough_history
+    assert [line.merchant for line in report.subscriptions] == ["EXAMPLE STREAM"]
+
+
+def test_a_stopped_subscription_is_not_listed_in_the_later_month(
+    seed: Seeder, db_session: Session
+) -> None:
+    _monthly(seed, "EXAMPLE STREAM", 1699, ("2026-08", "2026-09", "2026-10"))
+    seed.add("2026-11-09", 100, "EXAMPLE SHOP")
+    assert _report(db_session).subscriptions == []
+    assert [line.merchant for line in _report(db_session, "2026-10").subscriptions] == [
+        "EXAMPLE STREAM"
+    ]
+
+
+def test_a_new_subscription_in_a_callout_category_has_no_separate_entry(
+    seed: Seeder, db_session: Session
+) -> None:
+    months = ("2026-09", "2026-10", "2026-11")
+    _monthly(seed, "EXAMPLE STREAM", 1699, months)
+    _monthly(seed, "EXAMPLE MUSIC", 1399, months)
+    report = _report(db_session)
+    category_id = db_session.scalars(
+        select(Category.id).where(Category.name == "Subscriptions")
+    ).one()
+    keys = sorted(item.recommendation.key for item in report.items)
+    assert keys == sorted(["audit", f"category:{category_id}"])
+    assert all(line.is_new for line in report.subscriptions)
+
+
+def test_a_new_subscription_in_a_category_of_its_own_gets_an_entry(
+    seed: Seeder, db_session: Session
+) -> None:
+    _monthly(seed, "EXAMPLE STREAM", 1699, ("2026-09", "2026-10", "2026-11"))
+    seed.add("2026-08-02", 100, "EXAMPLE SHOP")
+    report = _report(db_session)
+    keys = sorted(item.recommendation.key for item in report.items)
+    assert keys == ["audit", "new:EXAMPLE STREAM"]
+    assert report.total_saving_minor == 20388
+
+
+def test_candidate_charges_cover_only_merchants_billed_in_the_month(
+    seed: Seeder, db_session: Session
+) -> None:
+    seed.add("2026-10-05", 1000, "EXAMPLE STREAM")
+    seed.add("2026-11-05", 1000, "EXAMPLE STREAM")
+    seed.add("2026-10-06", 2000, "EXAMPLE GONE")
+    seed.add("2026-11-07", 500, "EXAMPLE REFUNDED", kind="refund")
+    rows = queries.recurring_candidate_charges(
+        db_session, date(2026, 10, 1), date(2026, 12, 1), date(2026, 11, 1)
+    )
+    assert [(row.merchant, row.date.day) for row in rows] == [
+        ("EXAMPLE STREAM", 5),
+        ("EXAMPLE STREAM", 5),
+    ]
+
+
+def test_first_purchase_dates_look_at_all_history(seed: Seeder, db_session: Session) -> None:
+    seed.add("2024-03-09", 1000, "EXAMPLE STREAM")
+    seed.add("2026-11-05", 1000, "EXAMPLE STREAM")
+    seed.add("2026-10-05", 1000, "EXAMPLE GONE")
+    dates = queries.first_purchase_dates(db_session, date(2026, 11, 1), date(2026, 12, 1))
+    assert dates == {"EXAMPLE STREAM": date(2024, 3, 9)}

@@ -1,6 +1,7 @@
 """The Insights page: ranked recommendations for one month.
 
-Rules that need no history (fees and interest) always run; rules that compare with earlier months
+Rules that need no history (fees and interest, and the subscriptions rules, which fire only on real
+charges) always run; rules that compare with earlier months
 run only when the selected month has at least ``INSIGHTS_MIN_MONTHS`` calendar months of data up to
 and including it. Reads only, so nothing here commits. Logs hold counts, never descriptions.
 """
@@ -29,14 +30,28 @@ from spend_tracker.domain.insights import (
     enough_history,
     fees_recommendation,
     frequent_small_purchases,
+    price_rise_recommendation,
     rank,
     riser_recommendation,
     small_purchases_recommendation,
+    subscriptions_recommendations,
     total_saving,
 )
 from spend_tracker.domain.months import clamp_month, month_bounds, month_of, shift_month
+from spend_tracker.domain.recurring import (
+    Charge,
+    PriceRise,
+    Subscription,
+    find_price_rise,
+    find_subscription,
+)
 from spend_tracker.domain.reports import average_window
-from spend_tracker.domain.thresholds import FEE_KEYWORDS, FEES_WINDOW_MONTHS
+from spend_tracker.domain.thresholds import (
+    FEE_KEYWORDS,
+    FEES_WINDOW_MONTHS,
+    PRICE_RISE_WINDOW_MONTHS,
+    SUBSCRIPTION_WINDOW_MONTHS,
+)
 from spend_tracker.domain.transaction_type import TransactionType
 from spend_tracker.services.transactions import MonthPicker
 
@@ -77,6 +92,32 @@ class AboveUsual:
 
 
 @dataclass(frozen=True, slots=True)
+class SubscriptionLine:
+    """A recurring payment, as a row of the "Recurring payments" card."""
+
+    merchant: str
+    category_name: str
+    colour_index: int
+    last_date: dt.date
+    monthly_minor: int
+    annual_minor: int
+    is_new: bool
+    rise_percent: int | None  # the whole-percent price rise inside the last 12 months, if any
+
+
+@dataclass(frozen=True, slots=True)
+class PriceRiseLine:
+    """A price rise, as a row of the "Price rises" card."""
+
+    merchant: str
+    month: str  # the month of the higher charge
+    before_minor: int
+    now_minor: int
+    percent: int
+    extra_per_year_minor: int
+
+
+@dataclass(frozen=True, slots=True)
 class InsightsReport:
     has_any_transactions: bool
     month: str | None
@@ -86,6 +127,10 @@ class InsightsReport:
     months_of_data: int
     enough_history: bool
     above_usual: list[AboveUsual]  # the creep categories, for the "Above your usual" card
+    subscriptions: list[SubscriptionLine]  # biggest monthly cost first
+    subscriptions_monthly_minor: int
+    subscriptions_annual_minor: int
+    price_rises: list[PriceRiseLine]  # newest first
 
     @property
     def has_saving(self) -> bool:
@@ -103,6 +148,10 @@ def _empty_report() -> InsightsReport:
         months_of_data=0,
         enough_history=False,
         above_usual=[],
+        subscriptions=[],
+        subscriptions_monthly_minor=0,
+        subscriptions_annual_minor=0,
+        price_rises=[],
     )
 
 
@@ -247,6 +296,98 @@ def _history_items(
     return items, above_usual
 
 
+def _linked_charge(charge: Charge) -> LinkedTransaction:
+    return LinkedTransaction(
+        charge.id, charge.date, charge.description, charge.amount_minor, month_of(charge.date)
+    )
+
+
+def _subscription_items(
+    session: Session, selected: str
+) -> tuple[list[InsightItem], list[SubscriptionLine], list[PriceRiseLine]]:
+    """The subscriptions audit, call-outs, new notes and price rises for ``selected``, with the
+    rows of the two cards. They run whatever the history, since they only fire on real charges."""
+    selected_first, after = month_bounds(selected)
+    first, _ = month_bounds(
+        shift_month(selected, -(PRICE_RISE_WINDOW_MONTHS - 1 + 2 * SUBSCRIPTION_WINDOW_MONTHS))
+    )
+    rows = queries.recurring_candidate_charges(session, first, after, selected_first)
+    first_dates = queries.first_purchase_dates(session, selected_first, after)
+
+    by_merchant: dict[str, list[Charge]] = {}
+    for row in rows:
+        by_merchant.setdefault(row.merchant, []).append(
+            Charge(row.id, row.date, row.description, row.amount_minor, row.category_id)
+        )
+    charge_by_id = {charge.id: charge for each in by_merchant.values() for charge in each}
+
+    subscriptions: list[Subscription] = []
+    rises: list[PriceRise] = []
+    for merchant in sorted(by_merchant):
+        charges = by_merchant[merchant]
+        sub = find_subscription(merchant, charges, selected, first_dates[merchant])
+        if sub is not None:
+            subscriptions.append(sub)
+        rise = find_price_rise(merchant, charges, selected)
+        if rise is not None:
+            rises.append(rise)
+
+    categories = {
+        int(row[0]): (str(row[1]), int(row[2]))
+        for row in session.execute(select(Category.id, Category.name, Category.colour_index))
+    }
+    other_ids = set(session.scalars(select(Category.id).where(Category.is_other.is_(True))))
+
+    recommendations = subscriptions_recommendations(
+        subscriptions, {key: value[0] for key, value in categories.items()}, other_ids
+    )
+    recommendations += [price_rise_recommendation(rise) for rise in rises]
+    items = [
+        InsightItem(
+            recommendation,
+            [
+                _linked_charge(charge_by_id[charge_id])
+                for charge_id in recommendation.transaction_ids
+            ],
+        )
+        for recommendation in recommendations
+    ]
+
+    rise_percent = {rise.merchant: rise.percent for rise in rises}
+    lines = [
+        SubscriptionLine(
+            merchant=sub.merchant,
+            category_name=categories[sub.category_id][0],
+            colour_index=categories[sub.category_id][1],
+            last_date=sub.last_date,
+            monthly_minor=sub.monthly_minor,
+            annual_minor=sub.annual_minor,
+            is_new=sub.is_new,
+            rise_percent=rise_percent.get(sub.merchant),
+        )
+        for sub in sorted(subscriptions, key=lambda each: (-each.monthly_minor, each.merchant))
+        if sub.category_id in categories
+    ]
+    rise_lines = [
+        PriceRiseLine(
+            merchant=rise.merchant,
+            month=rise.month,
+            before_minor=rise.before_minor,
+            now_minor=rise.now_minor,
+            percent=rise.percent,
+            extra_per_year_minor=rise.increase_minor * 12,
+        )
+        for rise in sorted(rises, key=lambda each: (each.month, each.merchant), reverse=True)
+    ]
+    logger.debug(
+        "Subscription rules: %d recurring, %d price rises, %d items",
+        len(subscriptions),
+        len(rises),
+        len(items),
+    )
+    return items, lines, rise_lines
+
+
 def insights_for_month(session: Session, month: str | None) -> InsightsReport:
     """The recommendations for ``month`` (the latest month with data by default).
 
@@ -276,7 +417,11 @@ def insights_for_month(session: Session, month: str | None) -> InsightsReport:
     if ready:
         history_items, above_usual = _history_items(session, selected, first_month)
         items.extend(history_items)
-        # Rules that need subscriptions and budgets (T022, T023) are added here.
+        # The budgets rules (T023) are added here.
+    subscription_items, subscription_lines, price_rise_lines = _subscription_items(
+        session, selected
+    )
+    items.extend(subscription_items)
 
     by_key = {(item.recommendation.kind, item.recommendation.key): item for item in items}
     ranked = [by_key[(each.kind, each.key)] for each in rank(item.recommendation for item in items)]
@@ -290,4 +435,8 @@ def insights_for_month(session: Session, month: str | None) -> InsightsReport:
         months_of_data=months_of_data,
         enough_history=ready,
         above_usual=above_usual,
+        subscriptions=subscription_lines,
+        subscriptions_monthly_minor=sum(line.monthly_minor for line in subscription_lines),
+        subscriptions_annual_minor=sum(line.annual_minor for line in subscription_lines),
+        price_rises=price_rise_lines,
     )

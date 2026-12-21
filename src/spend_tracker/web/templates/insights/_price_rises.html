@@ -1,0 +1,28 @@
+{#- The "Price rises in the last 12 months" card. `report.price_rises`, `panel`, `currency` come
+    from the page. A column header shows from 768 px; on a phone the month and the two prices sit
+    under the merchant and the extra yearly cost under the percent. -#}
+{% set columns = "md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)]" %}
+<section class="{{ panel }}" aria-labelledby="price-rises-heading">
+  <div class="mb-4"><h2 id="price-rises-heading" class="text-md font-bold">Price rises in the last 12 months</h2></div>
+  {% if not report.price_rises %}
+  <p data-testid="price-rises-empty" class="text-ui-muted">No price rises in the last 12 months.</p>
+  {% else %}
+  <div class="grid gap-x-4 border-b border-ui-border px-2 py-2 text-xs font-semibold uppercase tracking-[.04em] text-ui-muted max-md:hidden {{ columns }}">
+    <span>Merchant</span><span>When</span><span class="text-right">Before</span><span class="text-right">Now</span><span class="text-center">Change</span><span class="text-right">Extra per year</span>
+  </div>
+  <ul class="flex flex-col">
+    {% for each in report.price_rises %}
+    <li data-testid="price-rise-row" class="grid items-center gap-x-4 gap-y-1 border-b border-ui-border px-2 py-3 max-md:grid-cols-[minmax(0,1fr)_auto] {{ columns }}">
+      <span class="break-words font-mono text-sm font-medium max-md:col-start-1 max-md:row-start-1">{{ each.merchant }}</span>
+      <span class="flex flex-wrap items-baseline gap-x-2 text-ui-muted max-md:col-start-1 max-md:row-start-2 max-md:text-sm md:contents">
+        <span>{{ each.month | month_label }}<span class="md:hidden"> &middot;</span></span>
+        <span class="tabular-nums md:text-right">{{ each.before_minor | money(currency) }}<span class="md:hidden"> &rarr;</span></span>
+        <span class="tabular-nums md:text-right md:font-semibold md:text-ui-text">{{ each.now_minor | money(currency) }}</span>
+      </span>
+      <span class="whitespace-nowrap justify-self-end rounded-full bg-ui-warning-soft px-2 py-0.5 text-xs font-semibold text-ui-warning max-md:col-start-2 max-md:row-start-1 md:justify-self-center"><span aria-hidden="true">&#9650;</span> {{ each.percent }}%</span>
+      <span class="font-semibold tabular-nums md:text-right max-md:col-start-2 max-md:row-start-2 max-md:text-right max-md:text-sm">+{{ each.extra_per_year_minor | money(currency) }}<span class="md:hidden">/yr</span></span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>

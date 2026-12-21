@@ -412,3 +412,18 @@
 ## T021 QA (RUN-2026-12-21-T021-QA)
 
 - T021 (RUN-2026-12-21-T021-QA): Small purchases inside a creeping category can both count in the total saving; accepted for now — the task scopes the double-count skip to risers (plan decision 7, recorded risk), AT-070 checks only order and sum consistency; revisit in T022 ranking.
+
+## T022 Plan (RUN-2026-12-21-T022-PLAN)
+
+- T022 (RUN-2026-12-21-T022-PLAN): Subscription similarity is a cent-rounded 10% band above the lowest amount, not T019's similar_amount — the task's boundary (18.69 inside, 18.70 outside 16.99) only holds that way
+- T022 (RUN-2026-12-21-T022-PLAN): A merchant's charge for a month is its largest purchase that month; refunds and repayments ignored — stops a refund or double charge distorting the monthly cost
+- T022 (RUN-2026-12-21-T022-PLAN): A recurring payment must also be charged in the selected month and its cost is that month's charge — stopped subscriptions are not current costs, and a raised price shows the real cost
+- T022 (RUN-2026-12-21-T022-PLAN): Audit, call-outs, new notes and price rises run regardless of enough_history — the task says they apply from the first month possible
+- T022 (RUN-2026-12-21-T022-PLAN): Audit, category call-out and New this quarter are separate recommendation entries; only the audit has no saving, and a new subscription inside a call-out gets no second entry; Other is never called out — nothing counted twice
+- T022 (RUN-2026-12-21-T022-PLAN): Recurring and Price rises cards are not recommendation elements (like Above your usual); subscription-row lives in the Recurring card for T024; dismiss test stays pending — avoids duplicate entries in the ranked list
+- T022 (RUN-2026-12-21-T022-PLAN): Candidate query covers 19 months for merchants billed in the selected month — enough to see the recurring run before the oldest allowed rise without loading all history
+- T022 (RUN-2026-12-21-T022-PLAN): Price rise needs a prior recurring run, takes the newest rise in the 12 months, requires the selected month still above the old level, increase = new minus old — one entry per merchant
+
+## T022 Build (RUN-2026-12-21-T022-BUILD)
+
+- T022 (RUN-2026-12-21-T022-BUILD): Existing history-rule unit and integration tests now filter out subscription and price rise entries, and the insights screens seed six monthly payments — a merchant billed every month with a jump is now correctly a recurring payment with a price rise, so the old data sets legitimately gain those entries; acceptance assertions untouched.

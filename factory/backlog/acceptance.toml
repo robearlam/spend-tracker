@@ -502,7 +502,7 @@ task = "T021"
 id = "AT-062"
 title = "F7: subscriptions audit lists recurring payments with totals"
 path = "tests/acceptance/test_f07_insights.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T022"
 
@@ -510,7 +510,7 @@ task = "T022"
 id = "AT-063"
 title = "F7: several recurring payments in one category are called out"
 path = "tests/acceptance/test_f07_insights.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T022"
 
@@ -518,7 +518,7 @@ task = "T022"
 id = "AT-064"
 title = "F7: price rise on a recurring payment"
 path = "tests/acceptance/test_f07_insights.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T022"
 
@@ -566,7 +566,7 @@ task = "T023"
 id = "AT-070"
 title = "F7: recommendations are ranked by annual saving with a total"
 path = "tests/acceptance/test_f07_insights.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T022"
 

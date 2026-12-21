@@ -87,6 +87,83 @@ def month_spending(session: Session, first: dt.date, after: dt.date) -> list[Spe
     ]
 
 
+@dataclass(frozen=True, slots=True)
+class ChargeRow:
+    id: int
+    date: dt.date
+    description: str  # the printed (original) description
+    amount_minor: int
+    category_id: int
+    merchant: str
+
+
+def recurring_candidate_charges(
+    session: Session, first: dt.date, after: dt.date, selected_first: dt.date
+) -> list[ChargeRow]:
+    """Purchases in ``[first, after)`` of the merchants that have a purchase in the month that
+    starts at ``selected_first`` (and ends at ``after``), oldest first."""
+    billed_in_month = (
+        select(Transaction.merchant)
+        .where(
+            and_(Transaction.date >= selected_first, Transaction.date < after),
+            Transaction.type == TransactionType.PURCHASE,
+        )
+        .distinct()
+    )
+    rows = session.execute(
+        select(
+            Transaction.id,
+            Transaction.date,
+            Transaction.original_description,
+            Transaction.amount_minor,
+            Transaction.category_id,
+            Transaction.merchant,
+        )
+        .where(
+            and_(Transaction.date >= first, Transaction.date < after),
+            Transaction.type == TransactionType.PURCHASE,
+            Transaction.merchant.in_(billed_in_month),
+        )
+        .order_by(Transaction.date, Transaction.id)
+    )
+    return [
+        ChargeRow(
+            id=int(row[0]),
+            date=row[1],
+            description=str(row[2]),
+            amount_minor=int(row[3]),
+            category_id=int(row[4]),
+            merchant=str(row[5]),
+        )
+        for row in rows
+    ]
+
+
+def first_purchase_dates(
+    session: Session, selected_first: dt.date, after: dt.date
+) -> dict[str, dt.date]:
+    """Each merchant's first purchase date (over all history up to ``after``), for the merchants
+    with a purchase in the month ``[selected_first, after)``."""
+    billed_in_month = (
+        select(Transaction.merchant)
+        .where(
+            and_(Transaction.date >= selected_first, Transaction.date < after),
+            Transaction.type == TransactionType.PURCHASE,
+        )
+        .distinct()
+    )
+    rows = session.execute(
+        select(Transaction.merchant, func.min(Transaction.date))
+        .where(
+            Transaction.date < after,
+            Transaction.type == TransactionType.PURCHASE,
+            Transaction.merchant.in_(billed_in_month),
+        )
+        .group_by(Transaction.merchant)
+    )
+    return {str(row[0]): row[1] for row in rows}
+
+
 def months_with_data_until(session: Session, after: dt.date) -> int:
     """How many distinct calendar months before ``after`` (exclusive) hold a transaction."""
     month = func.strftime("%Y-%m", Transaction.date)

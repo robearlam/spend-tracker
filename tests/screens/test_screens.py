@@ -85,6 +85,14 @@ NEEDS_BARBER = {"transaction-edit", "categories"}
 # Screens that show the Insights page: the history plus an interest charge (date, text, amount).
 NEEDS_FEES = {"insights", "insights-phone"}
 INTEREST_CHARGE = ("2026-11-26", "INTEREST CHARGED", "42.18")
+RECURRING_CATEGORIES = {
+    "HILLTOP MOBILE": "Bills & Utilities",
+    "FITLIFE GYM": "Health & Personal Care",
+    "DAILY NEWS DIGITAL": "Subscriptions",
+    "BRIGHTBOOKS ONLINE": "Subscriptions",
+    "TUNEWAVE MUSIC": "Subscriptions",
+    "CLOUDVAULT STORAGE": "Subscriptions",
+}
 
 # Screens still to build: mockup name -> the feature that delivers it.
 PENDING: dict[str, str] = {}
@@ -148,13 +156,32 @@ def _seed_flags(live_app: FastAPI, tmp_path: Path) -> None:
 
 
 def _seed_fees(live_app: FastAPI, tmp_path: Path) -> None:
-    """The history, plus an interest charge in November, so the Insights page has a card."""
+    """The history, plus an interest charge in November and six monthly payments, so the
+    Insights page has a recommendation and its recurring and price rise cards have rows."""
     site = Site(TestClient(live_app), _no_app_factory, FakeClock(), tmp_path / "data")
     directory = tmp_path / "seed"
     directory.mkdir()
     builders = Builders(site, directory)
     builders.seed_design_dataset()
     builders.import_rows([INTEREST_CHARGE])
+    builders.import_rows(_recurring_payments(), teach=RECURRING_CATEGORIES)
+
+
+def _recurring_payments() -> list[tuple[str, str, str]]:
+    """Six payments billed every month from May to November 2026; two went up in price."""
+    prices = {
+        "HILLTOP MOBILE": [("65.00", 7)] * 7,
+        "FITLIFE GYM": [("54.90", 5)] * 3 + [("59.90", 5)] * 4,
+        "DAILY NEWS DIGITAL": [("28.00", 21)] * 7,
+        "BRIGHTBOOKS ONLINE": [("16.99", 8)] * 6 + [("18.99", 8)],
+        "TUNEWAVE MUSIC": [("13.99", 12)] * 7,
+        "CLOUDVAULT STORAGE": [("4.49", 15)] * 7,
+    }
+    return [
+        (f"2026-{month:02d}-{day:02d}", merchant, amount)
+        for merchant, series in prices.items()
+        for month, (amount, day) in zip(range(5, 12), series, strict=True)
+    ]
 
 
 def _seed_busy_month(live_app: FastAPI, tmp_path: Path) -> None:

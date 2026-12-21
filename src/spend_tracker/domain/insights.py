@@ -8,9 +8,10 @@ currency (``{name}`` in full, ``{name:compact}`` without cents when the amount i
 
 import datetime as dt
 import enum
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
+from spend_tracker.domain.recurring import PriceRise, Subscription
 from spend_tracker.domain.reports import divide_rounded
 from spend_tracker.domain.thresholds import (
     CREEP_MIN_MINOR,
@@ -31,8 +32,8 @@ _GENERAL_TIP = "Paying on time and staying under your limit avoids these charges
 
 
 class InsightKind(enum.StrEnum):
-    """The seven rules. ``fees``, ``creep``, ``small_purchases`` and ``risers`` are produced so
-    far; the rest arrive with later tasks."""
+    """The seven rules. Every one but ``budgets`` is produced so far; that arrives with a later
+    task."""
 
     CREEP = "creep"
     SUBSCRIPTIONS = "subscriptions"
@@ -253,6 +254,105 @@ def riser_recommendation(found: AboveAverage, transaction_ids: Sequence[int]) ->
         ),
         saving_minor=found.excess_minor * 12,
         transaction_ids=tuple(transaction_ids),
+    )
+
+
+def _plural(count: int, singular: str, plural: str) -> str:
+    return singular if count == 1 else plural
+
+
+def subscriptions_recommendations(
+    subscriptions: Sequence[Subscription],
+    category_names: Mapping[int, str],
+    other_ids: Collection[int],
+) -> list[Recommendation]:
+    """The subscriptions audit (no saving), a call-out for each category with two or more
+    recurring payments (never "Other"), and a note for each new subscription that is not already
+    inside a call-out. Savings are annual costs, so nothing is counted twice."""
+    if not subscriptions:
+        return []
+    ordered = sorted(subscriptions, key=lambda sub: sub.merchant)
+    count = len(ordered)
+    monthly = sum(sub.monthly_minor for sub in ordered)
+    annual = sum(sub.annual_minor for sub in ordered)
+    names = ", ".join(_literal(sub.merchant) for sub in ordered)
+    found = [
+        Recommendation(
+            kind=InsightKind.SUBSCRIPTIONS,
+            key="audit",
+            title=(
+                f"{count} recurring {_plural(count, 'payment costs', 'payments cost')} "
+                "{monthly}/month"
+            ),
+            detail=f"{{annual}}/year in total \u00b7 {names}",
+            amounts=(("monthly", monthly), ("annual", annual)),
+            saving_minor=None,
+            transaction_ids=tuple(sub.latest.id for sub in ordered),
+        )
+    ]
+
+    by_category: dict[int, list[Subscription]] = {}
+    for sub in ordered:
+        if sub.category_id in category_names and sub.category_id not in other_ids:
+            by_category.setdefault(sub.category_id, []).append(sub)
+    called_out: set[int] = set()
+    for category_id in sorted(by_category):
+        each = by_category[category_id]
+        if len(each) < 2:
+            continue
+        called_out.add(category_id)
+        category_monthly = sum(sub.monthly_minor for sub in each)
+        category_annual = sum(sub.annual_minor for sub in each)
+        found.append(
+            Recommendation(
+                kind=InsightKind.SUBSCRIPTIONS,
+                key=f"category:{category_id}",
+                title=(
+                    f"You have {len(each)} recurring payments in "
+                    f"{_literal(category_names[category_id])} costing {{annual}}/year"
+                ),
+                detail=(
+                    "{monthly}/month in total \u00b7 "
+                    + ", ".join(_literal(s.merchant) for s in each)
+                ),
+                amounts=(("monthly", category_monthly), ("annual", category_annual)),
+                saving_minor=category_annual,
+                transaction_ids=tuple(sub.latest.id for sub in each),
+            )
+        )
+
+    for sub in ordered:
+        if not sub.is_new or sub.category_id in called_out:
+            continue
+        found.append(
+            Recommendation(
+                kind=InsightKind.SUBSCRIPTIONS,
+                key=f"new:{sub.merchant}",
+                title=f"{_literal(sub.merchant)} is new this quarter: {{monthly}}/month",
+                detail="Cancelling it would save {annual}/year",
+                amounts=(("monthly", sub.monthly_minor), ("annual", sub.annual_minor)),
+                saving_minor=sub.annual_minor,
+                transaction_ids=(sub.latest.id,),
+            )
+        )
+    return found
+
+
+def price_rise_recommendation(rise: PriceRise) -> Recommendation:
+    saving = rise.increase_minor * 12
+    return Recommendation(
+        kind=InsightKind.PRICE_RISE,
+        key=rise.merchant,
+        title=f"{_literal(rise.merchant)} went up {{increase}}/month",
+        detail="{before} to {now} a month",
+        amounts=(
+            ("increase", rise.increase_minor),
+            ("before", rise.before_minor),
+            ("now", rise.now_minor),
+            ("saving", saving),
+        ),
+        saving_minor=saving,
+        transaction_ids=tuple(charge.id for charge in rise.charges),
     )
 
 
