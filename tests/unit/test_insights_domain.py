@@ -178,7 +178,10 @@ def _text(recommendation: Recommendation) -> str:
 
 def test_the_audit_has_no_saving_and_adds_the_prd_totals() -> None:
     [audit] = subscriptions_recommendations(
-        [_sub("NETFLIX", 1699, category=2), _sub("SPOTIFY", 1399, category=3, charge_id=2)],
+        [
+            _sub("EXAMPLE FILMS", 1699, category=2),
+            _sub("EXAMPLE TUNES", 1399, category=3, charge_id=2),
+        ],
         CATEGORIES,
         {3},
     )
@@ -186,12 +189,13 @@ def test_the_audit_has_no_saving_and_adds_the_prd_totals() -> None:
     assert audit.saving_minor is None
     assert audit.transaction_ids == (1, 2)
     assert _text(audit) == (
-        "2 recurring payments cost $30.98/month | $371.76/year in total \u00b7 NETFLIX, SPOTIFY"
+        "2 recurring payments cost $30.98/month | $371.76/year in total"
+        " \u00b7 EXAMPLE FILMS, EXAMPLE TUNES"
     )
 
 
 def test_one_recurring_payment_reads_in_the_singular() -> None:
-    [audit] = subscriptions_recommendations([_sub("NETFLIX", 1699)], CATEGORIES, {3})
+    [audit] = subscriptions_recommendations([_sub("EXAMPLE FILMS", 1699)], CATEGORIES, {3})
     assert _text(audit).startswith("1 recurring payment costs $16.99/month")
 
 
@@ -201,7 +205,7 @@ def test_no_subscriptions_give_nothing() -> None:
 
 def test_three_recurring_payments_in_a_category_are_called_out_with_their_annual_cost() -> None:
     subs = [
-        _sub("NETFLIX", 1699, charge_id=1),
+        _sub("EXAMPLE FILMS", 1699, charge_id=1),
         _sub("STREAM ONE", 1399, charge_id=2),
         _sub("STREAM TWO", 1200, charge_id=3),
     ]
@@ -215,7 +219,10 @@ def test_three_recurring_payments_in_a_category_are_called_out_with_their_annual
 
 def test_one_recurring_payment_in_a_category_is_not_called_out() -> None:
     found = subscriptions_recommendations(
-        [_sub("NETFLIX", 1699, category=1), _sub("GROCER BOX", 3000, category=2, charge_id=2)],
+        [
+            _sub("EXAMPLE FILMS", 1699, category=1),
+            _sub("GROCER BOX", 3000, category=2, charge_id=2),
+        ],
         CATEGORIES,
         {3},
     )
@@ -249,7 +256,7 @@ def test_braces_in_a_merchant_name_show_unchanged() -> None:
     assert "{ODD}" in _text(audit)
 
 
-def _rise(merchant: str = "NETFLIX") -> PriceRise:
+def _rise(merchant: str = "EXAMPLE FILMS") -> PriceRise:
     before = Charge(1, DAY, merchant, 1699, 1)
     after = Charge(2, DAY, merchant, 1899, 1)
     return PriceRise(merchant, "2026-11", 1699, 1899, 200, 12, (before, after))
@@ -260,12 +267,12 @@ def test_a_price_rise_saves_twelve_times_the_increase() -> None:
     assert recommendation.kind == InsightKind.PRICE_RISE
     assert recommendation.saving_minor == 2400
     assert recommendation.transaction_ids == (1, 2)
-    assert _text(recommendation) == "NETFLIX went up $2.00/month | $16.99 to $18.99 a month"
+    assert _text(recommendation) == "EXAMPLE FILMS went up $2.00/month | $16.99 to $18.99 a month"
 
 
 def test_a_mixed_list_is_ranked_by_saving_with_the_audit_last_and_a_matching_total() -> None:
     subs = [
-        _sub("NETFLIX", 1699, charge_id=1),
+        _sub("EXAMPLE FILMS", 1699, charge_id=1),
         _sub("STREAM ONE", 1399, charge_id=2),
     ]
     items = [

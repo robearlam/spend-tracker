@@ -17,6 +17,9 @@ from spend_tracker.domain.merchant import apply_alias
 from spend_tracker.services import auth, merchants, rules, transactions
 from spend_tracker.services.session import Session
 from tests.fakes.clock import FakeClock
+from tests.support.starter import starter
+
+SUB_MERCHANT = f"{starter('subscriptions').keyword}.COM"  # a shipped starter rule's merchant
 
 
 @pytest.fixture
@@ -221,10 +224,10 @@ def test_a_purchase_becoming_a_repayment_leaves_spend_and_goes_to_other(
 def test_a_repayment_becoming_a_purchase_is_categorised_by_the_rules(
     db_session: Session, fake_clock: FakeClock, batch_id: int
 ) -> None:
-    found = _add(db_session, batch_id, "NETFLIX.COM", "NETFLIX.COM", kind="repayment")
+    found = _add(db_session, batch_id, SUB_MERCHANT, SUB_MERCHANT, kind="repayment")
     assert _spend(db_session) == 0
 
-    _save(db_session, fake_clock, found, _details(kind="purchase", merchant="NETFLIX.COM"))
+    _save(db_session, fake_clock, found, _details(kind="purchase", merchant=SUB_MERCHANT))
 
     row = _row(db_session, found)
     assert _spend(db_session) == 1800

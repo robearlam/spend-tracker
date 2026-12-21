@@ -11,6 +11,7 @@ from tests.fakes.clock import FakeClock
 from tests.support.browser import log_in_existing
 from tests.support.builders import Builders
 from tests.support.site import Site
+from tests.support.starter import starter
 
 pytestmark = pytest.mark.browser
 
@@ -161,8 +162,9 @@ def test_the_categories_page_fits_a_phone_and_search_filters_the_rules(
 
     page.get_by_label("Source").select_option("starter")
     page.wait_for_url("**/categories?*source=starter*")
-    page.get_by_label("Search keywords").fill("netflix")
+    keyword = starter("subscriptions").keyword  # a shipped starter rule, taken from the data
+    page.get_by_label("Search keywords").fill(keyword.lower())
     page.keyboard.press("Enter")
-    page.wait_for_url("**/categories?*q=netflix*")
-    expect(page.get_by_text("NETFLIX", exact=True)).to_be_visible()
+    page.wait_for_url(f"**/categories?*q={keyword.lower()}*")
+    expect(page.get_by_text(keyword, exact=True)).to_be_visible()
     assert problems == []

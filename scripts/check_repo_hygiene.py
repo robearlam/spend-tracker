@@ -11,9 +11,11 @@ Run with ``uv run python scripts/check_repo_hygiene.py``. Only file names, line 
 the kind of problem are printed, never the matching text.
 """
 
+import os
 import re
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -59,7 +61,17 @@ def problems_in(line: str, terms: list[str]) -> list[str]:
     return found
 
 
+def denylist_warning(env: Mapping[str, str], denylist_exists: bool) -> str | None:
+    """A warning for CI runs that had no local denylist to check names against, else None."""
+    if env.get("CI") and not denylist_exists:
+        return "Warning: .hygiene-denylist not found; names are not checked against a denylist."
+    return None
+
+
 def main() -> int:
+    warning = denylist_warning(os.environ, DENYLIST.exists())
+    if warning:
+        print(warning, file=sys.stderr)
     terms = denylist_terms()
     failures = 0
     for path in tracked_files():

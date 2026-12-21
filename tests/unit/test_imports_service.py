@@ -33,6 +33,10 @@ from spend_tracker.services.session import Session
 from tests.fakes.clock import FakeClock
 from tests.fakes.pdf import FakePdfExtractor
 from tests.support import statements
+from tests.support.starter import starter
+
+GROCER = f"{starter('groceries').keyword} 1234 SYDNEY"  # shipped starter rules' merchants
+SUB_MERCHANT = f"{starter('subscriptions').keyword}.COM"
 
 PDF = b"%PDF-1.7 fake"
 PERIOD = "Statement period  01 Nov 2026 to 30 Nov 2026"
@@ -897,8 +901,8 @@ def test_display_settings_come_from_the_account(db_session: Session) -> None:
 # -- categorising on import ---------------------------------------------------------------------
 
 CATEGORISED = [
-    "2026-11-02  WOOLWORTHS 1234 SYDNEY  54.20",
-    "2026-11-03  NETFLIX.COM  16.99",
+    f"2026-11-02  {GROCER}  54.20",
+    f"2026-11-03  {SUB_MERCHANT}  16.99",
     "2026-11-04  EXAMPLE CAFE HILLTON  5.50",
     "2026-11-10  PAYMENT - THANK YOU  -500.00",
 ]
@@ -943,8 +947,8 @@ def test_confirmed_rows_carry_starter_and_none_categories(
     imports.confirm_import(db_session, fake_clock, view.preview_id)
 
     assert _by_description(db_session) == {
-        "WOOLWORTHS 1234 SYDNEY": ("Groceries", "starter"),
-        "NETFLIX.COM": ("Subscriptions", "starter"),
+        GROCER: ("Groceries", "starter"),
+        SUB_MERCHANT: ("Subscriptions", "starter"),
         "EXAMPLE CAFE HILLTON": ("Other", "none"),
         "PAYMENT - THANK YOU": ("Other", "none"),
     }
@@ -958,7 +962,7 @@ def test_a_rule_learned_between_preview_and_confirm_applies(
     view = _preview(db_session, fake_clock, fake_pdf, _upload())
     assert view.preview_id is not None
     fun = db_session.scalars(select(Category).where(Category.name == "Fun & Entertainment")).one()
-    rules.learn_rule(db_session, fake_clock, merchant="NETFLIX.COM", keyword="", category_id=fun.id)
+    rules.learn_rule(db_session, fake_clock, merchant=SUB_MERCHANT, keyword="", category_id=fun.id)
     db_session.commit()
 
     refreshed = imports.get_preview(db_session, fake_clock, view.preview_id)
@@ -966,4 +970,4 @@ def test_a_rule_learned_between_preview_and_confirm_applies(
 
     names = [r.category.name for r in refreshed.files[0].rows if r.category]
     assert names[1] == "Fun & Entertainment"
-    assert _by_description(db_session)["NETFLIX.COM"] == ("Fun & Entertainment", "learned")
+    assert _by_description(db_session)[SUB_MERCHANT] == ("Fun & Entertainment", "learned")

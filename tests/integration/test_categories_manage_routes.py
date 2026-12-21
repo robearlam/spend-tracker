@@ -13,7 +13,10 @@ from tests.support.html import (
     visible_text,
 )
 from tests.support.site import Site
+from tests.support.starter import starter
 
+SUB = starter("subscriptions")  # a shipped starter rule, taken from the data
+SUB_SEARCH = f"/categories?q={SUB.keyword.lower()}&source=starter"
 HTMX = {"HX-Request": "true"}
 OTHER_REASON = "Other is used for transactions that don't match a rule"
 SHOP_ROWS: list[Row] = [
@@ -30,7 +33,7 @@ POSTS = [
     "/categories/1/delete",
     "/categories/rules/1/edit",
     "/categories/rules/1/delete",
-    "/categories/rules/starter/netflix/enabled",
+    f"/categories/rules/starter/{SUB.key}/enabled",
 ]
 GETS = [
     "/categories/1/edit",
@@ -549,28 +552,23 @@ def test_deleting_a_rule_asks_first_and_keeps_the_categories_it_gave(shop: Site)
 
 
 def test_turning_a_starter_rule_off_and_on(started: Site, builders: Builders) -> None:
-    def netflix_row() -> tuple[bool, str]:
-        rows = elements_with_testid(
-            _page(started, "/categories?q=netflix&source=starter"), "rule-row"
-        )
+    def starter_row() -> tuple[bool, str]:
+        rows = elements_with_testid(_page(started, SUB_SEARCH), "rule-row")
         return "Off" in rows[0].text, rows[0].child_text("rule-toggle")
 
-    assert netflix_row() == (False, "Turn off")
+    assert starter_row() == (False, "Turn off")
     response = _post(
         started,
-        "/categories/rules/starter/netflix/enabled",
-        {"enabled": "false", "next": "/categories?q=netflix&source=starter"},
+        f"/categories/rules/starter/{SUB.key}/enabled",
+        {"enabled": "false", "next": SUB_SEARCH},
     )
-    assert (response.status_code, response.headers["location"]) == (
-        303,
-        "/categories?q=netflix&source=starter",
-    )
-    assert netflix_row() == (True, "Turn on")
-    builders.import_rows([("2026-11-03", "NETFLIX.COM", "16.99")])
+    assert (response.status_code, response.headers["location"]) == (303, SUB_SEARCH)
+    assert starter_row() == (True, "Turn on")
+    builders.import_rows([("2026-11-03", f"{SUB.keyword}.COM", "16.99")])
     assert [r.category for r in started.transactions()] == ["Other"]
 
-    _post(started, "/categories/rules/starter/netflix/enabled", {"enabled": "true"})
-    assert netflix_row() == (False, "Turn off")
+    _post(started, f"/categories/rules/starter/{SUB.key}/enabled", {"enabled": "true"})
+    assert starter_row() == (False, "Turn off")
 
 
 def test_an_unknown_starter_key_is_not_found(started: Site) -> None:
@@ -580,9 +578,9 @@ def test_an_unknown_starter_key_is_not_found(started: Site) -> None:
 
 @pytest.mark.parametrize("data", [{}, {"enabled": ""}, {"enabled": "maybe"}, {"enabled": "True"}])
 def test_the_starter_switch_accepts_only_true_or_false(started: Site, data: dict[str, str]) -> None:
-    response = _post(started, "/categories/rules/starter/netflix/enabled", data)
+    response = _post(started, f"/categories/rules/starter/{SUB.key}/enabled", data)
     assert response.status_code == 400
-    rows = elements_with_testid(_page(started, "/categories?q=netflix&source=starter"), "rule-row")
+    rows = elements_with_testid(_page(started, SUB_SEARCH), "rule-row")
     assert "Off" not in rows[0].text
 
 

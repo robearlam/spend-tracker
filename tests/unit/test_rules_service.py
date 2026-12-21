@@ -17,6 +17,12 @@ from spend_tracker.domain.errors import (
 from spend_tracker.services import auth, rules
 from spend_tracker.services.session import Session
 from tests.fakes.clock import FakeClock
+from tests.support.starter import first_by_keyword, starter
+
+SUB = starter("subscriptions")  # a shipped starter rule, taken from the data
+SUB2 = starter("subscriptions", 1)
+FIRST = first_by_keyword()
+SUB_MERCHANT = f"{SUB.keyword}.COM"
 
 
 @pytest.fixture(autouse=True)
@@ -99,7 +105,7 @@ def _learn(
 
 
 def test_a_starter_rule_categorises_through_its_default_category(db_session: Session) -> None:
-    assignment = rules.load_categoriser(db_session).assign("NETFLIX.COM", "NETFLIX.COM", "purchase")
+    assignment = rules.load_categoriser(db_session).assign(SUB_MERCHANT, SUB_MERCHANT, "purchase")
     assert (assignment.name, assignment.categorised_by) == ("Subscriptions", CategorisedBy.STARTER)
 
 
@@ -119,8 +125,8 @@ def test_a_repayment_is_other_whatever_the_rules_say(db_session: Session) -> Non
 def test_a_learned_rule_beats_the_starter_rule(
     db_session: Session, fake_clock: FakeClock, batch_id: int
 ) -> None:
-    _learn(db_session, fake_clock, "NETFLIX.COM", "Fun & Entertainment")
-    assignment = rules.load_categoriser(db_session).assign("NETFLIX.COM", "NETFLIX.COM", "purchase")
+    _learn(db_session, fake_clock, SUB_MERCHANT, "Fun & Entertainment")
+    assignment = rules.load_categoriser(db_session).assign(SUB_MERCHANT, SUB_MERCHANT, "purchase")
     assert (assignment.name, assignment.categorised_by) == (
         "Fun & Entertainment",
         CategorisedBy.LEARNED,
@@ -128,17 +134,17 @@ def test_a_learned_rule_beats_the_starter_rule(
 
 
 def test_a_starter_rule_that_is_turned_off_is_skipped(db_session: Session) -> None:
-    db_session.add(StarterRuleSetting(rule_key="netflix", enabled=False, category_id=None))
+    db_session.add(StarterRuleSetting(rule_key=SUB.key, enabled=False, category_id=None))
     db_session.flush()
-    assignment = rules.load_categoriser(db_session).assign("NETFLIX.COM", "NETFLIX.COM", "purchase")
+    assignment = rules.load_categoriser(db_session).assign(SUB_MERCHANT, SUB_MERCHANT, "purchase")
     assert assignment.categorised_by == CategorisedBy.NONE
 
 
 def test_a_starter_override_moves_the_rule_to_that_category(db_session: Session) -> None:
     shopping = _category(db_session, "Shopping")
-    db_session.add(StarterRuleSetting(rule_key="netflix", enabled=True, category_id=shopping.id))
+    db_session.add(StarterRuleSetting(rule_key=SUB.key, enabled=True, category_id=shopping.id))
     db_session.flush()
-    assignment = rules.load_categoriser(db_session).assign("NETFLIX.COM", "NETFLIX.COM", "purchase")
+    assignment = rules.load_categoriser(db_session).assign(SUB_MERCHANT, SUB_MERCHANT, "purchase")
     assert assignment.name == "Shopping"
 
 
@@ -146,7 +152,7 @@ def test_a_starter_rule_whose_category_is_gone_is_inactive(db_session: Session) 
     subscriptions = _category(db_session, "Subscriptions")
     subscriptions.name_key = "renamed"
     db_session.flush()
-    assignment = rules.load_categoriser(db_session).assign("NETFLIX.COM", "NETFLIX.COM", "purchase")
+    assignment = rules.load_categoriser(db_session).assign(SUB_MERCHANT, SUB_MERCHANT, "purchase")
     assert assignment.categorised_by == CategorisedBy.NONE
 
 
@@ -323,16 +329,16 @@ def test_a_hand_categorised_row_stays_when_a_rule_for_its_merchant_is_learned_la
     mine = _add(
         db_session,
         batch_id,
-        "NETFLIX.COM",
-        merchant="NETFLIX.COM",
+        SUB_MERCHANT,
+        merchant=SUB_MERCHANT,
         category="Gifts & Charity",
         by="user",
     )
-    _learn(db_session, fake_clock, "NETFLIX.COM", "Fun & Entertainment")
+    _learn(db_session, fake_clock, SUB_MERCHANT, "Fun & Entertainment")
     moved = _move(
         db_session,
         kind=RuleKind.MERCHANT,
-        value="NETFLIX.COM",
+        value=SUB_MERCHANT,
         category="Fun & Entertainment",
         exclude=None,
     )
@@ -356,7 +362,7 @@ def test_the_list_shows_learned_rules_first_newest_first_then_starters_by_keywor
     assert [(r.source, r.keyword) for r in listing.rows[:3]] == [
         ("yours", "NEW SHOP"),
         ("yours", "OLD SHOP"),
-        ("starter", "ADOBE"),
+        ("starter", FIRST.keyword),
     ]
     assert [r.newest for r in listing.rows[:3]] == [True, False, False]
     assert listing.rows[0].created_on == fake_clock.today()
@@ -366,14 +372,14 @@ def test_the_list_shows_learned_rules_first_newest_first_then_starters_by_keywor
 def test_the_source_filter_and_the_search_narrow_the_list(
     db_session: Session, fake_clock: FakeClock
 ) -> None:
-    _learn(db_session, fake_clock, "NETFLIX.COM", "Fun & Entertainment")
+    _learn(db_session, fake_clock, SUB_MERCHANT, "Fun & Entertainment")
     yours = rules.list_rules(db_session, search="", source="yours", page=1)
-    assert [r.keyword for r in yours.rows] == ["NETFLIX.COM"]
-    starter = rules.list_rules(db_session, search="netflix", source="starter", page=1)
-    assert [(r.source, r.keyword) for r in starter.rows] == [("starter", "NETFLIX")]
-    both = rules.list_rules(db_session, search=" Netflix ", source="all", page=1)
+    assert [r.keyword for r in yours.rows] == [SUB_MERCHANT]
+    starter = rules.list_rules(db_session, search=SUB.keyword.lower(), source="starter", page=1)
+    assert [(r.source, r.keyword) for r in starter.rows] == [("starter", SUB.keyword)]
+    both = rules.list_rules(db_session, search=f" {SUB.keyword.title()} ", source="all", page=1)
     assert [r.source for r in both.rows] == ["yours", "starter"]
-    assert both.search == "Netflix"
+    assert both.search == SUB.keyword.title()
     nothing = rules.list_rules(db_session, search="zzzzzz", source="all", page=1)
     assert nothing.rows == []
     assert nothing.pagination.total == 0
@@ -391,29 +397,29 @@ def test_an_unknown_source_means_all_and_the_page_is_clamped(db_session: Session
 def test_matches_count_the_transactions_a_rule_fits(
     db_session: Session, fake_clock: FakeClock, batch_id: int
 ) -> None:
-    _add(db_session, batch_id, "NETFLIX.COM", merchant="NETFLIX.COM")
-    _add(db_session, batch_id, "NETFLIX.COM", merchant="NETFLIX.COM")
-    _add(db_session, batch_id, "PINEAPPLE CAFE", merchant="PINEAPPLE CAFE")
-    _add(db_session, batch_id, "NETFLIX PAYMENT", merchant="NETFLIX PAYMENT", kind="repayment")
-    _learn(db_session, fake_clock, "NETFLIX.COM", "Fun & Entertainment")
+    _add(db_session, batch_id, SUB_MERCHANT, merchant=SUB_MERCHANT)
+    _add(db_session, batch_id, SUB_MERCHANT, merchant=SUB_MERCHANT)
+    pine = f"PINE{SUB2.keyword} CAFE"
+    payment = f"{SUB.keyword} PAYMENT"
+    _add(db_session, batch_id, pine, merchant=pine)
+    _add(db_session, batch_id, payment, merchant=payment, kind="repayment")
+    _learn(db_session, fake_clock, SUB_MERCHANT, "Fun & Entertainment")
 
     listing = rules.list_rules(db_session, search="", source="all", page=1)
     counts = {(r.source, r.keyword): r.matches for r in listing.rows}
-    apple = rules.list_rules(db_session, search="apple", source="starter", page=1)
+    other = rules.list_rules(db_session, search=SUB2.keyword.lower(), source="starter", page=1)
 
-    assert counts[("yours", "NETFLIX.COM")] == 2
-    assert apple.rows[0].keyword == "APPLE"
-    assert apple.rows[0].matches == 0  # whole word: PINEAPPLE is not APPLE
-    assert (
-        rules.list_rules(db_session, search="netflix", source="starter", page=1).rows[0].matches
-        == 2
-    )
+    assert counts[("yours", SUB_MERCHANT)] == 2
+    assert other.rows[0].keyword == SUB2.keyword
+    assert other.rows[0].matches == 0  # whole word: PINE<keyword> is not <keyword>
+    own = rules.list_rules(db_session, search=SUB.keyword.lower(), source="starter", page=1)
+    assert own.rows[0].matches == 2
 
 
 def test_a_disabled_starter_rule_is_listed_as_off(db_session: Session) -> None:
-    db_session.add(StarterRuleSetting(rule_key="netflix", enabled=False, category_id=None))
+    db_session.add(StarterRuleSetting(rule_key=SUB.key, enabled=False, category_id=None))
     db_session.flush()
-    [row] = rules.list_rules(db_session, search="netflix", source="starter", page=1).rows
+    [row] = rules.list_rules(db_session, search=SUB.keyword.lower(), source="starter", page=1).rows
     assert row.enabled is False
 
 
@@ -421,7 +427,7 @@ def test_listed_rules_carry_their_ids_and_keys(db_session: Session, fake_clock: 
     learned = _learn(db_session, fake_clock, "NEW SHOP", "Groceries")
     rows = rules.list_rules(db_session, search="", source="all", page=1).rows
     assert (rows[0].rule_id, rows[0].starter_key) == (learned.id, None)
-    assert (rows[1].rule_id, rows[1].starter_key) == (None, "adobe")
+    assert (rows[1].rule_id, rows[1].starter_key) == (None, FIRST.key)
 
 
 # -- editing a learned rule ----------------------------------------------------------------------
@@ -602,23 +608,23 @@ def test_deleting_a_learned_rule_keeps_the_categories_it_gave(
 
 
 def test_a_starter_rule_can_be_turned_off_and_on_again(db_session: Session) -> None:
-    rules.set_starter_enabled(db_session, "netflix", False)
-    off = rules.load_categoriser(db_session).assign("NETFLIX.COM", "NETFLIX.COM", "purchase")
+    rules.set_starter_enabled(db_session, SUB.key, False)
+    off = rules.load_categoriser(db_session).assign(SUB_MERCHANT, SUB_MERCHANT, "purchase")
     assert off.categorised_by == CategorisedBy.NONE
-    [row] = rules.list_rules(db_session, search="netflix", source="starter", page=1).rows
+    [row] = rules.list_rules(db_session, search=SUB.keyword.lower(), source="starter", page=1).rows
     assert row.enabled is False
-    rules.set_starter_enabled(db_session, "netflix", True)
-    on = rules.load_categoriser(db_session).assign("NETFLIX.COM", "NETFLIX.COM", "purchase")
+    rules.set_starter_enabled(db_session, SUB.key, True)
+    on = rules.load_categoriser(db_session).assign(SUB_MERCHANT, SUB_MERCHANT, "purchase")
     assert on.categorised_by == CategorisedBy.STARTER
 
 
 def test_toggling_a_starter_rule_keeps_its_pinned_category(db_session: Session) -> None:
     shopping = _category(db_session, "Shopping")
     rules.pin_starter_rules(db_session, _category(db_session, "Subscriptions").id, shopping.id)
-    rules.set_starter_enabled(db_session, "netflix", False)
-    rules.set_starter_enabled(db_session, "netflix", True)
+    rules.set_starter_enabled(db_session, SUB.key, False)
+    rules.set_starter_enabled(db_session, SUB.key, True)
     assert rules.load_categoriser(db_session).assign(
-        "NETFLIX.COM", "NETFLIX.COM", "purchase"
+        SUB_MERCHANT, SUB_MERCHANT, "purchase"
     ).name == ("Shopping")
 
 
@@ -649,10 +655,10 @@ def test_a_shorter_keyword_leaves_rows_a_longer_learned_keyword_owns(
 def test_a_learned_keyword_beats_a_longer_starter_keyword(
     db_session: Session, fake_clock: FakeClock, batch_id: int
 ) -> None:
-    row = _add(
-        db_session, batch_id, "NETFLIX.COM", merchant="NETFLIX.COM", category="Subscriptions"
+    row = _add(db_session, batch_id, SUB_MERCHANT, merchant=SUB_MERCHANT, category="Subscriptions")
+    moved = _move(
+        db_session, kind=RuleKind.KEYWORD, value=SUB.keyword[:3], category="Shopping", exclude=None
     )
-    moved = _move(db_session, kind=RuleKind.KEYWORD, value="NET", category="Shopping", exclude=None)
     assert moved == 1
     assert _states(db_session, row) == [(_category(db_session, "Shopping").id, "learned")]
 
