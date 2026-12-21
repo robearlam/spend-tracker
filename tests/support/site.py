@@ -687,11 +687,39 @@ class Site:
 
     def review_items(self) -> list[TxRow]:
         """Flagged, unreviewed transactions with their reasons."""
-        raise pending("Feature 5, review page")
+        rows: list[TxRow] = []
+        response = self.client.get("/review", follow_redirects=False)
+        while True:
+            assert response.status_code == 200, f"Review answered {response.status_code}"
+            for element in elements_with_testid(response.text, "review-card"):
+                iso_date, shown_date = element.times[0] if element.times else ("", "")
+                rows.append(
+                    TxRow(
+                        description=element.child_text("description"),
+                        merchant=element.child_text("merchant"),
+                        amount=element.child_text("amount"),
+                        kind=element.child_text("kind"),
+                        category=element.child_text("category"),
+                        iso_date=iso_date,
+                        date=shown_date,
+                        id=element.attrs.get("data-id", ""),
+                        reasons=[
+                            child.text
+                            for child in element.nested
+                            if child.testid == "review-reason"
+                        ],
+                    )
+                )
+            next_page = rel_href(response.text, "next")
+            if next_page is None:
+                return rows
+            response = self.client.get(next_page, follow_redirects=False)
 
     def review_count(self) -> int:
-        """The unreviewed count shown in the navigation."""
-        raise pending("Feature 5, review page")
+        """The unreviewed count shown in the navigation (0 when no badge is shown)."""
+        html = self.client.get("/dashboard", follow_redirects=False).text
+        badges = elements_with_testid(html, "review-count")
+        return int(badges[0].text) if badges else 0
 
     def review_update(
         self,

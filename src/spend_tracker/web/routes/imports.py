@@ -6,7 +6,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from spend_tracker.domain.errors import ImportNotFoundError, SpendTrackerError, UnreadablePdfError
-from spend_tracker.services import imports
+from spend_tracker.services import imports, review
 from spend_tracker.services.session import Session
 from spend_tracker.web import uploads
 from spend_tracker.web.dependencies import SessionDep
@@ -196,6 +196,7 @@ def done_page(request: Request, session: SessionDep, batch_id: int) -> HTMLRespo
         {
             "active": "import",
             "summary": summary,
+            "flags": review.batch_flag_summary(session, batch_id),
             "currency": settings.currency,
             "date_format": settings.date_format,
         },

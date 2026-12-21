@@ -1,11 +1,12 @@
 {% from "macros/icons.html" import icon %}
 
-{#- An empty state: a soft circle with an icon, a title, one sentence and one button. -#}
-{% macro empty_state(icon_name, title, text, button_label, button_href) -%}
+{#- An empty state: a soft circle with an icon, a title, one sentence and one button. `tone` is ""
+    (teal circle, filled button) or "ok" (green circle, outline button: "all caught up"). -#}
+{% macro empty_state(icon_name, title, text, button_label, button_href, tone="") -%}
 <div class="px-6 py-12 text-center">
-  <div class="mx-auto mb-4 grid size-16 place-items-center rounded-full bg-ui-accent-soft text-ui-accent">{{ icon(icon_name, 28) }}</div>
+  <div class="mx-auto mb-4 grid size-16 place-items-center rounded-full {{ 'bg-ui-positive-soft text-ui-positive' if tone == 'ok' else 'bg-ui-accent-soft text-ui-accent' }}">{{ icon(icon_name, 28) }}</div>
   <h2 class="mb-2 text-xl font-bold">{{ title }}</h2>
   <p class="mx-auto mb-6 max-w-120 text-ui-muted">{{ text }}</p>
-  <a class="btn btn-primary h-11 min-h-11 px-5 md:h-10 md:min-h-10" href="{{ button_href }}">{{ button_label }}</a>
+  <a class="btn h-11 min-h-11 px-5 md:h-10 md:min-h-10 {{ 'border-ui-border-strong bg-ui-surface font-semibold' if tone == 'ok' else 'btn-primary' }}" href="{{ button_href }}">{{ button_label }}</a>
 </div>
 {%- endmacro %}

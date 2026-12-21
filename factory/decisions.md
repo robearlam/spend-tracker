@@ -312,3 +312,20 @@
 ## T015 Build (RUN-2026-12-21-T015-BUILD)
 
 - T015 (RUN-2026-12-21-T015-BUILD): Keyword length check in save_edit runs only when the category changes and remember_rule is on — a long keyword typed but unused (unchanged category) should not block saving a note
+
+## T016 Plan (RUN-2026-12-21-T016-PLAN)
+
+- T016 (RUN-2026-12-21-T016-PLAN): flag_batch(session, clock, batch_id) is a plain function that does not commit and is called by confirm_import before its single commit — keeps one unit of work and lets T018 and T019 extend it without editing confirm_import
+- T016 (RUN-2026-12-21-T016-PLAN): Flag params are stored as plain ints and strings (multiple, category, threshold_minor, signed change_percent) and worded at read time in the account currency — wording follows the currency setting and T018/T019 only write numbers
+- T016 (RUN-2026-12-21-T016-PLAN): new_merchant flag wording shows the threshold (over $150), not the transaction amount — keeps the reason stable and avoids repeating amounts
+- T016 (RUN-2026-12-21-T016-PLAN): Review list is paginated at 50 and shows only the 'To review N' tab — see plan Decisions section
+- T016 (RUN-2026-12-21-T016-PLAN): Import-done flag heading uses the task's 'N transactions flagged' wording, not the mockup's 'N to review'; the mockup's 'Categorised automatically' row is not built — see plan Decisions section
+- T016 (RUN-2026-12-21-T016-PLAN): Nav count is a per-request-cached Jinja global counting distinct flagged unreviewed transactions; flag queries live in db/repositories/flags.py — see plan Decisions section
+
+## T016 Build (RUN-2026-12-21-T016-BUILD)
+
+- T016 (RUN-2026-12-21-T016-BUILD): ReviewItem.reasons carries Reason(code, text) instead of plain strings — the chip icon depends on the code, and T018/T019 chips need it
+
+## T016 QA (RUN-2026-12-21-T016-QA)
+
+- T016 (RUN-2026-12-21-T016-QA): Review badge uses text-white on bg-ui-warning: accepted, not a violation of colours-only-from-tokens — the design standard names white text on the amber nav badge as the one exception. The arbitrary text-[10px] size is a Low non-blocking cleanup (no 10px token exists).

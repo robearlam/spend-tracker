@@ -6,6 +6,7 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 from starlette.requests import HTTPConnection
 
+from spend_tracker.services import review
 from spend_tracker.version import get_version
 from spend_tracker.web import formatting
 from spend_tracker.web.csrf import current_session, token_for_request
@@ -40,6 +41,27 @@ def signed_in_username(context: dict[str, object]) -> str:
 
 
 templates.env.globals["signed_in_username"] = signed_in_username
+
+_REVIEW_COUNT_KEY = "review_count"
+
+
+@pass_context
+def unreviewed_count(context: dict[str, object]) -> int:
+    """How many flagged transactions await review, for the nav badge. One query per request."""
+    request = context["request"]
+    if not isinstance(request, HTTPConnection):
+        raise TypeError("unreviewed_count() needs the request in the template context")
+    state: dict[str, object] = request.scope.setdefault("state", {})
+    cached = state.get(_REVIEW_COUNT_KEY)
+    if isinstance(cached, int):
+        return cached
+    with request.app.state.session_factory() as session:
+        count = review.unreviewed_count(session)
+    state[_REVIEW_COUNT_KEY] = count
+    return count
+
+
+templates.env.globals["unreviewed_count"] = unreviewed_count
 
 templates.env.filters["money"] = formatting.money
 templates.env.filters["date"] = formatting.date

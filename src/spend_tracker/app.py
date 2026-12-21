@@ -25,6 +25,7 @@ from spend_tracker.web.routes import (
     dashboard,
     health,
     imports,
+    review,
     rules,
     setup,
     transactions,
@@ -83,5 +84,6 @@ def create_app(
     app.include_router(transactions.router)
     app.include_router(categories.router)
     app.include_router(rules.router)
+    app.include_router(review.router)
     app.include_router(settings_routes.router)
     return app

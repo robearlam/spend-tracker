@@ -47,6 +47,9 @@ PENDING_IMPORT_MINUTES = 60
 # PRD Feature 6 (assumed): the transactions list shows this many rows per page.
 TRANSACTIONS_PAGE_SIZE = 50
 
+# PRD Feature 5 (assumed): the Review page lists this many flagged transactions per page.
+REVIEW_PAGE_SIZE = 50
+
 # PRD Feature 6: the dashboard's top merchants card lists this many merchants.
 TOP_MERCHANTS = 10
 
