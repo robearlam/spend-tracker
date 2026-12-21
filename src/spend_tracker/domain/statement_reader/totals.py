@@ -14,17 +14,47 @@ _TOTAL_CREDITS = re.compile(r"\btotal\s+(?:credits|refunds)\b", re.IGNORECASE)
 _CREDITS = re.compile(r"\bcredits\b", re.IGNORECASE)
 
 
-def _first_amount(
-    lines: list[str], patterns: tuple[re.Pattern[str], ...], currency: str
-) -> int | None:
-    for pattern in patterns:
-        for line in lines:
-            if not pattern.search(line):
-                continue
-            tokens = own_currency_tokens(line, currency)
-            if tokens:
-                return tokens[-1].amount_minor
+def _total_amount(lines: list[str], pattern: re.Pattern[str], currency: str) -> int | None:
+    """The last own-currency amount of the first ``Total ...`` line that has one."""
+    for line in lines:
+        if not pattern.search(line):
+            continue
+        tokens = own_currency_tokens(line, currency)
+        if tokens:
+            return tokens[-1].amount_minor
     return None
+
+
+def _labelled_amount(
+    lines: list[str], label: re.Pattern[str], other: re.Pattern[str], currency: str
+) -> int | None:
+    """The first own-currency amount after a bare label, on a line holding only that label.
+
+    A footer such as ``Purchases and credits  $10.00  $20.00`` names both and says which amount
+    is which only by position, so it gives no total.
+    """
+    for line in lines:
+        matches = list(label.finditer(line))
+        if len(matches) != 1 or other.search(line):
+            continue
+        after = matches[0].end()
+        for token in own_currency_tokens(line, currency):
+            if token.start >= after:
+                return token.amount_minor
+    return None
+
+
+def _first_amount(
+    lines: list[str],
+    total: re.Pattern[str],
+    label: re.Pattern[str],
+    other: re.Pattern[str],
+    currency: str,
+) -> int | None:
+    found = _total_amount(lines, total, currency)
+    if found is not None:
+        return found
+    return _labelled_amount(lines, label, other, currency)
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +81,6 @@ def check_totals(
 def find_totals(lines: Iterable[str], date_format: str, currency: str) -> StatementTotals:
     plain = [line for line in lines if not starts_with_date(line, date_format)]
     return StatementTotals(
-        purchases_minor=_first_amount(plain, (_TOTAL_PURCHASES, _PURCHASES), currency),
-        credits_minor=_first_amount(plain, (_TOTAL_CREDITS, _CREDITS), currency),
+        purchases_minor=_first_amount(plain, _TOTAL_PURCHASES, _PURCHASES, _CREDITS, currency),
+        credits_minor=_first_amount(plain, _TOTAL_CREDITS, _CREDITS, _PURCHASES, currency),
     )

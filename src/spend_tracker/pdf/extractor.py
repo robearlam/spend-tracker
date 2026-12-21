@@ -6,6 +6,7 @@ import logging
 import pdfplumber
 
 from spend_tracker.domain.errors import UnreadablePdfError
+from spend_tracker.domain.statement_reader.layout import is_header_line
 from spend_tracker.domain.statement_reader.models import ExtractedDocument, ExtractedPage
 from spend_tracker.domain.thresholds import PDF_PAGE_CAP
 
@@ -30,12 +31,17 @@ class PdfplumberExtractor:
         with pdfplumber.open(io.BytesIO(content)) as pdf:
             if len(pdf.pages) > PDF_PAGE_CAP:
                 raise UnreadablePdfError
-            pages: list[ExtractedPage] = []
-            for index, page in enumerate(pdf.pages, start=1):
-                lines = [
-                    text for line in page.extract_text_lines() if (text := line["text"].strip())
-                ]
-                pages.append(ExtractedPage(index, lines, _tables(page)))
+            text_lines = [
+                [text for line in page.extract_text_lines() if (text := line["text"].strip())]
+                for page in pdf.pages
+            ]
+            # Tables only help find a header row, and finding them is slow: look only when no
+            # text line reads as a header.
+            needs_tables = not any(is_header_line(line) for lines in text_lines for line in lines)
+            pages = [
+                ExtractedPage(index, lines, _tables(page) if needs_tables else [])
+                for index, (page, lines) in enumerate(zip(pdf.pages, text_lines, strict=True), 1)
+            ]
         if not any(page.lines for page in pages):
             raise UnreadablePdfError
         return ExtractedDocument(pages)

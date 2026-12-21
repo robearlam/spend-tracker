@@ -1,6 +1,6 @@
 """The rule-based statement reader (ADR-008): pure data in, pure data out."""
 
-from spend_tracker.domain.statement_reader.layout import layout_signature
+from spend_tracker.domain.statement_reader.layout import is_header_line, layout_signature
 from spend_tracker.domain.statement_reader.models import (
     CreditNotation,
     DateChoice,
@@ -33,6 +33,7 @@ __all__ = [
     "TotalsMismatch",
     "UnreadableLine",
     "check_totals",
+    "is_header_line",
     "layout_signature",
     "read_statement",
 ]

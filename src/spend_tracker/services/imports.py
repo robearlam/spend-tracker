@@ -21,6 +21,8 @@ from spend_tracker.db.repositories import transactions as transaction_queries
 from spend_tracker.domain.categorisation import CategorisedBy
 from spend_tracker.domain.duplicates import RowKey, duplicate_flags, row_key
 from spend_tracker.domain.errors import (
+    CorrectionNotApplicableError,
+    EmptyRereadError,
     ImportNotFoundError,
     NoFilesError,
     NotAPdfError,
@@ -133,6 +135,7 @@ class PreviewFile:
     warnings: list[TotalsMismatch] = field(default_factory=list)
     held: HeldReading | None = None
     duplicates: list[PreviewRow] = field(default_factory=list)  # rows already in the database
+    layout_stored: bool = False  # a layout is stored for this file's header row (not persisted)
 
 
 @dataclass(frozen=True, slots=True)
@@ -590,7 +593,17 @@ def _live_pending(session: Session, clock: Clock, preview_id: str) -> PendingImp
 
 def get_preview(session: Session, clock: Clock, preview_id: str) -> PreviewView:
     pending = _live_pending(session, clock, preview_id)
-    return PreviewView(preview_id=pending.id, files=_classify(session, _decode(pending.payload)))
+    files = [
+        replace(file, layout_stored=True) if _has_stored_layout(session, file) else file
+        for file in _decode(pending.payload)
+    ]
+    return PreviewView(preview_id=pending.id, files=_classify(session, files))
+
+
+def _has_stored_layout(session: Session, file: PreviewFile) -> bool:
+    if file.unreadable or file.held is None or not file.held.signature:
+        return False
+    return layout_store.find_by_signature(session, file.held.signature) is not None
 
 
 CORRECTIONS = ("swap_date", "no_balance")
@@ -604,41 +617,88 @@ def correct_file(
     ``correction`` is ``swap_date`` (use the other date column) or ``no_balance``. Only this
     file changes and the preview keeps its expiry. Raises ``PreviewExpiredError`` for an unknown
     or expired preview and ``LookupError`` for a bad index or correction, an unreadable file or
-    one held without lines.
+    one held without lines. Raises ``CorrectionNotApplicableError`` when the statement has no
+    second date (``swap_date``) or no balance column (``no_balance``) and ``EmptyRereadError``
+    when the change would leave no transactions; on either nothing is changed.
     """
     pending = _live_pending(session, clock, preview_id)
     files = _decode(pending.payload)
-    if correction not in CORRECTIONS or not 0 <= file_index < len(files):
+    if correction not in CORRECTIONS:
         raise LookupError
-    file = files[file_index]
-    held = file.held
-    if file.unreadable or held is None or file.interpretation is None:
+    file, held = _correctable(files, file_index)
+    reading = file.interpretation
+    if reading is None:
         raise LookupError
+    applies = reading.two_dates_seen if correction == "swap_date" else reading.balance_column_found
+    if not applies:
+        raise CorrectionNotApplicableError
 
     override, corrections = held.override, held.corrections
     if correction == "swap_date":
-        other = (
-            DateChoice.EARLIER
-            if file.interpretation.date_column == DateChoice.LATER
-            else DateChoice.LATER
-        )
+        other = DateChoice.EARLIER if reading.date_column == DateChoice.LATER else DateChoice.LATER
         override = replace(override, date_choice=other)
         corrections = replace(corrections, date_choice=other)
     else:
         override = replace(override, has_balance_column=False)
         corrections = replace(corrections, has_balance_column=False)
 
+    _reread(session, pending, files, file_index, override, corrections)
+    session.commit()
+    logger.info("Import preview corrected: %s", correction)
+
+
+def _correctable(files: list[PreviewFile], file_index: int) -> tuple[PreviewFile, HeldReading]:
+    """The file and its held lines, or ``LookupError`` for a bad index, an unreadable file or
+    one held without lines."""
+    if not 0 <= file_index < len(files):
+        raise LookupError
+    file = files[file_index]
+    if file.unreadable or file.held is None:
+        raise LookupError
+    return file, file.held
+
+
+def _reread(
+    session: Session,
+    pending: PendingImport,
+    files: list[PreviewFile],
+    file_index: int,
+    override: LayoutOverride,
+    corrections: LayoutOverride,
+) -> None:
+    """Read one held file again and store it in the pending import (no commit).
+
+    A re-read that finds no transactions raises ``EmptyRereadError`` and stores nothing.
+    """
+    file, held = _correctable(files, file_index)
     settings = display_settings(session)
     options = ReaderOptions(date_format=settings.date_format, currency=settings.currency)
     document = ExtractedDocument(
         pages=[ExtractedPage(number, list(lines)) for number, lines in held.pages]
     )
-    files[file_index] = _read_document(
-        file.name, document, held.signature, override, corrections, options
-    )
+    reread = _read_document(file.name, document, held.signature, override, corrections, options)
+    if reread.unreadable:
+        raise EmptyRereadError
+    files[file_index] = reread
     pending.payload = _encode(files)
+
+
+def clear_layout(session: Session, clock: Clock, preview_id: str, file_index: int) -> None:
+    """Forget the stored layout for a file's header row and read the file again without it.
+
+    The file is re-read with no override and no corrections, so what the user corrected before
+    (or on this preview) no longer applies and is not stored on confirm. Only this file changes.
+    Raises ``PreviewExpiredError``, ``LookupError`` (bad index, unreadable file or one held
+    without lines) or ``EmptyRereadError``; on any of them nothing is changed.
+    """
+    pending = _live_pending(session, clock, preview_id)
+    files = _decode(pending.payload)
+    _, held = _correctable(files, file_index)
+    _reread(session, pending, files, file_index, LayoutOverride(), LayoutOverride())
+    if held.signature:
+        layout_store.delete_by_signature(session, held.signature)
     session.commit()
-    logger.info("Import preview corrected: %s", correction)
+    logger.info("Statement layout cleared")
 
 
 def cancel_import(session: Session, preview_id: str) -> None:

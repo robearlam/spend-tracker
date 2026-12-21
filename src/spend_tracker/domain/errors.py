@@ -84,6 +84,22 @@ class PreviewExpiredError(SpendTrackerError):
         super().__init__("This preview has expired. Upload your statements again.")
 
 
+class CorrectionError(SpendTrackerError):
+    """A column correction that was refused; the stored preview is left as it was."""
+
+
+class CorrectionNotApplicableError(CorrectionError):
+    def __init__(self) -> None:
+        super().__init__("That correction doesn't apply to this statement")
+
+
+class EmptyRereadError(CorrectionError):
+    def __init__(self) -> None:
+        super().__init__(
+            "That change would leave no transactions, so the previous reading was kept"
+        )
+
+
 class NothingToImportError(SpendTrackerError):
     def __init__(self) -> None:
         super().__init__("There is nothing to import")

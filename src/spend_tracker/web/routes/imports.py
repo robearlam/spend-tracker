@@ -5,7 +5,12 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from spend_tracker.domain.errors import ImportNotFoundError, SpendTrackerError, UnreadablePdfError
+from spend_tracker.domain.errors import (
+    CorrectionError,
+    ImportNotFoundError,
+    SpendTrackerError,
+    UnreadablePdfError,
+)
 from spend_tracker.services import imports, review
 from spend_tracker.services.session import Session
 from spend_tracker.web import uploads
@@ -70,6 +75,19 @@ def upload(
 
 @router.get("/import/preview/{preview_id}", response_class=HTMLResponse, response_model=None)
 def preview_page(request: Request, session: SessionDep, preview_id: str) -> Response:
+    return _render_preview(request, session, preview_id)
+
+
+def _render_preview(
+    request: Request,
+    session: Session,
+    preview_id: str,
+    *,
+    notice: str = "",
+    notice_file: int = -1,
+    status_code: int = 200,
+) -> Response:
+    """The preview page; a notice is shown in the section of the file it is about."""
     try:
         view = imports.get_preview(session, request.app.state.clock, preview_id)
     except SpendTrackerError as error:
@@ -81,10 +99,13 @@ def preview_page(request: Request, session: SessionDep, preview_id: str) -> Resp
         {
             "active": "import",
             "view": view,
+            "notice": notice,
+            "notice_file": notice_file,
             "unreadable_message": UnreadablePdfError().message,
             "currency": settings.currency,
             "date_format": settings.date_format,
         },
+        status_code=status_code,
     )
 
 
@@ -98,6 +119,40 @@ def correct(
 ) -> Response:
     try:
         imports.correct_file(session, request.app.state.clock, preview_id, file_index, correction)
+    except CorrectionError as error:
+        return _render_preview(
+            request,
+            session,
+            preview_id,
+            notice=error.message,
+            notice_file=file_index,
+            status_code=400,
+        )
+    except SpendTrackerError as error:
+        return _render_upload(request, session, error=error.message, status_code=404)
+    except LookupError as error:
+        raise HTTPException(status_code=404) from error
+    return RedirectResponse(f"/import/preview/{preview_id}#file-{file_index}", status_code=303)
+
+
+@router.post("/import/layout/clear", response_model=None)
+def clear_layout(
+    request: Request,
+    session: SessionDep,
+    preview_id: Annotated[str, Form()] = "",
+    file_index: Annotated[int, Form()] = -1,
+) -> Response:
+    try:
+        imports.clear_layout(session, request.app.state.clock, preview_id, file_index)
+    except CorrectionError as error:
+        return _render_preview(
+            request,
+            session,
+            preview_id,
+            notice=error.message,
+            notice_file=file_index,
+            status_code=400,
+        )
     except SpendTrackerError as error:
         return _render_upload(request, session, error=error.message, status_code=404)
     except LookupError as error:

@@ -31,3 +31,6 @@ def test_the_new_statements_read_the_way_the_mockups_show(site: Site, builders: 
     assert sum(1 for row in december if row.description == "CORNER BAKERY") == 2
     assert preview.unreadable == ["18/11/2026 17/11/2026 0000 OVERSEAS TXN FEE amount unclear"]
     assert len(preview.to_import) == 10
+    assert [(row.iso_date, row.description) for row in preview.duplicates] == [
+        ("2026-11-02", "STREAMBOX.COM")
+    ]
