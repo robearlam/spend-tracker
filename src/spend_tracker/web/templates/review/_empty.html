@@ -1,0 +1,6 @@
+{% from "macros/empty_state.html" import empty_state %}
+{#- The "All caught up" panel: shown when nothing is left to review, and swapped in by the
+    Mark reviewed response when the last card leaves the page. -#}
+<section class="rounded-lg border border-ui-border bg-ui-surface shadow-sm" aria-label="Nothing to review">
+  {{ empty_state("check", "All caught up", "Nothing needs reviewing. When you import a statement, any unusual or unrecognised payments will show up here.", "Back to dashboard", "/dashboard", "ok") }}
+</section>

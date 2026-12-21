@@ -462,7 +462,7 @@ task = "T016"
 id = "AT-057"
 title = "F5: a note and Reviewed remove it from the list"
 path = "tests/acceptance/test_f05_anomalies.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T017"
 
@@ -486,7 +486,7 @@ task = "T018"
 id = "AT-060"
 title = "F5: teaching a merchant clears its flags"
 path = "tests/acceptance/test_f05_anomalies.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T017"
 

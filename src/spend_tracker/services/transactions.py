@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from spend_tracker.db.models import Category, Transaction
 from spend_tracker.db.repositories import transactions as queries
 from spend_tracker.db.repositories.transactions import TransactionFilters
-from spend_tracker.domain.categorisation import CategorisedBy, normalise_text
+from spend_tracker.domain.categorisation import CategorisedBy
 from spend_tracker.domain.errors import (
     SpendTrackerError,
     TransactionNotFoundError,
@@ -22,7 +22,7 @@ from spend_tracker.domain.months import clamp_month, day_groups, month_bounds, m
 from spend_tracker.domain.thresholds import TRANSACTIONS_PAGE_SIZE
 from spend_tracker.domain.transaction_edit import validate_edit
 from spend_tracker.domain.transaction_type import TransactionType
-from spend_tracker.services import merchants, rules
+from spend_tracker.services import merchants, review, rules
 from spend_tracker.services.categories import CategoryChoice, category_choices
 from spend_tracker.services.paging import Pagination, build_pagination, empty_pagination
 from spend_tracker.services.ports import Clock
@@ -386,29 +386,17 @@ def save_edit(
     created = False
     moved = 0
     if changed:
-        found.category_id = category_id
-        found.categorised_by = str(CategorisedBy.USER)
-        session.flush()
-        if remember_rule:
-            keyword = rule_keyword
-            if normalise_text(keyword) == normalise_text(old_merchant):
-                keyword = ""  # the pre-filled keyword was the merchant: it now means the new one
-            learned = rules.learn_rule(
-                session,
-                clock,
-                merchant=found.merchant,
-                keyword=keyword,
-                category_id=category_id,
-            )
-            created = learned.created
-            moved = rules.recategorise_matching(
-                session,
-                kind=learned.kind,
-                value=learned.value,
-                category_id=category_id,
-                exclude_id=found.id,
-            )
-            logger.info("Rule learned: id %d, %d transactions moved", learned.id, moved)
+        change = rules.set_user_category(
+            session,
+            clock,
+            found,
+            category_id,
+            remember_rule=remember_rule,
+            keyword=rule_keyword,
+            merchant_before=old_merchant,
+        )
+        created, moved = change.created, change.moved
+    review.clear_resolved_flags(session)
     session.commit()
     if validated is not None:
         logger.info("Transaction edited: id %d, %d renamed", found.id, renamed)
@@ -452,6 +440,7 @@ def revert_edit(session: Session, transaction_id: int) -> None:
     found.edited = False
     session.flush()
     _apply_type_change(session, found, old_type)
+    review.clear_resolved_flags(session)
     session.commit()
     logger.info("Transaction reverted: id %d", transaction_id)
 

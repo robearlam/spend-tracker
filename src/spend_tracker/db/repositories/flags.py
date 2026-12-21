@@ -2,8 +2,9 @@
 
 import datetime as dt
 from dataclasses import dataclass
+from typing import Any, cast
 
-from sqlalchemy import func, insert, select
+from sqlalchemy import CursorResult, Select, delete, func, insert, select
 from sqlalchemy.orm import Session
 
 from spend_tracker.db.models import Category, Flag, Transaction
@@ -25,6 +26,8 @@ class FlaggedTransaction:
     type: str
     category_name: str
     colour_index: int
+    category_id: int
+    note: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +75,18 @@ def add_flags(
     )
 
 
+def clear_resolved_uncategorised(session: Session) -> int:
+    """Delete every "couldn't categorise" flag whose transaction now has a category; how many.
+
+    One statement. A flag on a transaction still uncategorised, and any other flag code, stays.
+    Does not commit."""
+    resolved = select(Transaction.id).where(Transaction.categorised_by != str(CategorisedBy.NONE))
+    result = session.execute(
+        delete(Flag).where(Flag.code == "uncategorised", Flag.transaction_id.in_(resolved))
+    )
+    return int(cast("CursorResult[Any]", result).rowcount)
+
+
 def unreviewed_count(session: Session) -> int:
     """How many distinct transactions have a flag and are not reviewed."""
     return (
@@ -84,27 +99,57 @@ def unreviewed_count(session: Session) -> int:
     )
 
 
+def _flagged_select() -> Select[*tuple[Any, ...]]:
+    return select(
+        Transaction.id,
+        Transaction.date,
+        Transaction.original_description,
+        Transaction.merchant,
+        Transaction.amount_minor,
+        Transaction.type,
+        Category.name,
+        Category.colour_index,
+        Transaction.category_id,
+        Transaction.note,
+    ).join(Category, Category.id == Transaction.category_id)
+
+
 def unreviewed_page(session: Session, limit: int, offset: int) -> list[FlaggedTransaction]:
     """One page of flagged, unreviewed transactions, newest first."""
     flagged = select(Flag.transaction_id)
     rows = session.execute(
-        select(
-            Transaction.id,
-            Transaction.date,
-            Transaction.original_description,
-            Transaction.merchant,
-            Transaction.amount_minor,
-            Transaction.type,
-            Category.name,
-            Category.colour_index,
-        )
-        .join(Category, Category.id == Transaction.category_id)
+        _flagged_select()
         .where(Transaction.reviewed.is_(False), Transaction.id.in_(flagged))
         .order_by(Transaction.date.desc(), Transaction.id.desc())
         .limit(limit)
         .offset(offset)
     )
     return [FlaggedTransaction(*row) for row in rows]
+
+
+def unreviewed_one(session: Session, transaction_id: int) -> FlaggedTransaction | None:
+    """This transaction as a review card, when it is flagged and not reviewed."""
+    row = session.execute(
+        _flagged_select().where(
+            Transaction.id == transaction_id,
+            Transaction.reviewed.is_(False),
+            Transaction.id.in_(select(Flag.transaction_id)),
+        )
+    ).first()
+    return FlaggedTransaction(*row) if row is not None else None
+
+
+def flagged_transaction(
+    session: Session, transaction_id: int, *, reviewed: bool
+) -> Transaction | None:
+    """The transaction with this id when it carries a flag and its ``reviewed`` matches."""
+    return session.scalars(
+        select(Transaction).where(
+            Transaction.id == transaction_id,
+            Transaction.reviewed.is_(reviewed),
+            Transaction.id.in_(select(Flag.transaction_id)),
+        )
+    ).first()
 
 
 def flags_for(session: Session, transaction_ids: list[int]) -> list[FlagRecord]:

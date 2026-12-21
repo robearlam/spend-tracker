@@ -1,5 +1,4 @@
 {% extends "frame.html" %}
-{% from "macros/empty_state.html" import empty_state %}
 {% block title %}Review{% endblock %}
 
 {#- `listing` (a ReviewPage), `page_url`, `currency` and `date_format` come from the route. -#}
@@ -15,18 +14,22 @@
     <span role="tab" aria-selected="true" class="-mb-px flex min-h-11 items-center gap-2 border-b-2 border-ui-accent px-3 font-semibold text-ui-text max-md:flex-1 max-md:justify-center">To review <span data-testid="to-review-count" class="rounded-full bg-ui-surface-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-ui-muted">{{ listing.total }}</span></span>
   </div>
 
-  {% if not listing.items %}
-  <section class="rounded-lg border border-ui-border bg-ui-surface shadow-sm" aria-label="Nothing to review">
-    {{ empty_state("check", "All caught up", "Nothing needs reviewing. When you import a statement, any unusual or unrecognised payments will show up here.", "Back to dashboard", "/dashboard", "ok") }}
-  </section>
-  {% else %}
-  <section class="flex flex-col gap-4" aria-label="Payments to review">
-    {% for item in listing.items %}
-    {% include "review/_card.html" %}
-    {% endfor %}
-  </section>
+  {% set categories = listing.categories %}
+  {% set page_number = pager.page %}
+  <div id="review-list" class="flex flex-col gap-4">
+    {% if not listing.items %}
+    {% include "review/_empty.html" %}
+    {% else %}
+    <section class="flex flex-col gap-4" aria-label="Payments to review">
+      {% for item in listing.items %}
+      {% set card_form = card_forms.get(item.id) if card_forms is defined else none %}
+      {% include "review/_card.html" %}
+      {% endfor %}
+    </section>
+    {% endif %}
+  </div>
 
-  {% if pager.page_count > 1 %}
+  {% if listing.items and pager.page_count > 1 %}
   {% set step = "btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10" %}
   <nav class="flex items-center justify-between gap-3 text-sm text-ui-muted" aria-label="Pages">
     <span class="tabular-nums" data-testid="range">{{ pager.first }}–{{ pager.last }} of {{ "{:,}".format(pager.total) }}</span>
@@ -35,7 +38,6 @@
       {% if pager.page < pager.page_count %}<a href="{{ page_url(pager.page + 1) }}" rel="next" class="{{ step }}">Next</a>{% endif %}
     </span>
   </nav>
-  {% endif %}
   {% endif %}
 </div>
 {% endblock %}

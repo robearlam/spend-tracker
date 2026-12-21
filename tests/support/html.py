@@ -87,6 +87,53 @@ def form_with_field(html: str, name: str, value: str) -> dict[str, str]:
     raise AssertionError(f"No form with {name}={value!r} on the page")
 
 
+class _ActionFormFinder(HTMLParser):
+    """The fields of the form with one ``action``, as a browser would send them: every named
+    input (a checkbox only when ticked) and the selected option of every select."""
+
+    def __init__(self, action: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self._action = action
+        self._inside = False
+        self._select: str | None = None
+        self.found = False
+        self.fields: dict[str, str] = {}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = {name: value or "" for name, value in attrs}
+        if tag == "form":
+            self._inside = not self.found and attributes.get("action") == self._action
+            self.found = self.found or self._inside
+        elif not self._inside:
+            return
+        elif tag == "input" and attributes.get("name"):
+            if attributes.get("type") in ("checkbox", "radio") and "checked" not in attributes:
+                return
+            self.fields[attributes["name"]] = attributes.get("value", "on")
+        elif tag == "select":
+            self._select = attributes.get("name")
+        elif tag == "option" and self._select:
+            # The selected option wins; with none selected a browser sends the first one.
+            selected = "selected" in attributes or self._select not in self.fields
+            if selected:
+                self.fields[self._select] = attributes.get("value", "")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "form":
+            self._inside = False
+        elif tag == "select":
+            self._select = None
+
+
+def form_by_action(html: str, action: str) -> dict[str, str]:
+    """The fields of the form posting to ``action`` (a review card's own form, say)."""
+    finder = _ActionFormFinder(action)
+    finder.feed(html)
+    if not finder.found:
+        raise AssertionError(f"No form posting to {action!r} on the page")
+    return finder.fields
+
+
 class _TextareaFinder(HTMLParser):
     def __init__(self, name: str) -> None:
         super().__init__(convert_charrefs=True)

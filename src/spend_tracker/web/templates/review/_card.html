@@ -1,8 +1,18 @@
-{% from "macros/tags.html" import category_tag, reason_chip, tx_type_tag %}
+{% from "macros/tags.html" import reason_chip, tx_type_tag %}
+{% from "macros/category_select.html" import category_select %}
+{% from "macros/field.html" import control_class %}
 
-{#- One flagged payment. `item` is a ReviewItem; `currency` and `date_format` come from the route.
-    Kept as a partial so the review form can be swapped into it later without moving the test ids. -#}
-<article data-testid="review-card" data-id="{{ item.id }}" class="flex flex-col gap-3 rounded-lg border border-ui-border bg-ui-surface px-6 py-5 shadow-sm max-md:px-4 max-md:py-4">
+{#- One flagged payment with its form. `item` is a ReviewItem and `categories` the category choices;
+    `currency`, `date_format` and `page_number` come from the route. After a refusal the route also
+    passes `card_form` (category_id, note, keyword, remember, error): what the person typed.
+    The form posts with HTMX and swaps this whole card; without JavaScript it is a plain POST. -#}
+{% set typed = card_form | default(none) %}
+{% set selected = typed.category_id if typed else item.category_id %}
+{% set note_text = typed.note if typed else item.note %}
+{% set keyword = typed.keyword if typed else item.merchant %}
+{% set remember = typed.remember if typed else true %}
+{% set error = typed.error if typed else "" %}
+<article id="review-card-{{ item.id }}" data-testid="review-card" data-id="{{ item.id }}" class="flex flex-col gap-3 rounded-lg border border-ui-border bg-ui-surface px-6 py-5 shadow-sm focus-within:border-ui-accent max-md:px-4 max-md:py-4">
   <div class="flex items-start justify-between gap-4">
     <div class="min-w-0">
       <div data-testid="description" class="break-words font-mono text-base font-semibold">{{ item.description }}</div>
@@ -12,11 +22,41 @@
         {{ tx_type_tag(item.type) }}
       </div>
       <div data-testid="merchant" class="mt-0.5 break-words text-sm text-ui-muted">{{ item.merchant }}</div>
+      {#- The saved category, for the page contract (`category` test id); the picker below shows it. -#}
+      <span data-testid="category" class="sr-only" aria-hidden="true">{{ item.category_name }}</span>
     </div>
     <div data-testid="amount" class="shrink-0 text-xl font-bold tabular-nums {{ 'text-ui-positive' if item.type == 'refund' else '' }}">{{ ((0 - item.amount_minor) if item.type == "refund" else item.amount_minor) | money(currency) }}</div>
   </div>
   <div class="flex flex-wrap gap-2">
     {% for reason in item.reasons %}{{ reason_chip(reason.text, reason.code) }}{% endfor %}
   </div>
-  <div class="text-sm text-ui-muted">{{ category_tag(item.category_name, item.colour_index) }}</div>
+  <form method="post" action="/review/{{ item.id }}" data-edit-form
+        hx-post="/review/{{ item.id }}" hx-target="closest [data-testid=review-card]" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]"
+        class="flex flex-col gap-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="note_included" value="1">
+    <input type="hidden" name="page" value="{{ page_number | default(1) }}">
+    <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] items-end gap-4 max-md:grid-cols-1 max-md:gap-3">
+      {{ category_select("category_id", "Category", categories, selected, original={"id": item.category_id, "name": item.category_name}, error=error, field_id="category-" ~ item.id) }}
+      <div>
+        <label for="note-{{ item.id }}" class="mb-1 block text-sm font-medium">Note (optional)</label>
+        <input id="note-{{ item.id }}" name="note" type="text" value="{{ note_text }}" placeholder="e.g. new hot water system part" autocomplete="off"
+               class="input {{ control_class }}">
+      </div>
+      <button type="submit" name="reviewed" value="1" data-testid="mark-reviewed"
+              class="btn btn-primary h-11 min-h-11 px-5 font-semibold md:h-9 md:min-h-9 max-md:w-full">Mark reviewed</button>
+    </div>
+    <div data-rule-offer class="rounded-md border border-ui-accent bg-ui-accent-soft px-4 py-3">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm">
+        <label class="flex cursor-pointer items-center gap-3">
+          <input type="checkbox" name="remember_rule" value="on" class="checkbox checkbox-primary checkbox-sm max-md:size-6"{% if remember %} checked{% endif %}>
+          <span>Always categorise</span>
+        </label>
+        <input name="rule_keyword" type="text" value="{{ keyword }}" maxlength="255" autocomplete="off" spellcheck="false" aria-label="Merchant or keyword to match"
+               class="input h-9 min-h-9 w-72 max-w-full border-ui-border-strong bg-ui-surface font-mono text-sm focus:border-ui-accent focus:outline-none focus:[box-shadow:var(--focus-ring)] max-md:h-11 max-md:w-full">
+        <span>as <b data-offer-category class="font-semibold">{{ (categories | selectattr("id", "equalto", selected) | map(attribute="name") | first) or "" }}</b></span>
+      </div>
+      <p class="mt-2 text-xs text-ui-muted">Untick for Just this once: only this transaction changes.</p>
+    </div>
+  </form>
 </article>

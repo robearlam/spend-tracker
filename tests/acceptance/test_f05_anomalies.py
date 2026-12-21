@@ -56,7 +56,6 @@ def test_f05_uncategorised_transaction_is_flagged(site: Site, builders: Builders
     assert site.review_count() == 1
 
 
-@pytest.mark.skip(reason=PENDING_REVIEW)
 def test_f05_note_and_reviewed_removes_it_from_the_list(site: Site, builders: Builders) -> None:
     """PRD F5: add note `big family shop`, mark reviewed -> leaves the list; note shows."""
     site.start()
@@ -101,7 +100,6 @@ def test_f05_new_merchant_over_150_is_flagged_once_history_exists(
     assert "over $150" in _reasons(item)
 
 
-@pytest.mark.skip(reason=PENDING_TEACHING)
 def test_f05_teaching_a_merchant_clears_its_flags(site: Site, builders: Builders) -> None:
     """PRD F4/F5: categorise one of three `EXAMPLE BAKERY` rows -> the others leave the review
     list; a later `SQ *JOES BARBERS` statement is not flagged once its rule exists."""

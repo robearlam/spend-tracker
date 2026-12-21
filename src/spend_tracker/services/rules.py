@@ -12,7 +12,8 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from spend_tracker.db.models import Category, LearnedRule
+from spend_tracker.db.models import Category, LearnedRule, Transaction
+from spend_tracker.db.repositories import flags as flag_store
 from spend_tracker.db.repositories import rules as rule_store
 from spend_tracker.db.repositories import transactions as transaction_queries
 from spend_tracker.domain.categories import DEFAULT_CATEGORIES
@@ -277,7 +278,56 @@ def recategorise_matching(
         session, kind=kind, value=value, category_id=category_id, exclude_id=exclude_id
     )
     transaction_queries.set_categories(session, ids, category_id)
+    flag_store.clear_resolved_uncategorised(session)
     return len(ids)
+
+
+@dataclass(frozen=True, slots=True)
+class CategoryChange:
+    created: bool  # a new learned rule was made (False: none, or an existing one was re-taught)
+    moved: int  # other transactions the rule moved
+
+
+def set_user_category(
+    session: Session,
+    clock: Clock,
+    found: Transaction,
+    category_id: int,
+    *,
+    remember_rule: bool,
+    keyword: str,
+    merchant_before: str,
+) -> CategoryChange:
+    """Put a transaction in a category the user chose, and maybe teach a rule from it.
+
+    The transaction is marked ``categorised_by = user``. With ``remember_rule`` the choice becomes
+    a learned rule (``keyword`` is its text; blank, or the merchant as it was before an edit, means
+    the merchant) and the other transactions it owns are moved. Every "couldn't categorise" flag
+    whose transaction now has a category is cleared. Does not commit: the edit drawer and the
+    review card share this step.
+    """
+    found.category_id = category_id
+    found.categorised_by = str(CategorisedBy.USER)
+    session.flush()
+    created = False
+    moved = 0
+    if remember_rule:
+        if normalise_text(keyword) == normalise_text(merchant_before):
+            keyword = ""  # the pre-filled keyword was the merchant: it now means the new one
+        learned = learn_rule(
+            session, clock, merchant=found.merchant, keyword=keyword, category_id=category_id
+        )
+        created = learned.created
+        moved = recategorise_matching(
+            session,
+            kind=learned.kind,
+            value=learned.value,
+            category_id=category_id,
+            exclude_id=found.id,
+        )
+        logger.info("Rule learned: id %d, %d transactions moved", learned.id, moved)
+    flag_store.clear_resolved_uncategorised(session)
+    return CategoryChange(created=created, moved=moved)
 
 
 # -- listing ------------------------------------------------------------------------------------

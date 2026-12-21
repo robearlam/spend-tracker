@@ -1,15 +1,27 @@
 """The Review page, the nav badge and the import-done flag card, through the real app."""
 
+import json
 import re
 
 import pytest
 from fastapi import FastAPI
+from httpx import Response
 from sqlalchemy import update
 
 from spend_tracker.db.models import Transaction
 from tests.support.builders import Builders
-from tests.support.html import elements_with_testid, link_href, rel_href, visible_text
-from tests.support.site import Site
+from tests.support.html import (
+    element_ids,
+    elements_with_testid,
+    form_by_action,
+    form_value,
+    link_href,
+    rel_href,
+    select_options,
+    tag_attribute,
+    visible_text,
+)
+from tests.support.site import Site, TxRow
 
 UNKNOWN = [
     ("2026-11-03", "ACME WIDGETS PTY", "45.00"),
@@ -188,3 +200,384 @@ def test_one_flagged_row_reads_in_the_singular(started: Site, builders: Builders
     text = visible_text(started.client.get(f"/import/done/{record.id}").text)
 
     assert re.search(r"1 transaction flagged", text)
+
+
+# -- the card's actions --------------------------------------------------------------------------
+
+HTMX = {"HX-Request": "true"}
+
+
+def _token(site: Site) -> str:
+    return form_value(site.client.get("/dashboard").text, "csrf_token")
+
+
+def _post(
+    site: Site,
+    path: str,
+    data: dict[str, str] | None = None,
+    *,
+    htmx: bool = False,
+    token: bool = True,
+) -> Response:
+    fields = dict(data or {})
+    if token:
+        fields["csrf_token"] = _token(site)
+    response: Response = site.client.post(
+        path, data=fields, headers=HTMX if htmx else None, follow_redirects=False
+    )
+    return response
+
+
+def _card(site: Site, description: str) -> TxRow:
+    return next(i for i in site.review_items() if i.description == description)
+
+
+def _category_value(site: Site, name: str) -> str:
+    html = site.client.get("/review").text
+    return next(value for value, label, _ in select_options(html, "category_id") if label == name)
+
+
+def test_the_card_carries_a_form_with_unique_ids(started: Site, builders: Builders) -> None:
+    builders.import_rows(UNKNOWN)
+    html = started.client.get("/review").text
+
+    ids = element_ids(html)
+    cards = started.review_items()
+
+    for card in cards:
+        assert {f"category-{card.id}", f"note-{card.id}", f"review-card-{card.id}"} <= ids
+        fields = form_by_action(html, f"/review/{card.id}")
+        assert fields["rule_keyword"] == card.merchant
+        assert fields["remember_rule"] == "on"
+    assert html.count('id="category-') == len(cards)
+    assert "data-rule-offer" in html
+    assert 'aria-label="Merchant or keyword to match"' in html
+
+
+def test_the_review_pages_have_no_inline_styles_or_scripts(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows(UNKNOWN)
+
+    html = started.client.get("/review").text
+
+    assert "style=" not in html
+    assert html.count("<script") == html.count("<script src=")
+    assert 'id="toasts"' in html
+
+
+@pytest.mark.parametrize("path", ["/review/1", "/review/1/undo"])
+def test_the_actions_need_login(site: Site, path: str) -> None:
+    site.create_account()
+    token = form_value(site.client.get("/login").text, "csrf_token")
+
+    response = site.client.post(path, data={"csrf_token": token}, follow_redirects=False)
+
+    assert (response.status_code, response.headers["location"]) == (303, "/login")
+
+
+@pytest.mark.parametrize("path", ["/review/1", "/review/1/undo"])
+def test_the_actions_need_a_csrf_token(started: Site, builders: Builders, path: str) -> None:
+    builders.import_rows(UNKNOWN)
+
+    assert _post(started, path, token=False).status_code == 403
+    assert _post(started, path, token=False, htmx=True).status_code == 403
+
+
+def test_a_plain_post_reviews_and_redirects_back_to_the_list(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows(UNKNOWN)
+    target = _card(started, "GADGET HUT 77")
+
+    response = _post(started, f"/review/{target.id}", {"reviewed": "1", "note_included": "1"})
+
+    assert (response.status_code, response.headers["location"]) == (303, "/review")
+    assert [i.description for i in started.review_items()] == [
+        "BOLT AND NUT CO",
+        "ACME WIDGETS PTY",
+    ]
+    assert started.review_count() == 2
+
+
+def test_a_plain_post_keeps_the_page_it_came_from(started: Site, builders: Builders) -> None:
+    builders.import_rows(UNKNOWN)
+    target = _card(started, "GADGET HUT 77")
+
+    response = _post(started, f"/review/{target.id}", {"reviewed": "1", "page": "2"})
+
+    assert response.headers["location"] == "/review?page=2"
+
+
+def test_an_htmx_post_removes_the_card_and_sends_the_toast_and_the_count(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows(UNKNOWN)
+    target = _card(started, "ACME WIDGETS PTY")
+
+    response = _post(
+        started,
+        f"/review/{target.id}",
+        {"reviewed": "1", "note_included": "1", "note": "big family shop"},
+        htmx=True,
+    )
+
+    assert response.status_code == 200
+    assert json.loads(response.headers["HX-Trigger"]) == {"review-changed": {"count": 2}}
+    html = response.text
+    assert 'hx-swap-oob="beforeend:#toasts"' in html
+    [toast] = elements_with_testid(html, "toast")
+    assert toast.text.startswith("Marked reviewed")
+    assert toast.child_text("toast-detail") == 'ACME WIDGETS PTY, $45.00, note "big family shop"'
+    assert tag_attribute(html, "form", "hx-post") == f"/review/{target.id}/undo"
+    assert elements_with_testid(html, "review-card") == []
+    assert 'id="review-list"' not in html  # cards remain: the list is left alone
+
+
+def test_the_last_card_swaps_in_the_empty_state(started: Site, builders: Builders) -> None:
+    builders.import_rows([UNKNOWN[0]])
+    [target] = started.review_items()
+
+    response = _post(started, f"/review/{target.id}", {"reviewed": "1"}, htmx=True)
+
+    assert 'id="review-list" hx-swap-oob="true"' in response.text
+    assert "All caught up" in visible_text(response.text)
+    assert json.loads(response.headers["HX-Trigger"]) == {"review-changed": {"count": 0}}
+
+
+def test_the_last_card_of_a_page_points_at_the_other_pages(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows(
+        [
+            (f"2026-11-{1 + index % 28:02d}", f"UNKNOWN SHOP {index:03d}", "5.00")
+            for index in range(51)
+        ]
+    )
+    last = started.client.get("/review?page=2").text
+    target_id = elements_with_testid(last, "review-card")[0].attrs["data-id"]
+
+    response = _post(started, f"/review/{target_id}", {"reviewed": "1", "page": "2"}, htmx=True)
+
+    assert "Reload the page for the next payments." in visible_text(response.text)
+    assert json.loads(response.headers["HX-Trigger"]) == {"review-changed": {"count": 50}}
+
+
+def test_a_note_alone_re_renders_the_card_and_keeps_it_listed(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows(UNKNOWN)
+    target = _card(started, "ACME WIDGETS PTY")
+
+    response = _post(
+        started,
+        f"/review/{target.id}",
+        {"note_included": "1", "note": "ask about this"},
+        htmx=True,
+    )
+
+    assert response.status_code == 200
+    assert "HX-Trigger" not in response.headers
+    [card] = elements_with_testid(response.text, "review-card")
+    assert card.attrs["data-id"] == target.id
+    assert form_by_action(response.text, f"/review/{target.id}")["note"] == "ask about this"
+    assert started.review_count() == 3
+
+
+def test_a_blank_note_clears_a_saved_one(started: Site, builders: Builders) -> None:
+    builders.import_rows([UNKNOWN[0]])
+    [target] = started.review_items()
+    _post(started, f"/review/{target.id}", {"note_included": "1", "note": "first"})
+
+    response = _post(started, f"/review/{target.id}", {"note_included": "1", "note": ""}, htmx=True)
+
+    assert form_by_action(response.text, f"/review/{target.id}")["note"] == ""
+
+
+def test_a_new_category_teaches_the_merchant_and_marks_the_card_reviewed(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows(UNKNOWN)
+    target = _card(started, "GADGET HUT 77")
+
+    response = _post(
+        started,
+        f"/review/{target.id}",
+        {
+            "category_id": _category_value(started, "Shopping"),
+            "remember_rule": "on",
+            "rule_keyword": target.merchant,
+        },
+        htmx=True,
+    )
+
+    assert json.loads(response.headers["HX-Trigger"]) == {"review-changed": {"count": 2}}
+    assert [(r.source, r.keyword, r.category) for r in started.rules() if r.source == "Yours"] == [
+        ("Yours", "GADGET HUT", "Shopping")  # the card's merchant: the trailing store number goes
+    ]
+    [row] = [r for r in started.transactions() if r.description == "GADGET HUT 77"]
+    assert row.category == "Shopping"
+
+
+def test_just_this_once_makes_no_rule(started: Site, builders: Builders) -> None:
+    builders.import_rows(UNKNOWN)
+    target = _card(started, "GADGET HUT 77")
+
+    _post(
+        started,
+        f"/review/{target.id}",
+        {"category_id": _category_value(started, "Shopping"), "rule_keyword": target.merchant},
+        htmx=True,
+    )
+
+    assert [r for r in started.rules() if r.source == "Yours"] == []
+    assert started.review_count() == 2
+
+
+def test_an_unknown_category_re_renders_the_card_with_the_message(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows([UNKNOWN[0]])
+    [target] = started.review_items()
+    data = {"category_id": "9999", "note_included": "1", "note": "kept", "reviewed": "1"}
+
+    htmx = _post(started, f"/review/{target.id}", data, htmx=True)
+    plain = _post(started, f"/review/{target.id}", data)
+
+    for response in (htmx, plain):
+        assert response.status_code == 400
+        assert "Choose a category" in visible_text(response.text)
+        assert form_by_action(response.text, f"/review/{target.id}")["note"] == "kept"
+    assert elements_with_testid(htmx.text, "review-card")[0].attrs["data-id"] == target.id
+    assert "<html" not in htmx.text
+    assert "<html" in plain.text
+    assert started.review_count() == 1
+
+
+def test_a_keyword_that_is_too_long_is_refused_and_changes_nothing(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows([UNKNOWN[0]])
+    [target] = started.review_items()
+
+    response = _post(
+        started,
+        f"/review/{target.id}",
+        {
+            "category_id": _category_value(started, "Shopping"),
+            "remember_rule": "on",
+            "rule_keyword": "K" * 300,
+            "reviewed": "1",
+        },
+        htmx=True,
+    )
+
+    assert response.status_code == 400
+    assert "255 characters" in visible_text(response.text)
+    assert started.review_count() == 1
+    assert [r for r in started.rules() if r.source == "Yours"] == []
+
+
+@pytest.mark.parametrize("htmx", [True, False])
+def test_an_unknown_or_already_reviewed_card_is_not_found(
+    started: Site, builders: Builders, htmx: bool
+) -> None:
+    builders.import_rows([UNKNOWN[0], CATEGORISED])
+    [target] = started.review_items()
+    unflagged = next(t for t in started.transactions() if t.description.startswith("WOOLWORTHS"))
+    assert _post(started, f"/review/{target.id}", {"reviewed": "1"}, htmx=htmx).status_code in (
+        200,
+        303,
+    )
+
+    assert _post(started, "/review/9999", {"reviewed": "1"}, htmx=htmx).status_code == 404
+    assert _post(started, f"/review/{target.id}", {"reviewed": "1"}, htmx=htmx).status_code == 404
+    unflagged_post = _post(started, f"/review/{unflagged.id}", {"reviewed": "1"}, htmx=htmx)
+    assert unflagged_post.status_code == 404
+
+
+def test_undo_brings_the_card_and_the_badge_back(started: Site, builders: Builders) -> None:
+    builders.import_rows(UNKNOWN)
+    target = _card(started, "GADGET HUT 77")
+    _post(started, f"/review/{target.id}", {"reviewed": "1"}, htmx=True)
+    assert started.review_count() == 2
+
+    response = _post(started, f"/review/{target.id}/undo", htmx=True)
+
+    assert (response.status_code, response.headers["HX-Redirect"]) == (200, "/review")
+    assert started.review_count() == 3
+    assert "GADGET HUT 77" in [i.description for i in started.review_items()]
+    assert set(_badges(started.client.get("/review").text)) == {"3"}
+
+
+def test_a_plain_undo_redirects_to_the_list(started: Site, builders: Builders) -> None:
+    builders.import_rows([UNKNOWN[0]])
+    [target] = started.review_items()
+    _post(started, f"/review/{target.id}", {"reviewed": "1"})
+
+    response = _post(started, f"/review/{target.id}/undo")
+
+    assert (response.status_code, response.headers["location"]) == (303, "/review")
+    assert started.review_count() == 1
+
+
+def test_undo_keeps_the_category_and_the_rule(started: Site, builders: Builders) -> None:
+    builders.import_rows([UNKNOWN[1]])
+    [target] = started.review_items()
+    _post(
+        started,
+        f"/review/{target.id}",
+        {
+            "category_id": _category_value(started, "Shopping"),
+            "remember_rule": "on",
+            "rule_keyword": target.merchant,
+        },
+    )
+
+    response = _post(started, f"/review/{target.id}/undo")
+
+    assert response.status_code == 303
+    [row] = started.transactions()
+    assert row.category == "Shopping"
+    assert [r.keyword for r in started.rules() if r.source == "Yours"] == ["GADGET HUT"]
+
+
+def test_undo_of_an_unknown_or_unreviewed_card_is_not_found(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows([UNKNOWN[0]])
+    [target] = started.review_items()
+
+    assert _post(started, "/review/9999/undo", htmx=True).status_code == 404
+    assert _post(started, f"/review/{target.id}/undo", htmx=True).status_code == 404
+
+
+def test_a_note_saved_here_shows_in_the_transactions_list_and_on_the_dashboard(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows([UNKNOWN[0]])
+    [target] = started.review_items()
+
+    started.review_update(target, note="big family shop", reviewed=True)
+
+    [row] = started.transactions("2026-11")
+    assert row.note == "big family shop"
+    assert "big family shop" in visible_text(started.client.get("/dashboard").text)
+
+
+def test_teaching_a_merchant_from_the_edit_drawer_clears_its_cards(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows(
+        [
+            ("2026-11-02", "EXAMPLE BAKERY HILLTON", "4.50"),
+            ("2026-11-09", "EXAMPLE BAKERY HILLTON", "6.20"),
+            ("2026-11-16", "ACME WIDGETS PTY", "3.80"),
+        ]
+    )
+    row = next(r for r in started.transactions() if r.description == "EXAMPLE BAKERY HILLTON")
+
+    started.edit_transaction(row, category="Eating Out & Takeaway")
+
+    assert [i.description for i in started.review_items()] == ["ACME WIDGETS PTY"]
+    assert started.review_count() == 1
