@@ -438,7 +438,7 @@ task = "T014"
 id = "AT-054"
 title = "F5: an amount over 3x the category median is flagged"
 path = "tests/acceptance/test_f05_anomalies.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T018"
 
@@ -470,7 +470,7 @@ task = "T017"
 id = "AT-058"
 title = "F5: a bulk import of a past year flags only uncategorised transactions"
 path = "tests/acceptance/test_f05_anomalies.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T018"
 
@@ -478,7 +478,7 @@ task = "T018"
 id = "AT-059"
 title = "F5: a new merchant over $150 is flagged once history exists"
 path = "tests/acceptance/test_f05_anomalies.py"
-enabled = false
+enabled = true
 milestone = "M2"
 task = "T018"
 

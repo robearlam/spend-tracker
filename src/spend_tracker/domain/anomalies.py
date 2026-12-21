@@ -4,11 +4,20 @@ A flag stores a reason code and a few numbers (``params``); the words are made h
 so they follow the account's currency.
 """
 
-from collections.abc import Mapping
+import calendar
+import datetime as dt
+from collections.abc import Mapping, Sequence
 from enum import StrEnum
+from fractions import Fraction
 
 from spend_tracker.domain.currencies import Currency
 from spend_tracker.domain.money import format_money
+from spend_tracker.domain.thresholds import (
+    ANOMALY_AMOUNT_MULTIPLE,
+    ANOMALY_HISTORY_MONTHS,
+    ANOMALY_MEDIAN_MONTHS,
+    NEW_MERCHANT_MIN_MINOR,
+)
 
 
 class FlagReason(StrEnum):
@@ -22,6 +31,47 @@ class FlagReason(StrEnum):
 REASON_ORDER: tuple[FlagReason, ...] = tuple(FlagReason)
 
 Params = Mapping[str, int | str]
+
+
+def median(amounts: Sequence[int]) -> Fraction:
+    """The middle amount; the mean of the two middle ones for an even count. Exact."""
+    if not amounts:
+        raise ValueError("median of no amounts")
+    ordered = sorted(amounts)
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return Fraction(ordered[middle])
+    return Fraction(ordered[middle - 1] + ordered[middle], 2)
+
+
+def add_months(day: dt.date, months: int) -> dt.date:
+    """``day`` moved by whole calendar months, clamped to the end of a shorter month."""
+    index = day.year * 12 + (day.month - 1) + months
+    year, month = divmod(index, 12)
+    month += 1
+    return dt.date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
+
+
+def has_history(earliest: dt.date | None, on_date: dt.date) -> bool:
+    """Whether the database held at least three calendar months before ``on_date``."""
+    if earliest is None:
+        return False
+    return on_date >= add_months(earliest, ANOMALY_HISTORY_MONTHS)
+
+
+def median_window_start(on_date: dt.date) -> dt.date:
+    """The first day whose purchases count towards the median for a payment on ``on_date``."""
+    return add_months(on_date, -ANOMALY_MEDIAN_MONTHS)
+
+
+def is_unusual_amount(amount_minor: int, median_minor: Fraction) -> bool:
+    """Strictly more than three times the category median."""
+    return amount_minor > ANOMALY_AMOUNT_MULTIPLE * median_minor
+
+
+def is_new_merchant_over(amount_minor: int, is_first: bool) -> bool:
+    """A first payment to a merchant, strictly over the limit."""
+    return is_first and amount_minor > NEW_MERCHANT_MIN_MINOR
 
 
 def _whole(amount_minor: int, currency: Currency) -> str:
