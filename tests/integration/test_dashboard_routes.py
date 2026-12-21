@@ -182,6 +182,17 @@ def test_show_all_appears_only_when_there_are_more_than_five_categories(site: Si
     assert "Show all 6 categories" in visible_text(html)
 
 
+def test_the_show_top_button_has_a_space_before_aria_expanded(site: Site) -> None:
+    site.start()
+    insert_rows(
+        site,
+        [_spec("2026-11-03", f"SHOP {n}", 1000 + n, "Groceries") for n in range(8)],
+    )
+    html = _page(site)
+    assert 'data-less="Show top 5" aria-expanded="false"' in html
+    assert '"aria-expanded' not in html
+
+
 def test_merchants_have_bars_and_counts_outside_their_name(site: Site) -> None:
     site.start()
     insert_rows(

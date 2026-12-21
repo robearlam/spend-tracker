@@ -22,7 +22,7 @@
       "new this quarter" note dismisses its merchant. -#}
   {% set aggregate = rec.kind == "subscriptions" and (rec.key == "audit" or rec.key.startswith("category:")) %}
   {% if not aggregate and rec.saving_minor is not none %}
-  {{ dismiss_form(csrf_token(), rec.kind, rec.key[4:] if rec.key.startswith("new:") and rec.kind == "subscriptions" else rec.key, report.month, "mt-2 flex justify-end") }}
+  {{ dismiss_form(csrf_token(), rec.kind, rec.key[4:] if rec.key.startswith("new:") and rec.kind == "subscriptions" else rec.key, report.month, "mt-2 flex justify-end", report.suggestions is not none) }}
   {% endif %}
   {% if item.transactions %}
   <details class="mt-3 border-t border-ui-warning/30 pt-1">

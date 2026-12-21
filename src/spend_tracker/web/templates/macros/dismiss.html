@@ -1,12 +1,13 @@
 {#- The "Not relevant" button of a recommendation or a subscription row. It posts `kind`, `key` and
     `month` to /insights/dismiss; with HTMX the server answers with the whole Insights body and a
     toast, without it with a redirect back to the month. `token` is the page's CSRF token. -#}
-{% macro dismiss_form(token, kind, key, month, class="") %}
+{% macro dismiss_form(token, kind, key, month, class="", suggest=false) %}
 <form method="post" action="/insights/dismiss" hx-post="/insights/dismiss" hx-target="#insights-content" hx-swap="outerHTML" hx-disabled-elt="this" class="{{ class }}">
   <input type="hidden" name="csrf_token" value="{{ token }}">
   <input type="hidden" name="kind" value="{{ kind }}">
   <input type="hidden" name="key" value="{{ key }}">
   <input type="hidden" name="month" value="{{ month }}">
+  {% if suggest %}<input type="hidden" name="suggest" value="1">{% endif %}
   <button type="submit" data-testid="dismiss-recommendation" class="btn btn-ghost btn-sm h-11 min-h-11 px-2 font-semibold text-ui-accent-text md:h-8 md:min-h-8">Not relevant</button>
 </form>
 {% endmacro %}

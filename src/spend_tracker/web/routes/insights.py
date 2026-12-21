@@ -22,9 +22,10 @@ PAGE_PATH = "/insights"
 class Links:
     """The URLs the Insights page links to."""
 
-    def month(self, month: str) -> str:
-        """Another month of the Insights page."""
-        return f"{PAGE_PATH}?{urlencode({'month': month})}"
+    def month(self, month: str, *, suggest: bool = False) -> str:
+        """Another month of the Insights page (with the Budgets card in suggest mode, if asked)."""
+        query = {"month": month, "suggest": "1"} if suggest else {"month": month}
+        return f"{PAGE_PATH}?{urlencode(query)}"
 
     def suggest(self, month: str) -> str:
         """The Budgets card in suggest mode for a month."""
@@ -42,6 +43,7 @@ class SuggestionForm:
 
     typed: dict[int, str] = field(default_factory=dict)
     errors: dict[int, str] = field(default_factory=dict)
+    message: str = ""  # about the form as a whole (a row that no longer exists)
 
 
 def _context(
@@ -80,8 +82,8 @@ def _is_htmx(request: Request) -> bool:
     return request.headers.get("hx-request") == "true"
 
 
-def _month_url(month: str | None) -> str:
-    return Links().month(month) if month else PAGE_PATH
+def _month_url(month: str | None, *, suggest: bool = False) -> str:
+    return Links().month(month, suggest=suggest) if month else PAGE_PATH
 
 
 def _render_fragments(
@@ -89,10 +91,12 @@ def _render_fragments(
     session: Session,
     month: str | None,
     entry: insights.DismissedEntry | None,
+    *,
+    suggest: bool = False,
 ) -> HTMLResponse:
     """The Insights body for HTMX to swap in, with the toast (out of band) when an entry was
-    just dismissed."""
-    context = _context(session, month, suggest=False, form=None)
+    just dismissed. With ``suggest`` the Budgets card stays in suggest mode."""
+    context = _context(session, month, suggest=suggest, form=None)
     context["request"] = request
     html = templates.get_template("insights/_content.html").render(context)
     if entry is not None:
@@ -120,6 +124,7 @@ def dismiss(
     kind: Annotated[str, Form()],
     key: Annotated[str, Form()],
     month: Annotated[str | None, Form()] = None,
+    suggest: Annotated[str | None, Form()] = None,
 ) -> Response:
     """Mark a recommendation or subscription "Not relevant" until its amount changes."""
     try:
@@ -127,8 +132,8 @@ def dismiss(
     except RecommendationNotFoundError as error:
         raise HTTPException(status_code=404) from error
     if not _is_htmx(request):
-        return RedirectResponse(_month_url(month or None), status_code=303)
-    return _render_fragments(request, session, month or None, entry)
+        return RedirectResponse(_month_url(month or None, suggest=suggest == "1"), status_code=303)
+    return _render_fragments(request, session, month or None, entry, suggest=suggest == "1")
 
 
 @router.post(PAGE_PATH + "/dismiss/undo", response_model=None)
@@ -138,6 +143,7 @@ def undo_dismiss(
     kind: Annotated[str, Form()],
     key: Annotated[str, Form()],
     month: Annotated[str | None, Form()] = None,
+    suggest: Annotated[str | None, Form()] = None,
 ) -> Response:
     """Bring a dismissed entry back."""
     try:
@@ -145,5 +151,5 @@ def undo_dismiss(
     except RecommendationNotFoundError as error:
         raise HTTPException(status_code=404) from error
     if not _is_htmx(request):
-        return RedirectResponse(_month_url(month or None), status_code=303)
-    return _render_fragments(request, session, month or None, None)
+        return RedirectResponse(_month_url(month or None, suggest=suggest == "1"), status_code=303)
+    return _render_fragments(request, session, month or None, None, suggest=suggest == "1")

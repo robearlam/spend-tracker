@@ -25,6 +25,7 @@ from spend_tracker.domain.errors import (
     PasswordTooShortError,
     SpendTrackerError,
 )
+from spend_tracker.domain.thresholds import MAX_PASSWORD_LENGTH
 from spend_tracker.services import auth, sessions
 from spend_tracker.services.session import Session
 from tests.fakes.clock import FakeClock
@@ -189,6 +190,52 @@ def test_wrong_password_and_unknown_user_are_the_same_error(
         auth.login(db_session, fake_clock, username, "not-the-password-1")
     assert caught.value.message == "Invalid username or password"
     assert _attempts(db_session) == 1
+
+
+def test_an_over_long_password_is_refused_before_any_hashing_and_counts_as_a_failure(
+    db_session: Session, fake_clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _create(db_session)
+
+    def never(_hash: str, _password: str) -> bool:
+        raise AssertionError("an over-long password must not reach argon2")
+
+    monkeypatch.setattr(auth, "_password_matches", never)
+    for username in ("owner", "nobody"):  # a known and an unknown user, the same refusal
+        with pytest.raises(PasswordTooLongError) as caught:
+            auth.login(db_session, fake_clock, username, "x" * (MAX_PASSWORD_LENGTH + 1))
+        assert caught.value.message == "Password must be at most 128 characters"
+    assert _attempts(db_session) == 2
+
+
+def test_an_over_long_password_counts_toward_the_lockout(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    _create(db_session)
+    for _ in range(5):
+        with pytest.raises(PasswordTooLongError):
+            auth.login(db_session, fake_clock, "owner", "x" * (MAX_PASSWORD_LENGTH + 1))
+    with pytest.raises(LockedOutError):
+        auth.login(db_session, fake_clock, "owner", PASSWORD)
+
+
+def test_an_over_long_password_logs_no_username_or_password(
+    db_session: Session, fake_clock: FakeClock, caplog: pytest.LogCaptureFixture
+) -> None:
+    _create(db_session)
+    long = "distinctive-" + "x" * MAX_PASSWORD_LENGTH
+    with caplog.at_level(logging.DEBUG), pytest.raises(PasswordTooLongError):
+        auth.login(db_session, fake_clock, "distinctive-name", long)
+    assert "Failed login attempt" in caplog.text
+    assert "distinctive-" not in caplog.text
+
+
+def test_a_password_of_the_longest_allowed_length_is_checked_as_usual(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    _create(db_session)
+    with pytest.raises(InvalidCredentialsError):
+        auth.login(db_session, fake_clock, "owner", "x" * MAX_PASSWORD_LENGTH)
 
 
 def test_four_failures_then_a_success_is_allowed(

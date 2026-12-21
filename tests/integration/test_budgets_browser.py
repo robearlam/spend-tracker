@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, Request, expect
 
 from tests.fakes.clock import FakeClock
 from tests.support.browser import log_in_existing
@@ -85,6 +85,73 @@ def test_a_budget_is_saved_when_the_field_is_left_and_a_bad_one_shows_its_hint(
         page.get_by_label("Monthly budget for Groceries").press("Tab")
     page.reload()
     expect(page.get_by_label("Monthly budget for Groceries")).to_have_value("")
+    assert problems == []
+
+
+def test_pressing_enter_in_a_budget_field_saves_once_and_keeps_the_focus(
+    page: Page, live_app: FastAPI, tmp_path: Path
+) -> None:
+    _seed(live_app, tmp_path)
+    problems = _record_problems(page)
+    log_in_existing(page)
+    page.goto("/categories")
+    posts: list[str] = []
+
+    def count_budget_posts(request: Request) -> None:
+        if request.method == "POST" and "/budgets/" in request.url:
+            posts.append(request.url)
+
+    page.on("request", count_budget_posts)
+    marker = page.evaluate("document.body.dataset.marker = 'same page'; 'same page'")
+    page.evaluate(
+        """() => {
+        window.__triggers = [];
+        for (const name of ['change', 'submit']) {
+          document.addEventListener(name, () => window.__triggers.push(name), true);
+        }
+    }"""
+    )
+    field = page.get_by_label("Monthly budget for Groceries")
+
+    field.fill("600")
+    with page.expect_response("**/budgets/*"):
+        field.press("Enter")
+    expect(page.locator("form.htmx-request, form.htmx-settling")).to_have_count(0)
+    page.wait_for_load_state("networkidle")
+    # One Enter fires both triggers of the form, yet only one request is sent.
+    assert page.evaluate("window.__triggers") == ["change", "submit"]
+    assert len(posts) == 1
+    expect(field).to_be_focused()
+    expect(field).to_have_value("600")
+    assert page.evaluate("document.body.dataset.marker") == marker
+
+    field.fill("abc")
+    with page.expect_response("**/budgets/*"):
+        field.press("Enter")
+    expect(page.get_by_text("Enter an amount greater than zero")).to_be_visible()
+    expect(page.locator("form.htmx-request, form.htmx-settling")).to_have_count(0)
+    page.wait_for_load_state("networkidle")
+    assert len(posts) == 2
+    expect(field).to_be_focused()
+    expect(field).to_have_value("abc")
+    assert problems == []
+
+
+def test_a_saved_cell_keeps_the_page_it_came_from(
+    page: Page, live_app: FastAPI, tmp_path: Path
+) -> None:
+    _seed(live_app, tmp_path)
+    problems = _record_problems(page)
+    log_in_existing(page)
+    page.goto("/categories")
+    page.evaluate(
+        "document.querySelector('#budget-1 input[name=next]').value = '/categories?q=x&page=2'"
+    )
+    field = page.locator("#budget-1 [data-testid=budget-input]")
+    field.fill("600")
+    with page.expect_response("**/budgets/1"):
+        field.press("Tab")
+    expect(page.locator("#budget-1 input[name=next]")).to_have_value("/categories?q=x&page=2")
     assert problems == []
 
 

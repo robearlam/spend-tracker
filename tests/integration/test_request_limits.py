@@ -11,7 +11,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx import Response
 from sqlalchemy import func, select
-from starlette.types import Message
+from starlette.routing import Route
+from starlette.types import Message, Receive, Scope, Send
 
 from spend_tracker.db.models import Account, LoginAttempt, UserSession
 from spend_tracker.domain.statement_reader.models import ExtractedPage
@@ -225,6 +226,71 @@ def test_a_chunked_body_with_the_token_in_a_header_is_cut_off_inside_the_route(
 
     assert response.status_code == 413
     assert "too big" in visible_text(response.text)
+
+
+class _StreamsThenReads:
+    """A test-only endpoint: it starts a 200 response, then reads a body past the cap."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"first part", "more_body": True})
+        try:
+            while (await receive()).get("more_body"):
+                pass
+        except (middleware.BodyTooLargeError, BaseExceptionGroup):
+            pass  # the base middleware wraps the cut-off in a group
+        await send({"type": "http.response.body", "body": b"", "more_body": False})
+
+
+def test_a_response_that_has_started_is_not_replaced_by_the_too_large_page(
+    fake_site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(middleware, "MAX_FORM_BODY_BYTES", SMALL_CAP)
+    app = fake_site.client.app
+    assert isinstance(app, FastAPI)
+    app.router.routes.insert(0, Route("/test-stream", _StreamsThenReads(), methods=["POST"]))
+    token = form_value(fake_site.client.get("/settings").text, "csrf_token")
+    cookies = "; ".join(f"{name}={value}" for name, value in fake_site.client.cookies.items())
+    chunks = [
+        {"type": "http.request", "body": b"a" * SMALL_CAP, "more_body": True},
+        {"type": "http.request", "body": b"a" * SMALL_CAP, "more_body": False},
+    ]
+    sent: list[Message] = []
+
+    async def receive() -> Message:
+        return chunks.pop(0)
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    scope: dict[str, Any] = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/test-stream",
+        "raw_path": b"/test-stream",
+        "query_string": b"",
+        "root_path": "",
+        "headers": [
+            (b"host", b"testserver"),
+            (b"content-type", b"application/octet-stream"),
+            (b"x-csrf-token", token.encode()),
+            (b"cookie", cookies.encode()),
+        ],
+        "client": ("127.0.0.1", 50000),
+        "server": ("testserver", 80),
+    }
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(asyncio.run, app(scope, receive, send)).result()
+
+    starts = [message for message in sent if message["type"] == "http.response.start"]
+    assert [message["status"] for message in starts] == [200]
+    bodies = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
+    assert bodies == b"first part"
+    assert sent[-1] == {"type": "http.response.body", "body": b"", "more_body": False}
 
 
 # -- the large cap is for a logged-in import only -------------------------------------------------

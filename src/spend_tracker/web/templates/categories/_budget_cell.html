@@ -7,13 +7,13 @@
     blank value removes the budget. -#}
 {% set budget_dom_id = "budget-" ~ budget_category_id %}
 <form id="{{ budget_dom_id }}" method="post" action="/budgets/{{ budget_category_id }}" data-swap-errors
-      hx-post="/budgets/{{ budget_category_id }}" hx-trigger="change, submit" hx-target="#{{ budget_dom_id }}" hx-swap="outerHTML"
+      hx-post="/budgets/{{ budget_category_id }}" hx-trigger="change, submit" hx-sync="this:drop" hx-target="#{{ budget_dom_id }}" hx-swap="outerHTML"
       class="shrink-0 {{ 'w-44' if budget_error else 'w-24' }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <input type="hidden" name="next" value="{{ current_url | default('/categories') }}">
+  <input type="hidden" name="next" value="{{ budget_next if budget_next is defined else (current_url if current_url is defined else '/categories') }}">
   <div class="relative">
     <span class="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-sm text-ui-subtle" aria-hidden="true">{{ currency | currency_symbol }}</span>
-    <input name="amount" type="text" inputmode="decimal" value="{{ budget_value }}" placeholder="—" autocomplete="off" data-testid="budget-input"
+    <input id="{{ budget_dom_id }}-amount" name="amount" type="text" inputmode="decimal" value="{{ budget_value }}" placeholder="—" autocomplete="off" data-testid="budget-input"
            aria-label="Monthly budget for {{ budget_category_name }}"
            {% if budget_error %}aria-invalid="true" aria-describedby="{{ budget_dom_id }}-hint"{% endif %}
            class="input {{ control_error_class if budget_error else control_class }} pl-8 pr-3 text-right tabular-nums">

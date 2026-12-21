@@ -174,6 +174,40 @@ def test_a_bad_amount_is_refused_with_a_hint_and_the_typed_value_kept(
     assert _field(started, "Groceries") == "600"  # nothing changed
 
 
+@pytest.mark.parametrize("typed", ["600", "abc"])
+def test_an_htmx_cell_keeps_the_page_it_came_from_for_a_later_plain_submit(
+    started: Site, typed: str
+) -> None:
+    category = _category_id(started, "Groceries")
+    page = "/categories?q=x&source=starter&page=2"
+    response = _post(started, f"/budgets/{category}", {"amount": typed, "next": page}, HTMX)
+    assert response.status_code == (200 if typed == "600" else 400)
+    assert form_by_action(response.text, f"/budgets/{category}")["next"] == page
+
+    later = _post(started, f"/budgets/{category}", {"amount": "700", "next": page})
+    assert later.headers["location"] == page
+
+
+@pytest.mark.parametrize("next_url", ["https://x.test/", "//x.test/categories", ""])
+def test_an_htmx_cell_never_carries_a_hostile_next(started: Site, next_url: str) -> None:
+    category = _category_id(started, "Groceries")
+    for typed in ("600", "abc"):
+        response = _post(started, f"/budgets/{category}", {"amount": typed, "next": next_url}, HTMX)
+        assert form_by_action(response.text, f"/budgets/{category}")["next"] == "/categories"
+
+
+def test_the_budget_cell_drops_a_second_request_and_has_an_id_to_keep_focus(
+    started: Site,
+) -> None:
+    html = _page(started)
+    category = _category_id(started, "Groceries")
+    assert 'hx-sync="this:drop"' in html
+    assert f'id="budget-{category}-amount"' in html
+    cell = _post(started, f"/budgets/{category}", {"amount": "abc"}, HTMX).text
+    assert f'id="budget-{category}-amount"' in cell
+    assert 'hx-sync="this:drop"' in cell
+
+
 def test_the_budget_field_is_marked_to_swap_a_refusal_in_and_save_on_leaving(
     started: Site,
 ) -> None:
@@ -362,6 +396,85 @@ def test_a_bad_row_refuses_the_whole_save_and_keeps_every_typed_value(groceries:
     }
     assert "Save budgets" in visible_text(response.text)
     assert _field(groceries, "Groceries") == ""  # nothing was saved
+
+
+STALE = "Some categories in this form no longer exist. Check the amounts and save again."
+
+
+def _budget_rows(site: Site) -> dict[str, str]:
+    return {name: value for name, value in labelled_inputs(_page(site), "amount").items() if value}
+
+
+def _post_raw(
+    site: Site, ids: list[str], amounts: list[str], next_url: str = "/insights?month=2026-10"
+) -> Response:
+    data = {
+        "csrf_token": form_value(_page(site), "csrf_token"),
+        "next": next_url,
+        "category_id": ids,
+        "amount": amounts,
+    }
+    response: Response = site.client.post("/budgets", data=data, follow_redirects=False)
+    return response
+
+
+@pytest.mark.parametrize(
+    "bad_id",
+    ["999999", "abc", "-1", "1.5", "", " ", "\u0661\u0662", "9" * 5000, "1" * 19],
+)
+def test_a_stale_or_forged_id_refuses_the_save_and_says_so(groceries: Site, bad_id: str) -> None:
+    real = _category_id(groceries, "Groceries")
+    response = _post_raw(groceries, [real, bad_id], ["630", "50"])
+    assert response.status_code == 400
+    text = visible_text(response.text)
+    assert STALE in text
+    assert text.count(STALE) == 1
+    assert elements_with_testid(response.text, "suggest-form-error")
+    assert "630" in labelled_inputs(response.text, "amount").values()
+    assert _budget_rows(groceries) == {}  # nothing was saved
+
+
+def test_a_row_error_and_the_stale_message_show_together(groceries: Site) -> None:
+    real = _category_id(groceries, "Groceries")
+    other = _category_id(groceries, "Other")
+    response = _post_raw(groceries, [real, other, "999999"], ["630", "abc", "50"])
+    assert response.status_code == 400
+    text = visible_text(response.text)
+    assert STALE in text
+    assert text.count(BAD) == 1
+    assert labelled_inputs(response.text, "amount") == {
+        "Monthly budget for Groceries": "630",
+        "Monthly budget for Other": "abc",
+    }
+    assert _budget_rows(groceries) == {}
+
+
+def test_a_stale_id_alone_with_no_other_error_keeps_every_typed_value(groceries: Site) -> None:
+    real = _category_id(groceries, "Groceries")
+    other = _category_id(groceries, "Other")
+    response = _post_raw(groceries, [real, other, "999999"], ["630", "45.50", "50"])
+    assert response.status_code == 400
+    assert labelled_inputs(response.text, "amount") == {
+        "Monthly budget for Groceries": "630",
+        "Monthly budget for Other": "45.50",
+    }
+
+
+@pytest.mark.parametrize("bad_id", ["999999", "abc", "9" * 5000])
+def test_a_blank_amount_on_a_bad_id_is_still_skipped(groceries: Site, bad_id: str) -> None:
+    real = _category_id(groceries, "Groceries")
+    response = _post_raw(groceries, [real, bad_id], ["630", ""])
+    assert (response.status_code, response.headers["location"]) == (303, "/insights?month=2026-10")
+    assert _budget_rows(groceries) == {"Monthly budget for Groceries": "630"}
+
+
+def test_the_suggest_form_is_kept_across_an_htmx_swap_and_has_no_message_when_fine(
+    groceries: Site,
+) -> None:
+    html = _page(groceries, "/insights?month=2026-10&suggest=1")
+    assert 'id="suggest-form"' in html
+    assert "hx-preserve" in html
+    assert elements_with_testid(html, "suggest-form-error") == []
 
 
 def test_the_save_redirect_only_goes_to_an_insights_page_on_this_site(groceries: Site) -> None:

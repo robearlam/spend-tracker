@@ -13,6 +13,7 @@
       <input type="hidden" name="kind" value="{{ entry.kind }}">
       <input type="hidden" name="key" value="{{ entry.key }}">
       <input type="hidden" name="month" value="{{ month }}">
+      {% if report.suggestions is not none %}<input type="hidden" name="suggest" value="1">{% endif %}
       <button type="submit" data-toast-undo class="btn btn-ghost btn-sm h-8 min-h-8 px-2 font-semibold text-ui-accent-text underline max-md:h-11 max-md:min-h-11">Undo</button>
     </form>
   </div>
