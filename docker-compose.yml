@@ -3,7 +3,8 @@ services:
     image: ghcr.io/robearlam/spend-tracker:${SPEND_TRACKER_VERSION:-latest}
     build: .
     ports:
-      - "${SPEND_TRACKER_PORT:-8000}:8000"
+      # Loopback only by default; edit the address deliberately to expose it (see README).
+      - "127.0.0.1:${SPEND_TRACKER_PORT:-8000}:8000"
     volumes:
       - spend-tracker-data:/data
     environment:

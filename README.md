@@ -45,8 +45,20 @@ docker compose up -d
 Then open <http://localhost:8000> and create your account. The app runs as a non-root user and
 keeps everything (database and generated secret) in the named volume `spend-tracker-data`.
 
+By default the app is published only on `127.0.0.1` (the host's loopback address). Whoever
+reaches `/setup` first creates the account, so on a shared network nobody else should be able
+to get there before you do.
+
 Stop it with `docker compose down`. Your data stays in the volume; add `-v` only if you want
 to delete it.
+
+### Expose it deliberately
+
+To reach the app from another machine, edit the `ports` entry in `docker-compose.yml`, for
+example to `0.0.0.0:${SPEND_TRACKER_PORT:-8000}:8000`, or to one of your LAN addresses.
+
+- Create your account first, while it is still loopback-only.
+- Put a reverse proxy with TLS in front of it, and set `SPEND_TRACKER_SECURE_COOKIES=true`.
 
 ## Configuration
 
@@ -54,7 +66,7 @@ Set these in your shell or in a `.env` file next to `docker-compose.yml` (see `.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SPEND_TRACKER_PORT` | `8000` | Host port the app is published on. |
+| `SPEND_TRACKER_PORT` | `8000` | Host port the app is published on (bound to `127.0.0.1`). |
 | `SPEND_TRACKER_VERSION` | `latest` | Image tag to run. |
 | `SPEND_TRACKER_SECRET_KEY` | empty | Session secret. Leave empty to generate one in the data volume. |
 | `SPEND_TRACKER_SECURE_COOKIES` | `false` | Set to `true` when serving over HTTPS. |
@@ -63,21 +75,38 @@ Inside the container the data directory is `/data` (`SPEND_TRACKER_DATA_DIR`).
 
 ## Back up
 
-With the app running or stopped, archive the volume:
+Copying the database file while the app is writing to it can give you a corrupt copy. Stop
+the app, copy the volume, then start it again:
 
 ```
+docker compose stop
 docker run --rm -v spend-tracker-data:/data -v "$PWD":/backup busybox tar czf /backup/spend-tracker-backup.tgz -C /data .
+docker compose start
 ```
 
-Or stop the app (`docker compose down`) and copy `spend-tracker.db` out of the volume.
+Or take a consistent copy while the app keeps running, using SQLite's online backup through
+Python (the image has no `sqlite3` command):
+
+```
+docker compose exec app python -c "import sqlite3; s = sqlite3.connect('/data/spend-tracker.db'); d = sqlite3.connect('/data/backup.db'); s.backup(d); d.close(); s.close()"
+```
+
+That writes `backup.db` into the volume; copy it out and delete it afterwards.
+
+The CSV export under Settings is a readable copy of your transactions. It is not a way to
+restore the app.
 
 ## Upgrade
 
+Back up first, then:
+
 ```
-docker compose pull && docker compose up -d
+git pull
+docker compose up -d --build
 ```
 
-Database migrations run automatically on start. Back up first.
+Database migrations run automatically on start. `docker compose pull` only applies if you set
+`SPEND_TRACKER_VERSION` to a published image tag, and no image is published yet.
 
 ## Forgotten password
 

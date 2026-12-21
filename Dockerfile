@@ -1,5 +1,9 @@
 # Spend Tracker image (ADR-007): multi-stage, non-root, data on /data.
 
+# Base image: currently pinned by tag only. To pin by digest, run
+#   docker buildx imagetools inspect python:3.12-slim
+# copy the top-level "Digest:" (the multi-arch index) and change BOTH FROM lines together to
+#   python:3.12-slim@sha256:<digest>
 FROM python:3.12-slim AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /usr/local/bin/uv
 ENV UV_LINK_MODE=copy \
@@ -16,9 +20,10 @@ RUN uv sync --locked \
     && uv run python scripts/build_assets.py
 RUN uv sync --locked --no-dev --no-editable
 # Fail the build if the assets did not make it into the installed package.
-RUN test -f /app/.venv/lib/python3.12/site-packages/spend_tracker/web/static/css/app.css \
-    && test -f /app/.venv/lib/python3.12/site-packages/spend_tracker/web/static/vendor/htmx.min.js \
-    && test -f /app/.venv/lib/python3.12/site-packages/spend_tracker/web/static/vendor/chart.umd.min.js
+RUN SITE="$(/app/.venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" \
+    && test -f "$SITE/spend_tracker/web/static/css/app.css" \
+    && test -f "$SITE/spend_tracker/web/static/vendor/htmx.min.js" \
+    && test -f "$SITE/spend_tracker/web/static/vendor/chart.umd.min.js"
 
 FROM python:3.12-slim AS runtime
 RUN useradd --uid 10001 --user-group --no-create-home app \
