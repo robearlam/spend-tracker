@@ -89,6 +89,12 @@ def login(session: Session, clock: Clock, username: str, password: str) -> sessi
         session.commit()
         attempt_id = attempt.id
 
+    if len(password) > MAX_PASSWORD_LENGTH:
+        # No password this long was ever accepted, so skip the slow hash. It stays a counted
+        # failure: an over-long guess is not a free way to probe the lockout.
+        logger.warning("Failed login attempt")
+        raise PasswordTooLongError
+
     account = session.scalars(select(Account).where(Account.username == username.strip())).first()
     if account is None:
         _password_matches(_DUMMY_HASH, password)

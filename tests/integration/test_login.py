@@ -103,6 +103,28 @@ def test_an_unknown_username_gives_the_same_message_and_status(site: Site) -> No
     assert form_value(unknown.text, "username") == "nobody"
 
 
+def test_an_over_long_password_is_refused_with_its_own_message_and_counts_as_an_attempt(
+    site: Site, client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    site.create_account()
+    with caplog.at_level(logging.DEBUG):
+        response = site.login("distinctive-user", "distinctive-" + "x" * 129)
+    assert response.status_code == 400
+    assert "Password must be at most 128 characters" in site.text(response)
+    assert 'role="alert"' in response.text
+    assert form_value(response.text, "password") == ""
+    assert "st_session" not in response.headers.get("set-cookie", "")
+    assert _attempts(client) == 1
+    assert "distinctive-" not in caplog.text
+
+
+def test_a_128_character_wrong_password_gets_the_usual_message(site: Site) -> None:
+    site.create_account()
+    response = site.login(USERNAME, "x" * 128)
+    assert response.status_code == 400
+    assert "Invalid username or password" in site.text(response)
+
+
 def test_the_lockout_message_is_the_same_alert(site: Site) -> None:
     site.create_account()
     for _ in range(5):

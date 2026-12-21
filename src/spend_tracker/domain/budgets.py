@@ -78,7 +78,7 @@ def suggest_budget_minor(three_month_total_minor: int) -> int | None:
         three_month_total_minor * (100 - BUDGET_SUGGEST_PERCENT_BELOW),
         BUDGET_SUGGEST_AVERAGE_MONTHS * 100 * BUDGET_ROUND_MINOR,
     )
-    return steps * BUDGET_ROUND_MINOR if steps > 0 else None
+    return min(steps * BUDGET_ROUND_MINOR, MAX_AMOUNT_MINOR) if steps > 0 else None
 
 
 def amount_text(amount_minor: int) -> str:

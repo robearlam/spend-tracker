@@ -9,6 +9,7 @@ from spend_tracker.domain.budgets import (
     suggest_budget_minor,
 )
 from spend_tracker.domain.errors import BudgetAmountError
+from spend_tracker.domain.thresholds import MAX_AMOUNT_MINOR
 
 
 @pytest.mark.parametrize(
@@ -83,6 +84,13 @@ def test_a_budget_that_is_not_a_positive_amount_is_refused(typed: str) -> None:
     with pytest.raises(BudgetAmountError) as caught:
         parse_budget_minor(typed)
     assert caught.value.message == "Enter an amount greater than zero"
+
+
+@pytest.mark.parametrize("total", [MAX_AMOUNT_MINOR * 4, MAX_AMOUNT_MINOR * 30, 10**15])
+def test_a_suggestion_never_goes_above_the_largest_amount(total: int) -> None:
+    suggested = suggest_budget_minor(total)
+    assert suggested == MAX_AMOUNT_MINOR
+    assert parse_budget_minor(amount_text(suggested)) == MAX_AMOUNT_MINOR
 
 
 def test_a_budget_above_the_largest_amount_is_too_large() -> None:

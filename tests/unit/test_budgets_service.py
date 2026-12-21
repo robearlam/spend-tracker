@@ -7,11 +7,13 @@ import pytest
 from sqlalchemy import event, select
 
 from spend_tracker.db.models import Budget, Category, ImportBatch, Transaction
+from spend_tracker.domain.budgets import amount_text
 from spend_tracker.domain.errors import (
     BudgetAmountError,
     CategoryNotFoundError,
     InvalidBudgetsError,
 )
+from spend_tracker.domain.thresholds import MAX_AMOUNT_MINOR
 from spend_tracker.services import auth, budgets, categories
 from spend_tracker.services.session import Session
 
@@ -269,6 +271,27 @@ def test_the_suggestion_is_ten_percent_below_the_three_month_average_to_ten_doll
         63_000,
         None,
     )
+
+
+def test_a_very_large_spend_is_suggested_as_the_largest_amount_that_can_be_saved(
+    db_session: Session, seed: Seeder
+) -> None:
+    seed.add("2026-10-10", MAX_AMOUNT_MINOR * 4, category="Groceries")
+    [suggestion] = budgets.suggest_budgets(db_session, "2026-10")
+    assert suggestion.suggested_minor == MAX_AMOUNT_MINOR
+    groceries = _id(db_session, "Groceries")
+    budgets.save_budgets(db_session, [(groceries, amount_text(suggestion.suggested_minor))])
+    assert _amounts(db_session) == {"Groceries": MAX_AMOUNT_MINOR}
+
+
+def test_an_unknown_category_in_a_bulk_save_refuses_it_all_and_saves_nothing(
+    db_session: Session,
+) -> None:
+    groceries = _id(db_session, "Groceries")
+    with pytest.raises(InvalidBudgetsError) as caught:
+        budgets.save_budgets(db_session, [(groceries, "50"), (987_654, "20")])
+    assert caught.value.errors == {987_654: CategoryNotFoundError().message}
+    assert _amounts(db_session) == {}
 
 
 def test_the_window_is_the_three_calendar_months_ending_with_the_selected_month(

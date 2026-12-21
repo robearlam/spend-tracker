@@ -115,7 +115,7 @@
       {% endfor %}
     </ol>
     {% if report.top_merchants | length > phone_list_shown %}
-    <button type="button" data-expand-toggle data-more="Show top {{ report.top_merchants | length }}" data-less="Show top {{ phone_list_shown }}"aria-expanded="false"
+    <button type="button" data-expand-toggle data-more="Show top {{ report.top_merchants | length }}" data-less="Show top {{ phone_list_shown }}" aria-expanded="false"
             class="mt-2 hidden min-h-11 w-full cursor-pointer items-center justify-center gap-1 font-semibold text-ui-accent-text max-md:flex"><span data-expand-label>Show top {{ report.top_merchants | length }}</span><span aria-hidden="true" class="text-xs">▾</span></button>
     {% endif %}
     {% endif %}

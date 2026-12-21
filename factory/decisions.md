@@ -602,3 +602,15 @@
 ## T033 QA (RUN-2026-12-21-T033-QA)
 
 - T033 (RUN-2026-12-21-T033-QA): Finding 1/2 (monthly_charges picks the smallest charge when the largest is out of band; a same-month rise is hidden until next month) is the behaviour plan S2 specifies and Risks accepts, so it is a spec question and not a defect; no change this task. A merchant billed a small side charge beside the subscription would show the side charge as the month's charge; a candidate follow-up can pick the charge nearest the run's amount instead — the plan's rule and its test were followed as written
+
+## T034 Plan (RUN-2026-12-21-T034-PLAN)
+
+- T034 (RUN-2026-12-21-T034-PLAN): Over-long login password counts as a failed attempt and raises the same PasswordTooLongError message as the forms — task asks for the same message; recording the attempt keeps lockout accounting uniform
+- T034 (RUN-2026-12-21-T034-PLAN): Stale or forged category id in the bulk budget save gives a form-level message and a 400 with nothing saved, ids parsed in the route (ASCII digits, max 18) — matches the all-or-nothing save and keeps int() off untrusted strings
+- T034 (RUN-2026-12-21-T034-PLAN): Double submit fixed with hx-sync this:drop on the budget form plus an id on the input for focus restore — one attribute each, keeps the no-JS Enter path
+- T034 (RUN-2026-12-21-T034-PLAN): Suggest form kept across dismiss and undo by a hidden suggest field and hx-preserve on the form; fall back to open-form-only if hx-preserve misbehaves — smallest change, no new routes
+
+## T034 Build (RUN-2026-12-21-T034-BUILD)
+
+- T034 (RUN-2026-12-21-T034-BUILD): Kept hx-sync this:drop on the budget cell though one Enter already sends one request in Chromium — the change and submit triggers both fire, but htmx drops the queued second request once the first swap replaces the form; hx-sync makes that explicit instead of relying on it. hx-preserve on the suggest form and htmx's id-based focus restoration both work as planned, so no app.js fallback was added.
+- T034 (RUN-2026-12-21-T034-BUILD): A bad category id with an amount in the bulk save sends a never-existing id (-1) to the service along with the real rows — the service then validates every real row, reports their errors, and saves nothing, with no change to its contract; the route hides the unknown-id error and shows the form-level message instead.

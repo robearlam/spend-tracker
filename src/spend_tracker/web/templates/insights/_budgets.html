@@ -17,9 +17,12 @@
   </div>
 
   {% if report.suggestions is not none %}
-  <form method="post" action="/budgets" data-testid="suggest-form">
+  <form id="suggest-form" hx-preserve method="post" action="/budgets" data-testid="suggest-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ links.month(report.month) }}">
+    {% if suggestion_form.message %}
+    <p role="alert" data-testid="suggest-form-error" class="mb-3 text-sm text-error">{{ suggestion_form.message }}</p>
+    {% endif %}
     {% if not report.suggestions %}
     <p data-testid="budget-suggestions-empty" class="text-ui-muted">No spending to base suggestions on yet.</p>
     {% else %}

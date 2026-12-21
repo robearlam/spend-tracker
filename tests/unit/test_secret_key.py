@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr
 
+from spend_tracker import config
 from spend_tracker.config import SECRET_KEY_FILE, Settings, load_secret_key
 
 
@@ -100,6 +101,53 @@ def test_a_failed_write_leaves_no_key_and_no_temporary_file(
         load_secret_key(Settings(data_dir=data))
 
     assert _files(data) == []
+
+
+def test_place_keeps_a_key_that_appeared_after_the_first_read(tmp_path: Path) -> None:
+    path = tmp_path / SECRET_KEY_FILE
+    path.write_text("the-winners-key\n", encoding="utf-8")
+    temp = tmp_path / ".temp"
+    temp.write_text("mine", encoding="utf-8")
+
+    assert config._place(temp, path, "mine") == "the-winners-key"
+    assert path.read_text(encoding="utf-8") == "the-winners-key\n"
+    assert temp.exists()  # not consumed: the caller removes it
+
+
+@pytest.mark.parametrize("content", ["", " \n"])
+def test_place_replaces_a_blank_file(tmp_path: Path, content: str) -> None:
+    path = tmp_path / SECRET_KEY_FILE
+    path.write_text(content, encoding="utf-8")
+    temp = tmp_path / ".temp"
+    temp.write_text("mine", encoding="utf-8")
+
+    assert config._place(temp, path, "mine") == "mine"
+    assert path.read_text(encoding="utf-8") == "mine"
+
+
+def test_a_key_written_between_the_first_read_and_the_replace_is_not_overwritten(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = tmp_path / "data"
+    data.mkdir()
+    path = data / SECRET_KEY_FILE
+    path.write_text("", encoding="utf-8")  # blank when load_secret_key first looks
+    real_read = config._read_key
+    reads = 0
+
+    def read_then_a_rival_writes(target: Path) -> str:
+        nonlocal reads
+        reads += 1
+        found = real_read(target)
+        if reads == 1:
+            target.write_text("the-rivals-key", encoding="utf-8")
+        return found
+
+    monkeypatch.setattr(config, "_read_key", read_then_a_rival_writes)
+
+    assert load_secret_key(Settings(data_dir=data)) == "the-rivals-key"
+    assert path.read_text(encoding="utf-8") == "the-rivals-key"
+    assert _files(data) == [SECRET_KEY_FILE]
 
 
 def test_a_key_made_by_another_process_in_the_meantime_wins(

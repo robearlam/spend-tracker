@@ -26,7 +26,7 @@
         <time datetime="{{ each.last_date.isoformat() }}" class="text-ui-muted tabular-nums max-md:hidden">{{ each.last_date | date(date_format) }}</time>
         <span data-testid="subscription-monthly" class="font-semibold tabular-nums md:text-right max-md:col-start-2 max-md:row-start-1 max-md:text-right">{{ each.monthly_minor | money(currency) }}</span>
         <span data-testid="subscription-annual" class="tabular-nums md:text-right md:font-semibold max-md:col-start-2 max-md:row-start-2 max-md:text-right max-md:text-sm max-md:text-ui-muted">{{ each.annual_minor | money(currency) }}<span class="md:hidden">/yr</span></span>
-        {{ dismiss_form(csrf_token(), "subscriptions", each.merchant, report.month, "flex justify-end max-md:col-span-2 max-md:row-start-3") }}
+        {{ dismiss_form(csrf_token(), "subscriptions", each.merchant, report.month, "flex justify-end max-md:col-span-2 max-md:row-start-3", report.suggestions is not none) }}
       </li>
       {% endfor %}
     </ul>

@@ -151,6 +151,41 @@ def test_the_htmx_post_returns_the_body_and_a_toast_with_undo(started: Site) -> 
     assert 'hx-swap-oob="beforeend:#toasts"' in html
 
 
+def test_dismissing_with_the_suggest_form_open_keeps_it_open(started: Site) -> None:
+    data = {"kind": "subscriptions", "key": "EXAMPLE STREAM TWO", "month": "2026-11"}
+    open_form = _post(started, DISMISS, {**data, "suggest": "1"}, htmx=True)
+    assert open_form.status_code == 200
+    assert 'id="suggest-form"' in open_form.text
+    assert elements_with_testid(open_form.text, "suggest-form")
+    dismiss_forms = forms_by_action(open_form.text, DISMISS)
+    assert dismiss_forms
+    assert all(form.get("suggest") == "1" for form in dismiss_forms)
+    undo = forms_by_action(open_form.text, UNDO)[0]
+    assert undo["suggest"] == "1"
+
+    _post(started, UNDO, {**data, "suggest": "1"}, htmx=True)  # put it back for the next check
+    closed = _post(started, DISMISS, data, htmx=True)
+    assert not elements_with_testid(closed.text, "suggest-form")
+    assert all("suggest" not in form for form in forms_by_action(closed.text, DISMISS))
+    assert "suggest" not in forms_by_action(closed.text, UNDO)[0]
+
+
+def test_undoing_with_the_suggest_form_open_keeps_it_open(started: Site) -> None:
+    data = {"kind": "subscriptions", "key": "EXAMPLE STREAM TWO", "month": "2026-11"}
+    _post(started, DISMISS, data)
+    response = _post(started, UNDO, {**data, "suggest": "1"}, htmx=True)
+    assert elements_with_testid(response.text, "suggest-form")
+    assert all(form.get("suggest") == "1" for form in forms_by_action(response.text, DISMISS))
+
+
+def test_a_plain_dismiss_or_undo_with_the_form_open_returns_to_it(started: Site) -> None:
+    data = {"kind": "fees", "key": "fees", "month": "2026-11", "suggest": "1"}
+    wanted = "/insights?month=2026-11&suggest=1"
+    assert _post(started, DISMISS, data).headers["location"] == wanted
+    assert _post(started, UNDO, data).headers["location"] == wanted
+    assert "suggest" not in _post(started, DISMISS, {**data, "suggest": "0"}).headers["location"]
+
+
 def test_undo_through_http_restores_the_row_and_the_article(started: Site) -> None:
     _post(started, DISMISS, {"kind": "fees", "key": "fees", "month": "2026-11"})
     assert "INTEREST CHARGED" not in _page(started)

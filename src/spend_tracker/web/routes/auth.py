@@ -5,7 +5,11 @@ from typing import Annotated
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from spend_tracker.domain.errors import InvalidCredentialsError, LockedOutError
+from spend_tracker.domain.errors import (
+    InvalidCredentialsError,
+    LockedOutError,
+    PasswordTooLongError,
+)
 from spend_tracker.services import auth, sessions
 from spend_tracker.web import csrf
 from spend_tracker.web.dependencies import CurrentSession, SessionDep
@@ -49,7 +53,7 @@ def login(
         return RedirectResponse("/dashboard", status_code=303)
     try:
         started = auth.login(session, request.app.state.clock, username, password)
-    except (InvalidCredentialsError, LockedOutError) as error:
+    except (InvalidCredentialsError, LockedOutError, PasswordTooLongError) as error:
         return _render(request, username, error.message, status_code=400)
     response = RedirectResponse("/dashboard", status_code=303)
     response.set_cookie(

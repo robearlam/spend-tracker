@@ -60,9 +60,14 @@ def _read_key(path: Path) -> str:
 
 
 def _place(temp: Path, path: Path, key: str) -> str:
-    """Put the new key file in place; returns the key that ended up there."""
+    """Put the new key file in place; returns the key that ended up there.
+
+    An existing file is read again just before it is replaced: a key another process wrote since
+    the caller's first read wins. Only a blank file is replaced."""
     if path.exists():
-        # Empty or blank: replace it. (A non-blank key was returned before we got here.)
+        winner = _read_key(path)
+        if winner:
+            return winner
         os.replace(temp, path)
         return key
     try:

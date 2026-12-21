@@ -217,17 +217,20 @@ class CsrfMiddleware:
                 csrf.remember_token(state, cookie)
         secure: bool = app_state.settings.secure_cookies
         replaced = False
+        started = False
 
         async def send_with_cookie(message: Message) -> None:
-            nonlocal replaced
-            if guard is not None and guard.exceeded:
-                # The route was cut off mid-body; whatever it answered (a 400 from FastAPI's body
-                # parsing) is replaced by the "Too large" page, once.
+            nonlocal replaced, started
+            if guard is not None and guard.exceeded and not started:
+                # The route was cut off mid-body before it answered; whatever it then answers (a
+                # 400 from FastAPI's body parsing) is replaced by the "Too large" page, once.
+                # A response that has already started cannot be replaced: it goes through.
                 if not replaced:
                     replaced = True
                     await HTMLResponse(TOO_LARGE_PAGE, status_code=413)(scope, receive, send)
                 return
             if message["type"] == "http.response.start":
+                started = True
                 token = csrf.cookie_needed(state)
                 if token is not None:
                     flags = "; Secure" if secure else ""
