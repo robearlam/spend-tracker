@@ -14,7 +14,7 @@
 {% if not report.enough_history %}
 <div role="status" data-testid="insights-history-note" class="flex items-center gap-3 rounded-lg border border-ui-info/30 bg-ui-info-soft px-4 py-3 text-ui-info">
   <span class="shrink-0" aria-hidden="true">{{ icon("alert-circle", 20) }}</span>
-  <p class="min-w-0 flex-1 font-medium">Import at least 3 months of statements for recommendations</p>
+  <p class="min-w-0 flex-1 font-medium">{{ report.history_note }}</p>
 </div>
 {% endif %}
 
@@ -22,7 +22,7 @@
 <section class="{{ panel }}" aria-labelledby="total-heading">
   <h2 id="total-heading" class="text-sm font-semibold uppercase tracking-[.04em] text-ui-muted">Potential saving</h2>
   <div class="my-1 text-3xl font-bold leading-[1.15] tracking-[-0.5px] tabular-nums"><b data-testid="insights-total">{{ report.total_saving_minor | compact_money(currency) }}/year</b></div>
-  <p class="text-sm text-ui-muted">Estimated from your own transactions. Nothing leaves this server.</p>
+  <p class="text-sm text-ui-muted">Estimated from your own transactions, 12 months to {{ report.month | month_label }}. Nothing leaves this server.</p>
 </section>
 {% endif %}
 

@@ -208,6 +208,26 @@ def clear_resolved_uncategorised(session: Session) -> int:
     return int(cast("CursorResult[Any]", result).rowcount)
 
 
+def delete_for_transaction(session: Session, transaction_id: int) -> int:
+    """Delete every flag of one transaction; how many. Does not commit."""
+    result = session.execute(delete(Flag).where(Flag.transaction_id == transaction_id))
+    return int(cast("CursorResult[Any]", result).rowcount)
+
+
+def open_category_ids(session: Session, ids: list[int]) -> dict[int, int]:
+    """For the given ids that are flagged and unreviewed: id to current category id."""
+    if not ids:
+        return {}
+    rows = session.execute(
+        select(Transaction.id, Transaction.category_id).where(
+            Transaction.id.in_(ids),
+            Transaction.reviewed.is_(False),
+            Transaction.id.in_(select(Flag.transaction_id)),
+        )
+    )
+    return {id_: category_id for id_, category_id in rows}
+
+
 def unreviewed_count(session: Session) -> int:
     """How many distinct transactions have a flag and are not reviewed."""
     return (

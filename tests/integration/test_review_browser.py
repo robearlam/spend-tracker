@@ -127,6 +127,35 @@ def test_reviewing_the_last_card_shows_the_empty_state_and_clears_the_badge(
     assert problems == []
 
 
+def test_always_categorise_removes_the_twin_card_without_a_reload(
+    page: Page, live_app: FastAPI, tmp_path: Path
+) -> None:
+    site = Site(TestClient(live_app), _no_app_factory, FakeClock(), tmp_path / "data")
+    directory = tmp_path / "seed"
+    directory.mkdir()
+    site.start()
+    Builders(site, directory).import_rows(
+        [
+            ("2026-11-28", "ACME WIDGETS PTY", "45.00"),
+            ("2026-11-27", "ACME WIDGETS PTY", "12.50"),
+            ("2026-11-26", "BOLT AND NUT CO", "8.20"),
+        ]
+    )
+    problems = _record_problems(page)
+    log_in_existing(page)
+    page.goto("/review")
+    expect(page.get_by_role("article")).to_have_count(3)
+
+    card = _card(page, "ACME WIDGETS PTY").first
+    card.get_by_label("Category").select_option(label="Shopping")
+    card.get_by_role("button", name="Mark reviewed").click()
+
+    expect(page.get_by_role("article")).to_have_count(1)
+    expect(page.get_by_test_id("to-review-count")).to_have_text("1")
+    expect(page.get_by_test_id("review-count").first).to_have_text("1")
+    assert problems == []
+
+
 def test_a_toast_fades_after_eight_seconds(page: Page, live_app: FastAPI, tmp_path: Path) -> None:
     _seed(live_app, tmp_path)
     log_in_existing(page)

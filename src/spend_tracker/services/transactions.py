@@ -415,6 +415,7 @@ def _apply_type_change(session: Session, found: Transaction, old_type: str) -> N
         other_id = session.scalars(select(Category.id).where(Category.is_other)).one()
         found.category_id = other_id
         found.categorised_by = str(CategorisedBy.NONE)
+        review.drop_flags(session, found.id)
     elif old_type == TransactionType.REPAYMENT and found.categorised_by != CategorisedBy.USER:
         assigned = rules.load_categoriser(session).assign(
             found.original_description, found.merchant, found.type

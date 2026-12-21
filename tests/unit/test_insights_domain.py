@@ -6,13 +6,16 @@ from collections.abc import Callable
 import pytest
 
 from spend_tracker.domain.insights import (
+    FEES_KEY,
     FeeCharge,
     FeeKind,
     InsightKind,
     Recommendation,
+    covered_merchants,
     enough_history,
     fee_kinds,
     fees_recommendation,
+    history_note,
     price_rise_recommendation,
     rank,
     subscriptions_recommendations,
@@ -31,8 +34,8 @@ def _rec(
     return Recommendation(kind, key, "title", "detail", (), saving, ())
 
 
-def _charge(description: str, amount: int = 1000, *, in_category: bool = False) -> FeeCharge:
-    return FeeCharge(1, DAY, description, amount, in_category)
+def _charge(description: str, amount: int = 1000) -> FeeCharge:
+    return FeeCharge(1, DAY, description, amount)
 
 
 def test_the_prd_example_is_ranked_by_saving_and_totals_a_year() -> None:
@@ -116,7 +119,7 @@ def test_other_fees_give_the_general_tip(description: str) -> None:
 
 
 def test_a_category_only_match_gives_the_general_tip() -> None:
-    result = fees_recommendation([_charge("EXAMPLE ANNUAL CHARGE", in_category=True)], 1000)
+    result = fees_recommendation([_charge("EXAMPLE ANNUAL CHARGE")], 1000)
     assert result is not None
     assert "on time" in result.detail
 
@@ -150,6 +153,19 @@ def test_no_recommendation_without_charges() -> None:
 )
 def test_history_needs_three_months(months: int, enough: bool) -> None:
     assert enough_history(months) is enough
+
+
+def test_the_history_note_names_the_minimum_months(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert history_note() == "Import at least 3 months of statements for recommendations"
+    monkeypatch.setattr("spend_tracker.domain.insights.INSIGHTS_MIN_MONTHS", 5)
+    assert history_note() == "Import at least 5 months of statements for recommendations"
+
+
+def test_the_fees_recommendation_has_the_stable_key_fees() -> None:
+    result = fees_recommendation([_charge("INTEREST CHARGED")], 1000)
+    assert result is not None
+    assert FEES_KEY == "fees"
+    assert result.key == FEES_KEY
 
 
 CATEGORIES = {1: "Subscriptions", 2: "Groceries", 3: "Other"}
@@ -249,6 +265,16 @@ def test_a_new_subscription_gets_its_own_entry_unless_a_callout_holds_it() -> No
         [_sub("NEWCO", 1000, new=True), _sub("OLDCO", 1000, charge_id=2)], CATEGORIES, {3}
     )
     assert [each.key for each in held] == ["audit", "category:1"]
+
+
+def test_merchants_in_a_callout_or_a_new_note_are_covered_and_a_lone_one_is_not() -> None:
+    subs = [
+        _sub("STREAM ONE", 1399, charge_id=1),
+        _sub("STREAM TWO", 1200, charge_id=2, new=True),  # new, but inside the call-out
+        _sub("NEWCO", 1000, category=2, new=True, charge_id=3),
+        _sub("LONER", 900, category=3, charge_id=4),  # alone and not new: nothing covers it
+    ]
+    assert covered_merchants(subs, CATEGORIES, {3}) == {"STREAM ONE", "STREAM TWO", "NEWCO"}
 
 
 def test_braces_in_a_merchant_name_show_unchanged() -> None:

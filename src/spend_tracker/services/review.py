@@ -257,7 +257,11 @@ def _items(
 ) -> tuple[ReviewItem, ...]:
     reasons: dict[int, list[Reason]] = {}
     for flag in queries.flags_for(session, [record.id for record in records]):
-        text = reason_text(FlagReason(flag.code), flag.params, money)
+        try:
+            text = reason_text(FlagReason(flag.code), flag.params, money)
+        except (ValueError, KeyError, TypeError):
+            logger.warning("Skipping unknown flag code %s", flag.code)
+            continue
         reasons.setdefault(flag.transaction_id, []).append(Reason(flag.code, text))
     return tuple(
         ReviewItem(
@@ -285,6 +289,50 @@ def review_card(session: Session, currency: str, transaction_id: int) -> ReviewC
         raise TransactionNotFoundError
     [item] = _items(session, get_currency(currency), [record])
     return ReviewCard(item=item, categories=category_choices(session))
+
+
+@dataclass(frozen=True, slots=True)
+class PageSnapshot:
+    """The cards on one page of the list and the category each one had."""
+
+    ids: tuple[int, ...]
+    categories: dict[int, int]
+
+
+@dataclass(frozen=True, slots=True)
+class SiblingChanges:
+    """After a save, which snapshot cards are no longer open and which now have another category."""
+
+    removed: tuple[int, ...]
+    changed: tuple[int, ...]
+
+
+def page_snapshot(session: Session, page: int) -> PageSnapshot:
+    """The ids and category ids of the cards on ``page`` (clamped like ``review_items``)."""
+    total = queries.unreviewed_count(session)
+    page_count = max(1, math.ceil(total / REVIEW_PAGE_SIZE))
+    number = min(max(page, 1), page_count)
+    records = queries.unreviewed_page(session, REVIEW_PAGE_SIZE, (number - 1) * REVIEW_PAGE_SIZE)
+    return PageSnapshot(
+        ids=tuple(record.id for record in records),
+        categories={record.id: record.category_id for record in records},
+    )
+
+
+def sibling_changes(session: Session, snapshot: PageSnapshot, exclude_id: int) -> SiblingChanges:
+    """Compare the snapshot's cards (except ``exclude_id``) with the database now. Reads only."""
+    others = [id_ for id_ in snapshot.ids if id_ != exclude_id]
+    now_open = queries.open_category_ids(session, others)
+    removed = tuple(id_ for id_ in others if id_ not in now_open)
+    changed = tuple(
+        id_ for id_ in others if id_ in now_open and now_open[id_] != snapshot.categories[id_]
+    )
+    return SiblingChanges(removed=removed, changed=changed)
+
+
+def drop_flags(session: Session, transaction_id: int) -> int:
+    """Remove every flag of one transaction (it became a repayment). Does not commit."""
+    return queries.delete_for_transaction(session, transaction_id)
 
 
 def clear_resolved_flags(session: Session) -> int:

@@ -105,25 +105,34 @@ class PriceRise:
     charges: tuple[Charge, Charge]
 
 
-def monthly_charges(charges: Iterable[Charge]) -> dict[str, Charge]:
-    """Each month (``YYYY-MM``) mapped to its largest charge (ties: the lowest id)."""
-    best: dict[str, Charge] = {}
-    for charge in charges:
-        month = month_of(charge.date)
-        current = best.get(month)
-        if current is None or (charge.amount_minor, -charge.id) > (
-            current.amount_minor,
-            -current.id,
-        ):
-            best[month] = charge
-    return best
-
-
 def within_band(low_minor: int, high_minor: int, percent: int) -> bool:
     """Whether ``high`` is at most ``percent`` percent above ``low``, that allowance rounded half
     up to the cent. Pure integer arithmetic: 16.99 allows up to 18.69, not 18.70."""
     allowance = (2 * low_minor * percent + 100) // 200
     return low_minor <= high_minor and high_minor - low_minor <= allowance
+
+
+def _close(a_minor: int, b_minor: int) -> bool:
+    """Whether two amounts are within the subscription tolerance band of each other."""
+    return within_band(
+        min(a_minor, b_minor), max(a_minor, b_minor), SUBSCRIPTION_AMOUNT_TOLERANCE_PERCENT
+    )
+
+
+def monthly_charges(charges: Iterable[Charge]) -> dict[str, Charge]:
+    """Each month (``YYYY-MM``) mapped to the charge that stands for it (ties: the lowest id).
+
+    Usually that is the largest. When the month's largest charge is more than the tolerance band
+    above its smallest, the larger ones are one-offs and the smallest stands for the month."""
+    grouped: dict[str, list[Charge]] = {}
+    for charge in charges:
+        grouped.setdefault(month_of(charge.date), []).append(charge)
+    chosen: dict[str, Charge] = {}
+    for month, each in grouped.items():
+        smallest = min(each, key=lambda charge: (charge.amount_minor, charge.id))
+        largest = min(each, key=lambda charge: (-charge.amount_minor, charge.id))
+        chosen[month] = largest if _close(smallest.amount_minor, largest.amount_minor) else smallest
+    return chosen
 
 
 def recurring_run(by_month: Mapping[str, Charge], months: Sequence[str]) -> list[Charge] | None:
@@ -200,7 +209,9 @@ def find_price_rise(merchant: str, charges: Iterable[Charge], selected: str) -> 
 
     A rise is a month whose charge is above the previous charge, when the merchant was recurring
     up to that previous charge (and it was no more than ``SUBSCRIPTION_WINDOW_MONTHS`` months
-    earlier). It is reported only while the selected month's charge is still above the old level.
+    earlier). It is reported only while the selected month's charge is still at the risen level
+    (within the tolerance band of the higher charge); a higher charge the merchant has fallen back
+    from is skipped and older months are tried.
     """
     by_month = monthly_charges(charges)
     current = by_month.get(selected)
@@ -220,8 +231,8 @@ def find_price_rise(merchant: str, charges: Iterable[Charge], selected: str) -> 
         run = recurring_run(by_month, _window_ending(earlier))
         if run is None or before not in run:
             continue
-        if current.amount_minor <= before.amount_minor:
-            return None
+        if not _close(current.amount_minor, after.amount_minor):
+            continue  # that higher charge was a one-off: the selected month is back down
         increase = after.amount_minor - before.amount_minor
         return PriceRise(
             merchant=merchant,

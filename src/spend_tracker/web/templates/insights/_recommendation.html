@@ -14,7 +14,7 @@
     {% if rec.saving_minor is not none %}
     <div class="shrink-0 text-right">
       <span data-testid="recommendation-saving" class="block text-lg font-bold tabular-nums">{{ rec.saving_minor | compact_money(currency) }}/year</span>
-      <span class="text-xs text-ui-muted">estimated saving</span>
+      <span class="text-xs text-ui-muted">estimated saving, 12 months to {{ report.month | month_label }}</span>
     </div>
     {% endif %}
   </div>

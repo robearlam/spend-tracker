@@ -581,3 +581,20 @@
 ## T032 QA (RUN-2026-12-21-T032-QA)
 
 - T032 (RUN-2026-12-21-T032-QA): Accept remaining real names in acceptance tests, test_starter_rules.py, starter_rules.toml and one payment-processor prefix in test_merchant.py as non-blocking spec questions; the human ruling on starter file and PRD examples stays open — frozen or data-tied files cannot be edited by this task, and the processor prefix is the input the merchant normaliser is meant to strip
+
+## T033 Plan (RUN-2026-12-21-T033-PLAN)
+
+- T033 (RUN-2026-12-21-T033-PLAN): Skip an unknown flag reason instead of showing generic text — a code we cannot word has no honest chip, and the card stays reviewable via its other reasons
+- T033 (RUN-2026-12-21-T033-PLAN): Detect stale sibling review cards by snapshotting the page before a save and diffing after, then delete or refresh them out of band — covers keyword rules that move other merchants too
+- T033 (RUN-2026-12-21-T033-PLAN): Blank the review pager out of band in the reload and empty states and point Reload at the current page — range text and links are wrong once cards have left
+- T033 (RUN-2026-12-21-T033-PLAN): Delete a transaction's flags in _apply_type_change when it becomes a repayment — the one place that already handles type-change consequences for edit and revert
+- T033 (RUN-2026-12-21-T033-PLAN): Keep text-[10px] on the Review badge with an explanatory comment — no token is below 12px and 12px overflows the 16px badge
+- T033 (RUN-2026-12-21-T033-PLAN): Delete in_fee_category rather than use it, derive the history note from INSIGHTS_MIN_MONTHS in the domain, and label savings with the 12 months to the selected month as caption text only — no amounts or test ids change
+- T033 (RUN-2026-12-21-T033-PLAN): Treat the fees key (fees) as already stable and add a dismiss round-trip regression test instead of new code — dismissal already works end to end
+- T033 (RUN-2026-12-21-T033-PLAN): Fix the headline double count by leaving a price-rise recommendation out of the ranked list when its merchant is in a category call-out or new-subscription note (it stays on the Price rises card) — the call-out already counts the full annual cost and total then equals the sum listed
+- T033 (RUN-2026-12-21-T033-PLAN): Define a one-off spike as a larger same-month charge outside the tolerance band, or a higher charge the selected month has fallen back from — integer-testable and leaves the PRD Netflix example unchanged
+
+## T033 Build (RUN-2026-12-21-T033-BUILD)
+
+- T033 (RUN-2026-12-21-T033-BUILD): Dismiss judges non-subscription entries with the subscription dismissals applied — a price rise is listed only when its subscription is not covered, so dismissing a covered subscription must let its rise be dismissed too
+- T033 (RUN-2026-12-21-T033-BUILD): I4 fees key needed no code change — existing dismiss and undo route tests already cover the fees round trip; added a service-level and domain pin of key fees
