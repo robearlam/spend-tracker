@@ -9,6 +9,7 @@ from spend_tracker.domain.errors import (
     IncorrectPasswordError,
     InvalidAccountDetailsError,
     PasswordMismatchError,
+    PasswordTooLongError,
     PasswordTooShortError,
 )
 from spend_tracker.services import auth, export
@@ -115,7 +116,7 @@ def change_password(
         )
     except IncorrectPasswordError as error:
         errors = {"current_password": error.message}
-    except PasswordTooShortError as error:
+    except (PasswordTooShortError, PasswordTooLongError) as error:
         errors = {"new_password": error.message}
     except PasswordMismatchError as error:
         errors = {"confirm_new_password": error.message}

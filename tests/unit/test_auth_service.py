@@ -21,6 +21,7 @@ from spend_tracker.domain.errors import (
     LockedOutError,
     NoAccountError,
     PasswordMismatchError,
+    PasswordTooLongError,
     PasswordTooShortError,
     SpendTrackerError,
 )
@@ -467,3 +468,59 @@ def test_reset_password_clears_the_lockout_and_every_session(
 
 def test_validate_new_password_accepts_twelve_characters() -> None:
     auth.validate_new_password("x" * 12, "x" * 12)
+
+
+def test_validate_new_password_accepts_128_characters() -> None:
+    auth.validate_new_password("x" * 128, "x" * 128)
+
+
+def test_validate_new_password_refuses_129_characters_with_the_exact_message() -> None:
+    with pytest.raises(PasswordTooLongError) as caught:
+        auth.validate_new_password("x" * 129, "x" * 129)
+    assert caught.value.message == "Password must be at most 128 characters"
+
+
+def test_the_length_is_checked_before_the_match() -> None:
+    with pytest.raises(PasswordTooLongError):
+        auth.validate_new_password("x" * 129, "y")
+    with pytest.raises(PasswordTooShortError):
+        auth.validate_new_password("x", "y")
+
+
+def test_password_length_counts_characters_not_bytes() -> None:
+    auth.validate_new_password("\U0001f600" * 12, "\U0001f600" * 12)
+    with pytest.raises(PasswordTooShortError):
+        auth.validate_new_password("\U0001f600" * 6, "\U0001f600" * 6)
+
+
+def test_an_over_long_password_cannot_create_an_account_change_or_reset(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    too_long = "x" * 129
+    with pytest.raises(InvalidAccountDetailsError) as caught:
+        _create(db_session, password=too_long, confirm_password=too_long)
+    assert caught.value.field_errors["password"] == "Password must be at most 128 characters"  # noqa: S105
+    _create(db_session)
+    keep, _ = _two_sessions(db_session, fake_clock)
+    before = _hash(db_session)
+    with pytest.raises(PasswordTooLongError):
+        auth.change_password(db_session, keep, PASSWORD, too_long, too_long)
+    with pytest.raises(PasswordTooLongError):
+        auth.reset_password(db_session, too_long, too_long)
+    assert _hash(db_session) == before
+
+
+def test_logging_in_deletes_sessions_idle_past_the_limit_and_keeps_live_ones(
+    db_session: Session, fake_clock: FakeClock
+) -> None:
+    _create(db_session)
+    old = auth.login(db_session, fake_clock, "owner", PASSWORD)
+    fake_clock.advance(timedelta(days=2))
+    live = auth.login(db_session, fake_clock, "owner", PASSWORD)
+    fake_clock.advance(timedelta(days=29))  # `old` is 31 days idle, `live` 29
+
+    fresh = auth.login(db_session, fake_clock, "owner", PASSWORD)
+
+    kept = {row.token_hash for row in db_session.scalars(select(UserSession))}
+    assert kept == {sessions.hash_token(live.token), sessions.hash_token(fresh.token)}
+    assert sessions.hash_token(old.token) not in kept

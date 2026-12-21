@@ -1,14 +1,17 @@
 """First-run account creation over HTTP: the setup gate, the form, its errors."""
 
 import logging
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from spend_tracker.db.models import Account
+from spend_tracker.db.models import Account, Category
 from spend_tracker.domain.currencies import CURRENCIES, currency_label
+from spend_tracker.services import auth
 from tests.support.html import element_ids, form_value, labels, select_options, tag_attribute
 from tests.support.site import PASSWORD, Site
 
@@ -26,6 +29,11 @@ def _account(client: TestClient) -> Account:
     with _app(client).state.session_factory() as session:
         account: Account = session.scalars(select(Account)).one()
     return account
+
+
+def _count(client: TestClient, model: type[Account] | type[Category]) -> int:
+    with _app(client).state.session_factory() as session:
+        return int(session.scalar(select(func.count()).select_from(model)) or 0)
 
 
 def _form(client: TestClient, **overrides: str) -> dict[str, str]:
@@ -164,6 +172,65 @@ def test_a_mismatched_confirmation_is_refused(client: TestClient) -> None:
     assert response.status_code == 400
     assert "Passwords don't match" in Site.text(response)
     assert client.get("/setup").status_code == 200
+
+
+def test_the_password_input_carries_the_minimum_length(client: TestClient) -> None:
+    html = client.get("/setup").text
+    assert 'data-min-length="12"' in html
+    assert "At least 12 characters" in Site.text(client.get("/setup"))
+
+
+def test_an_over_long_password_is_refused_under_the_field(client: TestClient) -> None:
+    long_password = "x" * 129
+    data = _form(client, password=long_password, confirm_password=long_password)
+    response = client.post("/setup", data=data)
+    assert response.status_code == 400
+    under_field = response.text.split('id="password-hint"')[1].split("</p>")[0]
+    assert "Password must be at most 128 characters" in under_field
+    assert _count(client, Account) == 0
+
+
+def test_a_128_character_password_is_accepted(client: TestClient) -> None:
+    long_password = "x" * 128
+    data = _form(client, password=long_password, confirm_password=long_password)
+    assert client.post("/setup", data=data, follow_redirects=False).status_code == 303
+
+
+# -- two set-ups at once -----------------------------------------------------------------------
+
+
+def test_two_simultaneous_setups_end_as_one_account_and_one_404(client: TestClient) -> None:
+    app = _app(client)
+    clients = [TestClient(app), TestClient(app)]
+    forms = [_form(c, username=f"owner{n}") for n, c in enumerate(clients)]
+    barrier = threading.Barrier(2)
+
+    def post(index: int) -> int:
+        barrier.wait()
+        response = clients[index].post("/setup", data=forms[index], follow_redirects=False)
+        return int(response.status_code)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = list(pool.map(post, range(2)))
+
+    assert sorted(statuses) == [303, 404]
+    assert _count(client, Account) == 1
+    assert _count(client, Category) == 13
+
+
+def test_a_set_up_that_loses_to_another_process_is_a_404_not_a_500(
+    site: Site, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = _form(client, username="owner")
+    assert site.create_account(username="owner").status_code == 303
+    # The account check cannot see the other process's account; the unique username does.
+    monkeypatch.setattr(auth, "account_exists", lambda _session: False)
+
+    response = client.post("/setup", data=data, follow_redirects=False)
+
+    assert response.status_code == 404
+    assert _count(client, Account) == 1
+    assert _count(client, Category) == 13
 
 
 @pytest.mark.parametrize(

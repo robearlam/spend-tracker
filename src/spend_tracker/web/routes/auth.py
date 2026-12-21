@@ -44,6 +44,9 @@ def login(
     username: Annotated[str, Form()] = "",
     password: Annotated[str, Form()] = "",
 ) -> Response:
+    if csrf.current_session(request.scope.setdefault("state", {})) is not None:
+        # A stale form posted while logged in: nothing to do, and no attempt to record.
+        return RedirectResponse("/dashboard", status_code=303)
     try:
         started = auth.login(session, request.app.state.clock, username, password)
     except (InvalidCredentialsError, LockedOutError) as error:

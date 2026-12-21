@@ -41,6 +41,13 @@ MAX_UPLOAD_FILE_BYTES = 10 * 1024 * 1024
 # (assumed) A whole upload request, files and form fields: the file limits plus 1 MB of overhead.
 MAX_UPLOAD_BODY_BYTES = MAX_UPLOAD_FILES * MAX_UPLOAD_FILE_BYTES + 1024 * 1024
 
+# (assumed) Any form request but an authenticated import: a login or settings form is a few hundred
+# bytes, so 64 KB is generous and far below a statement.
+MAX_FORM_BODY_BYTES = 64 * 1024
+
+# (assumed) Longest password; argon2 hashes whatever it is given, so this keeps the cost bounded.
+MAX_PASSWORD_LENGTH = 128
+
 # PRD Feature 2: an import preview waits this many minutes for a confirm before it expires.
 PENDING_IMPORT_MINUTES = 60
 

@@ -35,3 +35,15 @@ The app holds personal financial data and will be published for anyone to self-h
 - **A CSRF library (starlette-csrf, fastapi-csrf-protect):** small, but our own middleware is short, testable and fits server-side sessions. Rejected.
 - **slowapi for rate limiting:** IP-based and in memory; the PRD's lockout is per account and must survive restarts. Rejected.
 - **`style-src 'unsafe-inline'`:** weaker policy just to allow style attributes. Rejected.
+
+## Addendum 2026-12-21 (T025)
+
+Hardening of request limits, first-run set-up, sessions and caching. Earlier text is unchanged.
+
+- **Body caps:** every `POST/PUT/PATCH/DELETE` is limited to `MAX_FORM_BODY_BYTES` (64 KB). The large `MAX_UPLOAD_BODY_BYTES` (24 files at 10 MB plus 1 MB) applies only to `POST /import` from a logged-in session; a logged-out import gets the 64 KB cap. A declared `Content-Length` over the cap is refused with 413 before any body is read, whatever the content type or where the CSRF token travels. A body with no or a wrong length is cut off with 413 as soon as the bytes read pass the cap, both while the middleware buffers a form to find its token and while a route reads a body whose token came in the `X-CSRF-Token` header.
+- **Known limit:** a multipart import carries its CSRF token in the body, so the token can only be checked after the body (up to the large cap) is read. The session is checked first, so only an authenticated user can make the server buffer that much; an unauthenticated client cannot.
+- **Password maximum:** `MAX_PASSWORD_LENGTH` is 128 characters (`Password must be at most 128 characters`), enforced for create account, change password and `reset-password`. argon2 hashes whatever it is given, so the cap bounds the cost.
+- **Set-up:** the first account is created under a process lock, and a unique-username conflict from another process is reported as the same "account exists" 404, never a 500. Two simultaneous first set-ups end as one account.
+- **Secret key file:** written to a temporary file in the data dir (mode 0600, synced) and put in place atomically. A missing file is linked into place so a key another process just wrote is never overwritten; an empty file is replaced; an existing key is never changed.
+- **Sessions:** logging in deletes every session idle for longer than 30 days. A login form posted while already logged in (a stale tab) is accepted on its pre-login token and answered with a redirect to the dashboard, with no new session and no recorded attempt.
+- **Caching:** every response except `/healthz` and `/static` carries `Cache-Control: no-store` and `Vary: Cookie` (appended to any existing `Vary`), so no page, fragment, redirect, export or token-bearing form is stored by a browser or proxy.

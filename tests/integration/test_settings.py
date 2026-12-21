@@ -52,6 +52,28 @@ def test_the_page_shows_every_card_in_order(site: Site) -> None:
     assert "<title>" in html
 
 
+def test_the_password_card_takes_its_minimum_from_the_setting(site: Site) -> None:
+    site.start()
+    html = _page(site)
+    text = Site.text(site.client.get("/settings"))
+    assert 'data-min-length="12"' in html
+    assert "Passwords need at least 12 characters." in text
+    assert "At least 12 characters" in text
+
+
+def test_an_over_long_new_password_is_refused_under_its_field(site: Site) -> None:
+    site.start()
+    before = _account(site).password_hash
+    too_long = "x" * 129
+
+    response = site.change_password(PASSWORD, too_long)
+
+    assert response.status_code == 400
+    under_field = response.text.split('id="new_password-hint"')[1].split("</p>")[0]
+    assert "Password must be at most 128 characters" in under_field
+    assert _account(site).password_hash == before
+
+
 def test_the_settings_item_is_active_in_the_navigation(site: Site) -> None:
     site.start()
     html = _page(site)

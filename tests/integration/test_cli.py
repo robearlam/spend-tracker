@@ -106,6 +106,7 @@ def test_reset_password_clears_the_lockout(
     ("first", "second", "message"),
     [
         ("short", "short", "Password must be at least 12 characters"),
+        ("x" * 129, "x" * 129, "Password must be at most 128 characters"),
         (NEW_PASSWORD, "another-password-123", "Passwords don't match"),
     ],
 )

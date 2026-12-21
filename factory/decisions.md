@@ -457,3 +457,20 @@
 ## T024 QA (RUN-2026-12-21-T024-QA)
 
 - T024 (RUN-2026-12-21-T024-QA): Audit and per-category call-out entries carry no Not relevant button, and the fees key stays fees: accepted against every recommendation in the PRD and AT-071 — the PRD example is a subscription or merchant dismissed by its amount, aggregates have no single merchant or amount key, and their members are dismissible from the subscription rows; fees is a single recommendation
+
+## T025 Plan (RUN-2026-12-21-T025-PLAN)
+
+- T025 (RUN-2026-12-21-T025-PLAN): Password maximum is 128 characters with message 'Password must be at most 128 characters' — the PRD sets no maximum; 128 fits any passphrase and bounds argon2 work.
+- T025 (RUN-2026-12-21-T025-PLAN): Form body cap is 64 KB; the large upload cap applies only to POST /import with an already-resolved session — session middleware runs before CSRF, so the choice needs no body read.
+- T025 (RUN-2026-12-21-T025-PLAN): Body cap also enforced for header-token (HTMX) requests via Content-Length check and a limited receive wrapper — otherwise they would bypass the cap.
+- T025 (RUN-2026-12-21-T025-PLAN): Multipart import CSRF token stays in the body and is checked after buffering, for logged-in users only — a header token would need JS on a plain form; login is checked first so unauthenticated clients cannot force big buffers.
+- T025 (RUN-2026-12-21-T025-PLAN): Concurrent set-up handled by a process lock around check+insert+commit plus IntegrityError mapped to AccountExistsError (404) — lock covers one process, fallback covers others.
+- T025 (RUN-2026-12-21-T025-PLAN): Secret key written via temp file then os.link for a missing file, os.replace only for a blank file — link never overwrites a key a concurrent process just wrote.
+- T025 (RUN-2026-12-21-T025-PLAN): Expired sessions pruned at login, not startup — no lifespan change and covers long-running instances.
+- T025 (RUN-2026-12-21-T025-PLAN): POST /login while logged in accepts the pre-login double-submit token and redirects to /dashboard before any password check — the stale form was valid when rendered, and no lockout attempt should be recorded.
+- T025 (RUN-2026-12-21-T025-PLAN): no-store and Vary: Cookie set on every response except /healthz and /static — simpler than classifying authenticated HTML and covers HTMX fragments, redirects and the CSV export.
+- T025 (RUN-2026-12-21-T025-PLAN): Password length in JS counts code points ([...value].length) and reads the minimum from data-min-length — matches Python len and removes the duplicate constant.
+
+## T025 Build (RUN-2026-12-21-T025-BUILD)
+
+- T025 (RUN-2026-12-21-T025-BUILD): Over-cap header-token bodies are replaced with the 413 page by the CSRF middleware when its limited receive trips, not by catching BodyTooLargeError — FastAPI turns any non-FastAPI exception from body parsing into a 400 and BaseHTTPMiddleware wraps it in an ExceptionGroup, so the plan's catch cannot see it; the middleware flags the overflow and swaps whatever response the route sends

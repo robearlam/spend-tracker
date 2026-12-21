@@ -3,6 +3,7 @@
 from spend_tracker.domain.thresholds import (
     CATEGORY_NAME_MAX_LENGTH,
     LOGIN_LOCKOUT_MINUTES,
+    MAX_PASSWORD_LENGTH,
     MAX_UPLOAD_FILE_BYTES,
     MAX_UPLOAD_FILES,
     MIN_PASSWORD_LENGTH,
@@ -21,6 +22,11 @@ class SpendTrackerError(Exception):
 class PasswordTooShortError(SpendTrackerError):
     def __init__(self) -> None:
         super().__init__(f"Password must be at least {MIN_PASSWORD_LENGTH} characters")
+
+
+class PasswordTooLongError(SpendTrackerError):
+    def __init__(self) -> None:
+        super().__init__(f"Password must be at most {MAX_PASSWORD_LENGTH} characters")
 
 
 class PasswordMismatchError(SpendTrackerError):

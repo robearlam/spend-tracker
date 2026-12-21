@@ -58,13 +58,13 @@
 
   <section class="{{ card }}" aria-labelledby="password-title">
     <h2 id="password-title" class="mb-1 text-(length:--text-md) font-bold">Change password</h2>
-    <p class="mb-4 text-sm text-ui-muted">Signed in as <b class="font-semibold text-ui-text">{{ view.username }}</b>. Passwords need at least 12 characters.</p>
+    <p class="mb-4 text-sm text-ui-muted">Signed in as <b class="font-semibold text-ui-text">{{ view.username }}</b>. Passwords need at least {{ min_password_length }} characters.</p>
     <form method="post" action="/settings/password" novalidate>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="grid grid-cols-1 items-start gap-x-3 md:grid-cols-3">
         {{ field("current_password", "Current password", type="password", error=errors.current_password, attrs={"autocomplete": "current-password"}) }}
-        {{ field("new_password", "New password", type="password", error=errors.new_password, hint="At least 12 characters", live=true,
-                 attrs={"autocomplete": "new-password", "data-password-input": ""}) }}
+        {{ field("new_password", "New password", type="password", error=errors.new_password, hint="At least " ~ min_password_length ~ " characters", live=true,
+                 attrs={"autocomplete": "new-password", "data-password-input": "", "data-min-length": min_password_length}) }}
         {{ field("confirm_new_password", "Confirm new password", type="password", error=errors.confirm_new_password,
                  attrs={"autocomplete": "new-password"}) }}
       </div>
