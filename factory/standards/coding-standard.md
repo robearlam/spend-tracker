@@ -75,6 +75,18 @@ Decisions behind this: ADR-001 (stack), ADR-002 (layers), ADR-004 (data), ADR-00
 - **Error messages in use:** `Current password is incorrect`, `No account exists yet. Open the app in a browser to create one.`, `That import doesn't exist` (`ImportNotFoundError`).
 - **CSV export:** the column list and the formula-escape rule (`=`, `+`, `-`, `@`) are in `domain/export.py` (ADR-004).
 
+## Conventions added in M2 (from the build records)
+
+- **Text matching:** repositories compare text through the SQLite function `func.st_key(column)` (registered in `db/engine.py` for `normalise_text`), never `upper()`, `lower()` or `ILIKE`.
+- **Redirects:** `web/redirects.py::same_site_path(value, section)` is the one validator for `next` fields.
+- **Rule keywords:** `RULE_VALUE_MAX_LENGTH` and `RuleValueTooLongError` ("Keyword must be 255 characters or fewer"). `categories/_error.html` is the HTMX error fragment for a refused change to Other.
+- **Review:** table `flag`; Jinja global `unreviewed_count()` (cached per request, so a route that changes flags and renders the frame in the same request clears `scope["state"]["review_count"]`); route `/review` (`?page=N`); HX-Trigger event `review-changed` with `{"count": N}`. The nav badge uses `text-white` on `bg-ui-warning`.
+- **Insights modules:** `domain/insights.py`, `services/insights.py`, `db/repositories/insights.py`, `web/routes/insights.py`, `web/templates/insights/`. Recommendation `data-kind` values include `subscriptions` and `price_rise`; recommendation keys are `audit`, `category:<id>`, `new:<merchant>` and the merchant name.
+- **Money wording in insights:** Jinja filters `compact_money(amount_minor, currency)` and `insight_text(text, amounts, currency)` (placeholders `{name}` and `{name:compact}`).
+- **Budgets:** routes `POST /budgets/{category_id}` and `POST /budgets`; partial `categories/_budget_cell.html`; a form with `data-swap-errors` makes `app.js` swap its HTMX 400 answers in. Dismissal routes: `/insights/dismiss`, `/insights/dismiss/undo`; constant `DASHBOARD_RECOMMENDATIONS_SHOWN`.
+- **Request limits:** thresholds `MAX_FORM_BODY_BYTES` and `MAX_PASSWORD_LENGTH`, error `PasswordTooLongError`; template global `min_password_length`. Every non-static, non-health response carries `Cache-Control: no-store` and `Vary: Cookie`.
+- **Corrections:** errors `CorrectionError`, `CorrectionNotApplicableError`, `EmptyRereadError` with the messages `That correction doesn't apply to this statement` and `That change would leave no transactions, so the previous reading was kept`; constant `MAX_TRAILING_WHOLE_AMOUNTS` in `domain/thresholds.py`; route `POST /import/layout/clear` (`preview_id`, `file_index`).
+
 ## Dependencies
 
 - Add with `uv add <pkg>` or `uv add --dev <pkg>`; commit `pyproject.toml` and `uv.lock` together.
