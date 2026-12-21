@@ -24,7 +24,9 @@ Taken from the PRD's Delivery Milestones, unchanged. Each milestone ends with a 
 
 **Exit criteria:** AT-054 to AT-072 enabled and passing.
 
-**Size:** medium (about 6 tasks). Planned when M1 finishes.
+**Scope notes (from the M1 review, 2026-12-21):** planned as 13 tasks, T015 to T027: E6 anomaly review (T016 to T019), E7 insights and budgets (T020 to T024), and E8 hardening of M1 follow-ups (T015, T025 to T027). The Review nav badge, dashboard review callout, budgets stat card and top-3 recommendations that M1 left as template slots are filled here.
+
+**Size:** large (13 tasks; the roadmap's first estimate was about 6, because Features 5 and 7 each split into several half-day slices and M1 left four worthwhile hardening tasks).
 
 ## M3 — Release it
 

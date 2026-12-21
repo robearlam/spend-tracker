@@ -440,6 +440,7 @@ title = "F5: an amount over 3x the category median is flagged"
 path = "tests/acceptance/test_f05_anomalies.py"
 enabled = false
 milestone = "M2"
+task = "T018"
 
 [[test]]
 id = "AT-055"
@@ -447,6 +448,7 @@ title = "F5: a recurring payment price change is flagged"
 path = "tests/acceptance/test_f05_anomalies.py"
 enabled = false
 milestone = "M2"
+task = "T019"
 
 [[test]]
 id = "AT-056"
@@ -454,6 +456,7 @@ title = "F5: an uncategorised transaction is flagged"
 path = "tests/acceptance/test_f05_anomalies.py"
 enabled = false
 milestone = "M2"
+task = "T016"
 
 [[test]]
 id = "AT-057"
@@ -461,6 +464,7 @@ title = "F5: a note and Reviewed remove it from the list"
 path = "tests/acceptance/test_f05_anomalies.py"
 enabled = false
 milestone = "M2"
+task = "T017"
 
 [[test]]
 id = "AT-058"
@@ -468,6 +472,7 @@ title = "F5: a bulk import of a past year flags only uncategorised transactions"
 path = "tests/acceptance/test_f05_anomalies.py"
 enabled = false
 milestone = "M2"
+task = "T018"
 
 [[test]]
 id = "AT-059"
@@ -475,6 +480,7 @@ title = "F5: a new merchant over $150 is flagged once history exists"
 path = "tests/acceptance/test_f05_anomalies.py"
 enabled = false
 milestone = "M2"
+task = "T018"
 
 [[test]]
 id = "AT-060"
@@ -482,6 +488,7 @@ title = "F5: teaching a merchant clears its flags"
 path = "tests/acceptance/test_f05_anomalies.py"
 enabled = false
 milestone = "M2"
+task = "T017"
 
 [[test]]
 id = "AT-061"
@@ -489,6 +496,7 @@ title = "F7: category creep"
 path = "tests/acceptance/test_f07_insights.py"
 enabled = false
 milestone = "M2"
+task = "T021"
 
 [[test]]
 id = "AT-062"
@@ -496,6 +504,7 @@ title = "F7: subscriptions audit lists recurring payments with totals"
 path = "tests/acceptance/test_f07_insights.py"
 enabled = false
 milestone = "M2"
+task = "T022"
 
 [[test]]
 id = "AT-063"
@@ -503,6 +512,7 @@ title = "F7: several recurring payments in one category are called out"
 path = "tests/acceptance/test_f07_insights.py"
 enabled = false
 milestone = "M2"
+task = "T022"
 
 [[test]]
 id = "AT-064"
@@ -510,6 +520,7 @@ title = "F7: price rise on a recurring payment"
 path = "tests/acceptance/test_f07_insights.py"
 enabled = false
 milestone = "M2"
+task = "T022"
 
 [[test]]
 id = "AT-065"
@@ -517,6 +528,7 @@ title = "F7: frequent small purchases"
 path = "tests/acceptance/test_f07_insights.py"
 enabled = false
 milestone = "M2"
+task = "T021"
 
 [[test]]
 id = "AT-066"
@@ -524,6 +536,7 @@ title = "F7: fees and interest with the pay-in-full tip"
 path = "tests/acceptance/test_f07_insights.py"
 enabled = false
 milestone = "M2"
+task = "T020"
 
 [[test]]
 id = "AT-067"
@@ -531,6 +544,7 @@ title = "F7: under three months of data limits the recommendations"
 path = "tests/acceptance/test_f07_insights.py"
 enabled = false
 milestone = "M2"
+task = "T020"
 
 [[test]]
 id = "AT-068"
@@ -538,6 +552,7 @@ title = "F7: an over-budget category is highlighted"
 path = "tests/acceptance/test_f07_insights.py"
 enabled = false
 milestone = "M2"
+task = "T023"
 
 [[test]]
 id = "AT-069"
@@ -545,6 +560,7 @@ title = "F7: Suggest budgets proposes 10% below the 3-month average"
 path = "tests/acceptance/test_f07_insights.py"
 enabled = false
 milestone = "M2"
+task = "T023"
 
 [[test]]
 id = "AT-070"
@@ -552,6 +568,7 @@ title = "F7: recommendations are ranked by annual saving with a total"
 path = "tests/acceptance/test_f07_insights.py"
 enabled = false
 milestone = "M2"
+task = "T022"
 
 [[test]]
 id = "AT-071"
@@ -559,6 +576,7 @@ title = "F7: a dismissed subscription returns only when its price changes"
 path = "tests/acceptance/test_f07_insights.py"
 enabled = false
 milestone = "M2"
+task = "T024"
 
 [[test]]
 id = "AT-072"
@@ -566,6 +584,7 @@ title = "F7: insights show amounts in the account currency"
 path = "tests/acceptance/test_f07_insights.py"
 enabled = false
 milestone = "M2"
+task = "T020"
 
 # ---- Milestone 3: Release it (tasks assigned when M3 is planned) -----------------------------
 

@@ -16,7 +16,7 @@ The skeleton already serves `/healthz` and an empty dashboard inside the designe
 
 Every acceptance test starts pending and is turned on (decorator deleted, nothing else) by the task named in the table. Tests that need several features are turned on by the last task they need. The shared driver `tests/support/site.py` has stub methods; each task implements the ones its tests call, and its docstring says which task owns it.
 
-Milestones 2 and 3 are planned when M1 finishes; their tests are already written and listed below without a task.
+Milestone 2 (planned when M1 finished, 2026-12-21) adds three epics, E6 to E8, with tasks T015 to T027; the tests are listed below. Milestone 3 is planned when M2 finishes; its tests are written and listed without a task.
 
 ## Acceptance Tests
 
@@ -77,8 +77,25 @@ Tests are in `tests/acceptance/`, one module per feature (`test_f01_login.py` an
 | AT-051 | `docker compose up` shows the create-account page | T014 |
 | AT-052 | Data survives `docker compose down` and `up` | T014 |
 | AT-053 | The app does not run as root | T014 |
-| AT-054 to AT-060 | Feature 5: anomaly flags and the review page | M2 (not yet planned) |
-| AT-061 to AT-072 | Feature 7: insights, budgets, ranking, dismissing | M2 (not yet planned) |
+| AT-054 | An amount over 3x the category median is flagged | T018 |
+| AT-055 | A recurring payment price change is flagged | T019 |
+| AT-056 | An uncategorised transaction is flagged | T016 |
+| AT-057 | A note and Reviewed remove it from the list | T017 |
+| AT-058 | A bulk import of a past year flags only uncategorised transactions | T018 |
+| AT-059 | A new merchant over $150 is flagged once history exists | T018 |
+| AT-060 | Teaching a merchant clears its flags | T017 |
+| AT-061 | Category creep | T021 |
+| AT-062 | Subscriptions audit lists recurring payments with totals | T022 |
+| AT-063 | Several recurring payments in one category are called out | T022 |
+| AT-064 | Price rise on a recurring payment | T022 |
+| AT-065 | Frequent small purchases | T021 |
+| AT-066 | Fees and interest with the pay-in-full tip | T020 |
+| AT-067 | Under three months of data limits the recommendations | T020 |
+| AT-068 | An over-budget category is highlighted | T023 |
+| AT-069 | Suggest budgets proposes 10% below the 3-month average | T023 |
+| AT-070 | Recommendations are ranked by annual saving with a total | T022 |
+| AT-071 | A dismissed subscription returns only when its price changes | T024 |
+| AT-072 | Insights show amounts in the account currency | T020 |
 | AT-073 to AT-081 | Feature 10: version bump, release workflow, version shown | M3 (not yet planned) |
 
 ## E1 — Accounts and access
@@ -110,3 +127,21 @@ Tasks: T010 (monthly dashboard), T012 (edit and delete transactions, merchant al
 Goal: `docker compose up -d` runs the app as a non-root user with its data on a volume, and the README explains how to run, back up and upgrade it.
 
 Tasks: T014.
+
+## E6 — Anomalous payment review
+
+Goal: after each import the app flags unusual transactions, and the user reviews them: sets the category (teaching the merchant), adds a note and marks them reviewed. Covers Feature 5.
+
+Tasks: T016 (flags, uncategorised check, Review page, nav badge), T017 (review actions, dashboard callout, teaching clears flags), T018 (unusual amount and new merchant checks with the 3-month history rule), T019 (recurring price-change check and the shared recurrence helpers).
+
+## E7 — Insights and budgets
+
+Goal: a ranked, explainable list of ways to cut spending with estimated annual savings, optional budgets, and the top three on the dashboard. Covers Feature 7.
+
+Tasks: T020 (Insights page, ranking, fees and interest, money wording), T021 (category creep, frequent small purchases, biggest risers), T022 (subscriptions audit, price rises, ranked page), T023 (budgets and suggested budgets), T024 (dismiss, dashboard top three, dashboard polish).
+
+## E8 — Hardening from Milestone 1
+
+Goal: clear the M1 follow-ups that matter, mostly security and correctness, without changing behaviour the acceptance tests freeze.
+
+Tasks: T015 (rule, merchant and search matching), T025 (request limits, set-up robustness, caching headers), T026 (reader and correction edge cases), T027 (Docker defaults and README).
