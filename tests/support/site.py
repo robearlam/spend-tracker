@@ -767,7 +767,27 @@ class Site:
         return visible_text(posted.text)
 
     def insights(self, month: str | None = None) -> Insights:
-        raise pending("Feature 7, insights page")
+        """The Insights page for ``month`` (``YYYY-MM``; None means the latest month with data).
+
+        ``recommendations`` are listed top first; each one's ``text`` is the whole recommendation
+        element, which includes the list of transactions behind it. Delivered by T020."""
+        params = {"month": month} if month else None
+        response = self.client.get("/insights", params=params, follow_redirects=False)
+        assert response.status_code == 200, f"Insights answered {response.status_code}"
+        html = response.text
+        totals = elements_with_testid(html, "insights-total")
+        return Insights(
+            text=visible_text(html),
+            total_saving=totals[0].text if totals else "",
+            recommendations=[
+                Recommendation(
+                    title=element.child_text("recommendation-title"),
+                    text=element.text,
+                    saving=element.child_text("recommendation-saving"),
+                )
+                for element in elements_with_testid(html, "recommendation")
+            ],
+        )
 
     def dismiss_subscription(self, merchant: str, month: str | None = None) -> str:
         """Press "Not relevant" on a subscription in the audit."""

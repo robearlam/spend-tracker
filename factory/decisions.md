@@ -375,3 +375,19 @@
 ## T019 QA (RUN-2026-12-21-T019-QA)
 
 - T019 (RUN-2026-12-21-T019-QA): Price-change check does not test the new charge's own gap to the previous one, and the baseline is the single latest earlier charge — both follow the plan's recorded decisions and the task text (recurrence from earlier charges only), so the correctness findings are spec questions, non-blocking; a follow-up may add the cadence test and a baseline-agreement test
+
+## T020 Plan (RUN-2026-12-21-T020-PLAN)
+
+- T020 (RUN-2026-12-21-T020-PLAN): Render only existing sections (ranked list, total); no placeholder cards for rules from T021 to T023 — placeholders would claim nothing to show for unbuilt features
+- T020 (RUN-2026-12-21-T020-PLAN): Fee matching uses original description; purchases are charges, refunds reduce the 12-month total, repayments ignored — matches the spend definition used by reports
+- T020 (RUN-2026-12-21-T020-PLAN): Fees & Interest category found by the default name's name_key and may be absent; keywords always apply — no stable key column exists and PRD requires survival of rename or delete
+- T020 (RUN-2026-12-21-T020-PLAN): Fees saving window is the selected month plus the 11 before it; no recommendation when the month has no matching purchases or the 12-month net total is not positive — whole months of 12 convention
+- T020 (RUN-2026-12-21-T020-PLAN): Tips by kind: interest gets pay-in-full, foreign or international fees get the no-foreign-fee card tip, others a general pay-on-time tip, each shown once — PRD names two tips and the task ties the tip to the kind found
+- T020 (RUN-2026-12-21-T020-PLAN): Months of data = distinct calendar months with transactions up to and including the selected month; gaps do not count — task wording says calendar months with transactions
+- T020 (RUN-2026-12-21-T020-PLAN): Recommendation holds placeholder text plus amounts, rendered by an insight_text filter with money and compact_money — keeps money formatting out of services while allowing PRD titles with amounts
+- T020 (RUN-2026-12-21-T020-PLAN): Declare all seven rules' thresholds now with names distinct from the Feature 5 flag constants, wiring only fees and the history minimum — task asks for one place for all thresholds
+- T020 (RUN-2026-12-21-T020-PLAN): Empty database shows an empty state with Import button and no picker; month with no recommendation shows one muted line; screens seed adds a November INTEREST CHARGED row — uses existing empty-state component and gives the screenshot content
+
+## T020 QA (RUN-2026-12-21-T020-QA)
+
+- T020 (RUN-2026-12-21-T020-QA): Fees saving stays the 12-month net total ending at the selected month, although the title shows only the month's total — the task scope fixes the saving as the 12-month total; a clarifying label is a possible follow-up, not a Build rework
