@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to Spend Tracker are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Added
+
+- Milestone 1: create your account and sign in.
+- Import statement PDFs, with a preview and handling of duplicate transactions.
+- Categories and rules that sort transactions and learn from your corrections.
+- A dashboard with monthly spending by category.
+- Edit transactions, and export your data.
+- A Docker image and Compose file for self-hosting.
+- Milestone 2: a review page for payments that need a look.
+- Checks that flag unusual payments.
+- Rule-based saving insights.
+- Monthly budgets for categories.
+- Request hardening: size limits, safer account set-up and caching rules.
+- A version bump script and a manual release workflow.

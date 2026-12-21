@@ -53,7 +53,6 @@ def test_f10_bump_rewrites_the_version_in_pyproject(tmp_path: Path) -> None:
     assert 'version = "1.3.0"' in pyproject.read_text(encoding="utf-8")
 
 
-@pytest.mark.skip(reason=PENDING_WORKFLOW)
 def test_f10_pushing_to_main_does_not_release() -> None:
     """PRD F10: pushing commits to main without running the workflow -> no release."""
     text = _workflow_text()
@@ -64,7 +63,6 @@ def test_f10_pushing_to_main_does_not_release() -> None:
         assert part in text.split("jobs:")[0]
 
 
-@pytest.mark.skip(reason=PENDING_WORKFLOW)
 def test_f10_failing_tests_stop_the_release() -> None:
     """PRD F10: run the Release workflow while a test fails -> no bump, tag, release or image."""
     text = _workflow_text()
@@ -73,7 +71,6 @@ def test_f10_failing_tests_stop_the_release() -> None:
     assert text.index("needs: test") < text.index("git tag")
 
 
-@pytest.mark.skip(reason=PENDING_WORKFLOW)
 def test_f10_release_workflow_tags_publishes_and_creates_the_release() -> None:
     """PRD F10: a release -> commit to main, tag, GHCR image X.Y.Z and latest, GitHub Release."""
     text = _workflow_text()
