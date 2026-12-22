@@ -624,6 +624,10 @@
 - Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Increment 2 supersedes no acceptance tests; AT-060 stays unedited although its three bakery rows become a group card, so the design or the test driver must handle groups — the PRD says AT-054 to AT-060 pass unedited
 - Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Group Undo returns every transaction in the group even where the couldn't-categorise flag was cleared; single-card Undo is unchanged — the PRD states group Undo explicitly and does not change the single card
 - Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): A category chosen on a group card applies to every listed transaction, including hand-categorised ones; differing notes are kept when the note field is blank — an explicit group choice is a hand choice, and existing notes should not be wiped silently
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Increment 3 supersedes no acceptance test — the PRD changes only the default port and the private-repository notes, and says no acceptance test needs new assertions
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Remove or invert the docker login assertion in test_readme_upgrading_covers_published_and_local_images — the PRD explicitly removes that note, although it says the README checks change only for the port; it is a unit test, not an acceptance test
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Keep CI's two jobs, validate and docker, and add the installer checks as steps inside them — an existing unit test fixes the job names and the PRD does not say that changes
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Any author or source field in the Proxmox scripts holds only robearlam/spend-tracker — the project allows no other identifying string, and the PRD does not change that rule
 
 ## Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV)
 
