@@ -266,8 +266,9 @@ class Machine:
 
     def sh(self, command: str, *, input_text: str | None = None, timeout: int = 300) -> RunResult:
         """Run a shell command in the container as root."""
+        # Not a login shell: the install adds a profile.d script that prints a banner into one.
         completed = subprocess.run(  # noqa: S603
-            ["docker", "exec", "-i", self.container, "bash", "-lc", command],  # noqa: S607
+            ["docker", "exec", "-i", self.container, "bash", "-c", command],  # noqa: S607
             input=input_text or "",
             capture_output=True,
             text=True,
