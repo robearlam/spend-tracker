@@ -767,3 +767,7 @@
 ## T041 Build (RUN-2026-12-23-T041-BUILD)
 
 - T041 (RUN-2026-12-23-T041-BUILD): On a group card the row Hide forms precede the save form in the markup — the plan puts them inside each row, which is above the save form, so 'save form first' holds only on a single card; no test or driver depends on form order, and reordering with CSS would break tab order
+
+## T041 QA (RUN-2026-12-23-T041-QA)
+
+- T041 (RUN-2026-12-23-T041-QA): Correctness finding 3 (Undo after hiding on a later page returns to page 1) stays as built — criterion 6 and the plan require the redirect to /review, matching the other Review Undo actions; returning to the same page is at most a later improvement
