@@ -104,7 +104,6 @@ def test_f11_failed_install_stops_without_a_url() -> None:
         assert machine.sh("systemctl is-active spend-tracker").exit_code != 0
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f11_repository_specific_code_is_one_marked_block() -> None:
     """PRD 003: deleting one marked block is the only change needed for the pull request."""
     script = (ROOT / "ct" / "spend-tracker.sh").read_text(encoding="utf-8")

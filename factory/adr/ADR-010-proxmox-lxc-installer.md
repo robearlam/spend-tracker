@@ -4,7 +4,7 @@ Date: 2026-12-22
 
 ## Status
 
-Accepted (RUN-2026-12-22-PROJECT-ARCHREV). The upstream assumptions below are unverified.
+Accepted (RUN-2026-12-22-PROJECT-ARCHREV). Amended by T038 (assumptions checked against the maintainer-supplied copies).
 
 ## Context
 
@@ -71,7 +71,9 @@ The restore runs from an `EXIT`/`INT`/`TERM` trap armed after the service stops 
 - Container tests in `tests/acceptance/`, marked `installer`, skipped unless `SPEND_TRACKER_INSTALLER_TESTS=1`; CI runs them as a step of the `docker` job. A privileged `debian:13` container with systemd runs the real scripts with the real upstream functions, loaded as `build_container` loads them, with statistics turned off.
 - The shipped scripts contain no test hooks. The source under test is substituted at the network edge: a `curl` shim on `PATH` inside the container sends requests naming `robearlam/spend-tracker` (release lookup and tarball) to a local server holding an archive of the commit under test, and passes all other requests through. Broken-build and fails-to-start releases are variants of that archive; the second must migrate the database before failing.
 
-## Upstream assumptions (unverified)
+## Upstream assumptions (checked by T038)
+
+Items 1 and 4 differ from upstream as supplied (see the amendment); the others are confirmed.
 
 1. `ct` scripts load `misc/build.func` with `curl`, set `APP` and `var_*` defaults, call `header_info`, `variables`, `color`, `catch_errors`, then `start`, `build_container`, `description`.
 2. `build_container` fetches `install/${var_install}.sh` with `curl` in the host shell, and runs it in the container with the shared functions in `FUNCTIONS_FILE_PATH`.
@@ -96,3 +98,27 @@ The restore runs from an `EXIT`/`INT`/`TERM` trap armed after the service stops 
 - **A third helper script for update and rollback:** easier to test, but the pull request would no longer be two scripts.
 - **Versioned program folders with a `current` symlink:** cleaner switching, but departs from the community layout of `/opt/<app>`.
 - **A local HTTPS stand-in for GitHub with a test certificate:** would also intercept uv's Python download from GitHub.
+
+## Amendment: upstream as supplied (T038)
+
+1. Shared functions live in `community-scripts/core`. Where this ADR says `misc/build.func` and
+   `misc/install.func`, read `core/build.func` and `lxc/install.func`. The `ct` script loads them
+   with upstream's two-line bootstrap (local checkout, else `curl`).
+2. The `ct` script sets `NSAPP="spend-tracker"` and `var_install="${NSAPP}-install"` right after
+   `variables`, outside the override block. This keeps the file names, the hostname in default and
+   advanced settings, and the update script name as `spend-tracker`.
+3. "The one repository-specific block": items 1 and 2 are replaced. The shared scripts provide a
+   setting, `COMMUNITY_SCRIPTS_URL`, which moves the scripts base only; the shared functions keep
+   their own `COMMUNITY_SCRIPTS_CORE_URL`. The block sets it to this repository's raw `main` URL
+   before `start`, and prints upstream's unofficial-source notice (`cs_confirm_source note`, no
+   question). Upstream then fetches `install/spend-tracker-install.sh` from this repository and
+   writes a `/usr/bin/update` that runs this repository's `ct/spend-tracker.sh`. No `curl` function
+   and no rewrite of `/usr/bin/update`. The Consequences bullet about the `curl` wrapper now applies
+   to this setting.
+4. "Update and fallback": the installed version is `~/.spend-tracker` plus a
+   `~/.spend-tracker.pending` marker. Step 3 saves both (noting which exist); step 7 restores both
+   exactly, removing a marker the failed update created.
+5. "Read upstream first" lists the `ct` and `install` script templates. They were not supplied
+   (upstream publishes them on its website). The existing scripts `ct/babybuddy.sh` and
+   `install/babybuddy-install.sh` were used as the reference instead. The maintainer should compare
+   our two scripts against the website templates before submitting upstream.
