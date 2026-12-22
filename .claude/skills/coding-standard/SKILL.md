@@ -50,6 +50,7 @@ Decisions behind this: ADR-001 (stack), ADR-002 (layers), ADR-004 (data), ADR-00
 ## Data rules (ADR-004)
 
 - Duplicate detection compares `original_*` columns only; reports use effective columns only.
+- Hidden transactions (ADR-011): every query on `transaction` either adds `VISIBLE` from `db/repositories/visibility.py` (anything counted or shown) or deliberately includes hidden rows (duplicates, import deletion, category, merchant and rule changes). Never spell the condition inline, and never load a transaction for a user action with a bare `session.get`.
 - Learned rules beat starter rules; longest keyword wins; whole-word match for starter keywords.
 - Category `Other` is identified by `is_other`, never by name.
 - Defaults (13 categories, starter rules) live in `domain/` data files and are referenced by stable keys.
