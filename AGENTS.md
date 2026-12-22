@@ -29,6 +29,7 @@ frontend/                tokens.css (copy of design tokens), app.css (Tailwind e
 scripts/                 build_assets, bump_version, check_repo_hygiene, sample statements
 tests/unit  tests/integration  tests/acceptance  tests/screens
 tests/fakes/             one shared fake per port      tests/support/  builders, PDFs, browser
+ct/  install/            Proxmox LXC scripts: host + update, and in-container install (ADR-010)
 ```
 
 Layer rules (cli > app > web > services > db|pdf > domain|config) are enforced by
@@ -38,7 +39,8 @@ Layer rules (cli > app > web > services > db|pdf > domain|config) are enforced b
 
 Always validate through the factory script:
 
-- `factory/validate lint` (ruff, ruff format check, lint-imports, bandit, repo hygiene)
+- `factory/validate lint` (ruff, ruff format check, lint-imports, bandit, repo hygiene, and
+  shellcheck on the installer scripts once `ct/` exists)
 - `factory/validate typecheck` (mypy strict)
 - `factory/validate build` (CSS + vendored JS into `web/static/`)
 - `factory/validate test` (unit, integration, acceptance; pending ones skipped)
