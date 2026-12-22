@@ -4,10 +4,20 @@ import datetime as dt
 from dataclasses import dataclass
 from typing import Any, cast
 
-from sqlalchemy import ColumnElement, CursorResult, Select, delete, func, insert, select
+from sqlalchemy import (
+    ColumnElement,
+    CursorResult,
+    Select,
+    delete,
+    func,
+    insert,
+    select,
+    update,
+)
 from sqlalchemy.orm import Session
 
 from spend_tracker.db.models import Category, Flag, Transaction
+from spend_tracker.domain.anomalies import UNCATEGORISED_KEPT, FlagReason
 from spend_tracker.domain.categorisation import CategorisedBy
 from spend_tracker.domain.transaction_type import TransactionType
 
@@ -40,7 +50,8 @@ class FlagRecord:
 def uncategorised_ids(session: Session, batch_id: int) -> list[int]:
     """Ids of the batch's purchases and refunds no rule categorised and not yet flagged for it."""
     already = select(Flag.id).where(
-        Flag.transaction_id == Transaction.id, Flag.code == "uncategorised"
+        Flag.transaction_id == Transaction.id,
+        Flag.code.in_((str(FlagReason.UNCATEGORISED), UNCATEGORISED_KEPT)),
     )
     return list(
         session.scalars(
@@ -208,6 +219,29 @@ def clear_resolved_uncategorised(session: Session) -> int:
     return int(cast("CursorResult[Any]", result).rowcount)
 
 
+def keep_uncategorised(session: Session, ids: list[int]) -> None:
+    """Make these transactions' "couldn't categorise" flags survive the sweep of resolved ones.
+
+    One statement. Does not commit."""
+    session.execute(
+        update(Flag)
+        .where(Flag.code == str(FlagReason.UNCATEGORISED), Flag.transaction_id.in_(ids))
+        .values(code=UNCATEGORISED_KEPT)
+    )
+
+
+def unreview(session: Session, ids: list[int]) -> int:
+    """Mark those of these transactions that are reviewed as not reviewed; how many.
+
+    One statement. Does not commit."""
+    result = session.execute(
+        update(Transaction)
+        .where(Transaction.id.in_(ids), Transaction.reviewed.is_(True))
+        .values(reviewed=False)
+    )
+    return int(cast("CursorResult[Any]", result).rowcount)
+
+
 def delete_for_transaction(session: Session, transaction_id: int) -> int:
     """Delete every flag of one transaction; how many. Does not commit."""
     result = session.execute(delete(Flag).where(Flag.transaction_id == transaction_id))
@@ -336,12 +370,12 @@ def batch_code_counts(session: Session, batch_id: int) -> list[tuple[str, int]]:
 
 
 def batch_flagged_total(session: Session, batch_id: int) -> int:
-    """How many distinct transactions of the batch carry any flag."""
+    """How many distinct transactions of the batch carry any flag, kept ones aside."""
     return (
         session.scalar(
             select(func.count(func.distinct(Flag.transaction_id)))
             .join(Transaction, Transaction.id == Flag.transaction_id)
-            .where(Transaction.import_batch_id == batch_id)
+            .where(Transaction.import_batch_id == batch_id, Flag.code != UNCATEGORISED_KEPT)
         )
         or 0
     )

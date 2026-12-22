@@ -148,8 +148,20 @@ def review_group_save(
         key=result.key,
         remaining=result.remaining,
         toast_template="review/_group_toast.html",
-        toast={"summary": result.summary},
+        toast={"summary": result.summary, "transaction_ids": result.transaction_ids},
     )
+
+
+@router.post(REVIEW_PATH + "/group/undo", response_model=None)
+def review_group_undo(
+    request: Request, session: SessionDep, transaction_ids: Annotated[str, Form()] = ""
+) -> Response:
+    # Declared before the single card's routes too, whose integer path would refuse "group".
+    try:
+        review.undo_group(session, _ids(transaction_ids))
+    except TransactionNotFoundError as error:
+        raise HTTPException(status_code=404) from error
+    return _back_to_review(request)
 
 
 @router.post(REVIEW_PATH + "/{transaction_id}", response_model=None)
@@ -286,12 +298,17 @@ def _render_card(
     )
 
 
+def _back_to_review(request: Request) -> Response:
+    """The answer to an Undo: the browser loads the list again, so the cards return in place."""
+    if _is_htmx(request):
+        return Response(status_code=200, headers={"HX-Redirect": REVIEW_PATH})
+    return RedirectResponse(REVIEW_PATH, status_code=303)
+
+
 @router.post(REVIEW_PATH + "/{transaction_id}/undo", response_model=None)
 def review_undo(request: Request, session: SessionDep, transaction_id: int) -> Response:
     try:
         review.undo_reviewed(session, transaction_id)
     except TransactionNotFoundError as error:
         raise HTTPException(status_code=404) from error
-    if _is_htmx(request):
-        return Response(status_code=200, headers={"HX-Redirect": REVIEW_PATH})
-    return RedirectResponse(REVIEW_PATH, status_code=303)
+    return _back_to_review(request)

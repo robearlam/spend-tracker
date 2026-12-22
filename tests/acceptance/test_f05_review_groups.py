@@ -5,8 +5,6 @@ The PRD calls the bakery ``EXAMPLE BAKERY``. The merchant name derived from the 
 bakery's name and rule are matched by how they start.
 """
 
-import pytest
-
 from tests.support.builders import Builders, Row
 from tests.support.html import money_text
 from tests.support.site import ReviewCardView, Site, TxRow
@@ -220,7 +218,6 @@ def test_f05_a_page_counts_cards_and_never_splits_a_group(site: Site, builders: 
     assert site.review_count() == 53
 
 
-@pytest.mark.skip(reason=PENDING_UNDO)
 def test_f05_undo_puts_the_whole_group_back(site: Site, builders: Builders) -> None:
     """PRD 002: Undo on the "Marked reviewed" toast puts the whole group back in the review list;
     it doesn't revert categories or rules."""

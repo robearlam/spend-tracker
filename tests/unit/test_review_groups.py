@@ -13,7 +13,7 @@ from spend_tracker.domain.errors import (
     UnknownCategoryError,
 )
 from spend_tracker.domain.thresholds import REVIEW_PAGE_SIZE
-from spend_tracker.services import auth, review
+from spend_tracker.services import auth, imports, review, transactions
 from spend_tracker.services.session import Session
 from tests.fakes.clock import FakeClock
 
@@ -383,6 +383,172 @@ def test_the_group_log_line_has_counts_only(
     assert "2 transactions" in caplog.text
     for secret in ("SECRET", "private", "4321", "43.21"):
         assert secret not in caplog.text
+
+
+# -- kept flags and group undo -------------------------------------------------------------------
+
+
+def _codes(session: Session, row: Transaction) -> list[str]:
+    query = select(Flag.code).where(Flag.transaction_id == row.id).order_by(Flag.id)
+    return list(session.scalars(query))
+
+
+def _reasons(card: review.Card) -> list[list[tuple[str, str]]]:
+    return [[(r.code, r.text) for r in item.reasons] for item in _group(card).items]
+
+
+def _edit(session: Session, row: Transaction, category: str) -> None:
+    """The edit drawer's save: a category for one transaction, just this once."""
+    transactions.save_edit(
+        session,
+        FakeClock(),
+        row.id,
+        category_id=_category(session, category),
+        note=None,
+        remember_rule=False,
+        rule_keyword="",
+    )
+
+
+def _update_one(session: Session, row: Transaction, category: str) -> None:
+    review.update_card(
+        session,
+        FakeClock(),
+        row.id,
+        category_id=_category(session, category),
+        note=None,
+        reviewed=True,
+        remember_rule=False,
+        rule_keyword="",
+    )
+
+
+def test_undo_lists_a_recategorised_group_again_and_keeps_what_was_saved(
+    db_session: Session, batch: int
+) -> None:
+    rows = [_add(db_session, batch, "ALPHA", day) for day in (1, 2)]
+
+    result = _save(db_session, rows, category="Groceries", note="kept")
+    review.clear_resolved_flags(db_session)
+    db_session.commit()
+
+    assert result.transaction_ids == tuple(row.id for row in rows)
+    assert [_codes(db_session, row) for row in rows] == [["uncategorised_kept"]] * 2
+    assert _cards(db_session) == ()
+
+    review.undo_group(db_session, list(result.transaction_ids))
+
+    [card] = _cards(db_session)
+    assert _reasons(card) == [[("uncategorised", "Couldn't categorise")]] * 2
+    groceries = _category(db_session, "Groceries")
+    for row in rows:
+        assert _state(db_session, row) == (groceries, "user", False, "kept")
+    assert _rules(db_session) == [("merchant", "ALPHA")]
+
+
+def test_an_undone_group_stays_listed_through_a_later_edit(db_session: Session, batch: int) -> None:
+    rows = [_add(db_session, batch, "ALPHA", day) for day in (1, 2)]
+
+    result = _save(db_session, rows)
+    review.undo_group(db_session, list(result.transaction_ids))
+    _edit(db_session, rows[0], "Groceries")
+
+    [card] = _cards(db_session)
+    assert _group(card).transaction_ids == result.transaction_ids
+
+
+def test_a_note_only_or_refused_group_save_keeps_no_flag(db_session: Session, batch: int) -> None:
+    rows = [_add(db_session, batch, "ALPHA", day) for day in (1, 2)]
+
+    _save(db_session, rows, note="later", reviewed=False)
+    with pytest.raises(UnknownCategoryError):
+        review.update_group(
+            db_session,
+            FakeClock(),
+            [row.id for row in rows],
+            category_id=9999,
+            note=None,
+            reviewed=True,
+            remember_rule=False,
+            rule_keyword="",
+        )
+
+    assert [_codes(db_session, row) for row in rows] == [["uncategorised"]] * 2
+
+
+def test_a_single_card_categorising_save_still_sweeps_the_flag(
+    db_session: Session, batch: int
+) -> None:
+    row = _add(db_session, batch, "ALPHA", 1)
+
+    _update_one(db_session, row, "Groceries")
+
+    assert _codes(db_session, row) == []
+
+
+@pytest.mark.parametrize("ids", [[], [9999], None])
+def test_undo_with_nothing_reviewed_is_not_found(
+    db_session: Session, batch: int, ids: list[int] | None
+) -> None:
+    row = _add(db_session, batch, "ALPHA", 1)
+
+    with pytest.raises(TransactionNotFoundError):
+        review.undo_group(db_session, [row.id] if ids is None else ids)
+
+
+def test_undo_changes_only_the_reviewed_ones(db_session: Session, batch: int) -> None:
+    done = _add(db_session, batch, "ALPHA", 1, reviewed=True, note="old")
+    waiting = _add(db_session, batch, "ALPHA", 2)
+    other = _add(db_session, batch, "ALPHA", 3, reviewed=True)
+
+    review.undo_group(db_session, [done.id, waiting.id, 9999])
+
+    assert [_state(db_session, row)[2] for row in (done, waiting, other)] == [False, False, True]
+    assert _state(db_session, done)[3] == "old"
+
+
+def test_kept_flags_are_not_counted_in_the_import_summary(db_session: Session, batch: int) -> None:
+    rows = [_add(db_session, batch, "ALPHA", day) for day in (1, 2)]
+    db_session.add(
+        Flag(
+            transaction_id=rows[0].id,
+            code="new_merchant",
+            params={"threshold_minor": 15000},
+            created_at=FakeClock().now(),
+        )
+    )
+    db_session.commit()
+
+    _save(db_session, rows)
+    summary = review.batch_flag_summary(db_session, batch)
+
+    assert summary.total == 1
+    assert len(summary.lines) == 1
+
+
+def test_flagging_the_batch_again_adds_no_second_uncategorised_flag(
+    db_session: Session, batch: int
+) -> None:
+    rows = [_add(db_session, batch, "ALPHA", day) for day in (1, 2)]
+    _save(db_session, rows)
+
+    assert review.flag_batch(db_session, FakeClock(), batch) == 0
+
+    assert [_codes(db_session, row) for row in rows] == [["uncategorised_kept"]] * 2
+
+
+@pytest.mark.parametrize("whole_import", [False, True])
+def test_deleting_removes_kept_flags(db_session: Session, batch: int, whole_import: bool) -> None:
+    rows = [_add(db_session, batch, "ALPHA", day) for day in (1, 2)]
+    _save(db_session, rows)
+
+    if whole_import:
+        imports.delete_import(db_session, batch)
+    else:
+        for row_id in [row.id for row in rows]:
+            transactions.delete_transaction(db_session, row_id)
+
+    assert list(db_session.scalars(select(Flag.code))) == []
 
 
 # -- card changes --------------------------------------------------------------------------------

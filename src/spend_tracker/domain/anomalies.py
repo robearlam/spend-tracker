@@ -30,6 +30,12 @@ class FlagReason(StrEnum):
 # The order reasons are listed in (the import-done bullets).
 REASON_ORDER: tuple[FlagReason, ...] = tuple(FlagReason)
 
+
+# A "couldn't categorise" flag that a group save keeps, so that Undo can list the transaction again
+# (ADR-009). The sweep of resolved flags leaves it. It reads as "uncategorised" and is not a
+# FlagReason, so the import-done summary never lists it.
+UNCATEGORISED_KEPT = "uncategorised_kept"
+
 Params = Mapping[str, int | str]
 
 

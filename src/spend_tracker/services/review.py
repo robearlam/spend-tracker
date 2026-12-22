@@ -18,6 +18,7 @@ from spend_tracker.db.models import Category, Transaction
 from spend_tracker.db.repositories import flags as queries
 from spend_tracker.domain.anomalies import (
     REASON_ORDER,
+    UNCATEGORISED_KEPT,
     FlagReason,
     has_history,
     is_new_merchant_over,
@@ -164,6 +165,7 @@ class GroupResult:
     remaining: int
     key: str
     summary: GroupSummary
+    transaction_ids: tuple[int, ...]  # the ones this save acted on
 
 
 @dataclass(frozen=True, slots=True)
@@ -375,12 +377,13 @@ def _items(
 ) -> tuple[ReviewItem, ...]:
     reasons: dict[int, list[Reason]] = {}
     for flag in queries.flags_for(session, [record.id for record in records]):
+        code = str(FlagReason.UNCATEGORISED) if flag.code == UNCATEGORISED_KEPT else flag.code
         try:
-            text = reason_text(FlagReason(flag.code), flag.params, money)
+            text = reason_text(FlagReason(code), flag.params, money)
         except (ValueError, KeyError, TypeError):
-            logger.warning("Skipping unknown flag code %s", flag.code)
+            logger.warning("Skipping unknown flag code %s", code)
             continue
-        reasons.setdefault(flag.transaction_id, []).append(Reason(flag.code, text))
+        reasons.setdefault(flag.transaction_id, []).append(Reason(code, text))
     return tuple(
         ReviewItem(
             id=record.id,
@@ -566,8 +569,9 @@ def update_group(
 
     The rules of ``update_card`` apply to the group as a whole. A category that differs from any
     member's is set on all of them (one learned rule at most) and marks them all reviewed.
-    ``note`` of None keeps each note; text replaces and a blank one clears them all. Nothing is
-    changed when the category is unknown or the keyword is too long. One commit.
+    ``note`` of None keeps each note; text replaces and a blank one clears them all. A save that
+    reviews keeps the members' "couldn't categorise" flags, so ``undo_group`` can list them again.
+    Nothing is changed when the category is unknown or the keyword is too long. One commit.
 
     Raises ``TransactionNotFoundError`` when none of ``ids`` is open, ``UnknownCategoryError``
     and ``RuleValueTooLongError``.
@@ -585,6 +589,11 @@ def update_group(
         for row in found:
             row.note = note.strip() or None
     merchant = found[-1].merchant
+    done = reviewed or changed
+    transaction_ids = tuple(row.id for row in found)
+    if done:
+        # Before the categories are set: that ends with the sweep of resolved flags.
+        queries.keep_uncategorised(session, list(transaction_ids))
     if changed and category_id is not None:
         rules.set_user_categories(
             session,
@@ -596,7 +605,6 @@ def update_group(
             merchant=merchant,
             merchant_before=merchant,
         )
-    done = reviewed or changed
     if done:
         for row in found:
             row.reviewed = True
@@ -614,7 +622,20 @@ def update_group(
         remaining=queries.unreviewed_count(session),
         key=merchant_key(merchant),
         summary=summary,
+        transaction_ids=transaction_ids,
     )
+
+
+def undo_group(session: Session, ids: list[int]) -> None:
+    """Take a group back out of "reviewed": those of ``ids`` that are reviewed. Categories, notes
+    and rules stay as they are.
+
+    One commit. ``TransactionNotFoundError`` when none of ``ids`` is reviewed."""
+    count = queries.unreview(session, ids)
+    if not count:
+        raise TransactionNotFoundError
+    session.commit()
+    logger.info("Review group undone: %d transactions", count)
 
 
 def undo_reviewed(session: Session, transaction_id: int) -> None:
