@@ -71,8 +71,3 @@ required `validate` check is not involved.
 4. Ship a fixed PATCH release.
 
 Users can stay on the last good version by pinning `SPEND_TRACKER_VERSION`.
-
-## Private repositories
-
-A private repository gives a private image, so users must run `docker login ghcr.io` before
-they pull it.

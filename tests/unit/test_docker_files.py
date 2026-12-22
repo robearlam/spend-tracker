@@ -92,7 +92,7 @@ def test_dockerfile_has_healthcheck_volume_port_and_cmd() -> None:
     assert len(health) == 1
     assert "/healthz" in health[0].args
     assert [i.args for i in _named(runtime, "VOLUME")] == ["/data"]
-    assert [i.args for i in _named(runtime, "EXPOSE")] == ["8000"]
+    assert [i.args for i in _named(runtime, "EXPOSE")] == ["7736"]
     assert any("SPEND_TRACKER_DATA_DIR=/data" in i.args for i in _named(runtime, "ENV"))
     cmd = _named(runtime, "CMD")
     assert len(cmd) == 1
@@ -102,7 +102,7 @@ def test_dockerfile_has_healthcheck_volume_port_and_cmd() -> None:
         "--host",
         "0.0.0.0",  # noqa: S104 - checking the container command, not binding
         "--port",
-        "8000",
+        "7736",
     ]
 
 
@@ -204,8 +204,8 @@ def test_compose_publishes_only_on_loopback() -> None:
     host_ip, _, rest = ports[0].partition(":")
     host_port, _, container_port = rest.rpartition(":")
     assert host_ip == "127.0.0.1"
-    assert host_port == "${SPEND_TRACKER_PORT:-8000}"
-    assert container_port == "8000"
+    assert host_port == "${SPEND_TRACKER_PORT:-7736}"
+    assert container_port == "7736"
 
 
 def test_compose_hygiene() -> None:
@@ -405,8 +405,8 @@ def test_readme_states_loopback_default_and_how_to_expose() -> None:
 
 def test_readme_uses_loopback_address() -> None:
     readme = _text("README.md")
-    assert "http://127.0.0.1:8000" in readme
-    assert "localhost:8000" not in readme
+    assert "http://127.0.0.1:7736" in readme
+    assert "localhost:7736" not in readme
 
 
 def test_readme_backup_stops_before_copying() -> None:
@@ -442,7 +442,7 @@ def test_readme_upgrading_covers_published_and_local_images() -> None:
     assert "Settings > About" in upgrade
     assert "(RELEASING.md)" in upgrade
     assert "(CHANGELOG.md)" in upgrade
-    assert "docker login ghcr.io" in upgrade
+    assert "docker login" not in upgrade
     assert "no image is published yet" not in _text("README.md")
 
 

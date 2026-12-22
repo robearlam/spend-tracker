@@ -7,7 +7,7 @@ services:
     build: .
     ports:
       # Loopback only by default; edit the address deliberately to expose it (see README).
-      - "127.0.0.1:${SPEND_TRACKER_PORT:-8000}:8000"
+      - "127.0.0.1:${SPEND_TRACKER_PORT:-7736}:7736"
     volumes:
       - spend-tracker-data:/data
     environment:

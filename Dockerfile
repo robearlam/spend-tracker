@@ -38,9 +38,9 @@ ENV PATH=/app/.venv/bin:$PATH \
     SPEND_TRACKER_DATA_DIR=/data \
     PYTHONUNBUFFERED=1
 VOLUME /data
-EXPOSE 8000
+EXPOSE 7736
 USER app
 WORKDIR /data
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
-    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status == 200 else 1)"
-CMD ["spend-tracker", "serve", "--host", "0.0.0.0", "--port", "8000"]
+    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:7736/healthz', timeout=3).status == 200 else 1)"
+CMD ["spend-tracker", "serve", "--host", "0.0.0.0", "--port", "7736"]

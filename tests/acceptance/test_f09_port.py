@@ -18,7 +18,6 @@ TEXT_SUFFIXES = {".py", ".html", ".js", ".css", ".toml", ".ini", ".mako", ".sh",
 BUILT_FOLDERS = {"vendor", "css", "__pycache__"}
 
 
-@pytest.mark.skip(reason=PENDING_PORT)
 def test_f09_serve_listens_on_7736_by_default(tmp_path: Path) -> None:
     """PRD 003: `uv run spend-tracker serve` -> the app is at `http://127.0.0.1:7736`."""
     with served(tmp_path, 7736) as base_url:
@@ -27,7 +26,6 @@ def test_f09_serve_listens_on_7736_by_default(tmp_path: Path) -> None:
         assert response.url.path == "/setup"
 
 
-@pytest.mark.skip(reason=PENDING_PORT)
 def test_f09_serve_port_option_overrides_the_default(tmp_path: Path) -> None:
     """PRD 003: with `--port 9000`, the app is at that port (a free one is used here)."""
     port = free_port()
@@ -37,7 +35,6 @@ def test_f09_serve_port_option_overrides_the_default(tmp_path: Path) -> None:
 
 
 @pytest.mark.docker
-@pytest.mark.skip(reason=PENDING_PORT)
 def test_f09_compose_up_publishes_7736_by_default() -> None:
     """PRD 003: `docker compose up -d` -> create-account page on 7736; nothing on 8000."""
     with compose_project(default_port=True) as compose:
@@ -48,7 +45,6 @@ def test_f09_compose_up_publishes_7736_by_default() -> None:
 
 
 @pytest.mark.docker
-@pytest.mark.skip(reason=PENDING_PORT)
 def test_f09_health_check_passes_on_7736_inside_the_container() -> None:
     """PRD 003: the image's health check passes with the app listening on 7736."""
     with compose_project() as compose:
@@ -74,7 +70,6 @@ def _shipped_files() -> list[Path]:
     return files
 
 
-@pytest.mark.skip(reason=PENDING_PORT)
 def test_f09_no_use_of_port_8000_remains() -> None:
     """PRD 003: no 8000 in the Docker files, .env.example, README, src/, ct/ or install/."""
     stale = [
@@ -85,7 +80,6 @@ def test_f09_no_use_of_port_8000_remains() -> None:
     assert stale == []
 
 
-@pytest.mark.skip(reason=PENDING_NOTES)
 def test_f09_docs_no_longer_say_the_repository_is_private() -> None:
     """PRD 003: README and RELEASING.md no longer contain `docker login ghcr.io`."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8")

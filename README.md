@@ -42,7 +42,7 @@ You need Docker with the Compose plugin.
 docker compose up -d
 ```
 
-Then open <http://127.0.0.1:8000> and create your account. The app runs as a non-root user and
+Then open <http://127.0.0.1:7736> and create your account. The app runs as a non-root user and
 keeps everything (database and generated secret) in a Docker volume named `spend-tracker-data`
 (Compose prefixes the name with the project name, so use the `docker compose` commands below
 rather than the raw volume name).
@@ -57,7 +57,7 @@ to delete it.
 ### Expose it deliberately
 
 To reach the app from another machine, edit the `ports` entry in `docker-compose.yml`, for
-example to `0.0.0.0:${SPEND_TRACKER_PORT:-8000}:8000`, or to one of your LAN addresses.
+example to `0.0.0.0:${SPEND_TRACKER_PORT:-7736}:7736`, or to one of your LAN addresses.
 
 - Create your account first, while it is still loopback-only.
 - Put a reverse proxy with TLS in front of it, and set `SPEND_TRACKER_SECURE_COOKIES=true`.
@@ -68,7 +68,7 @@ Set these in your shell or in a `.env` file next to `docker-compose.yml` (see `.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SPEND_TRACKER_PORT` | `8000` | Host port the app is published on (bound to `127.0.0.1`). |
+| `SPEND_TRACKER_PORT` | `7736` | Host port the app is published on (bound to `127.0.0.1`). |
 | `SPEND_TRACKER_VERSION` | `latest` | Image tag to run: a release number such as `1.3.0`, or `latest`. |
 | `SPEND_TRACKER_SECRET_KEY` | empty | Session secret. Leave empty to generate one in the data volume. |
 | `SPEND_TRACKER_SECURE_COOKIES` | `false` | Set to `true` when serving over HTTPS. |
@@ -126,9 +126,6 @@ newest release.
 The running version is shown in the sidebar footer (`Spend Tracker vX.Y.Z`) and under
 Settings > About. See [RELEASING.md](RELEASING.md) for how releases are made and
 [CHANGELOG.md](CHANGELOG.md) for what changed.
-
-While the repository is private the image is private too, so run `docker login ghcr.io` before
-pulling.
 
 ## Forgotten password
 
