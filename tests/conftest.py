@@ -88,10 +88,14 @@ def builders(site: Site, tmp_path: Path) -> Builders:
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Docker tests run only when SPEND_TRACKER_DOCKER_TESTS=1 (CI sets it)."""
-    if os.environ.get("SPEND_TRACKER_DOCKER_TESTS") == "1":
-        return
-    skip_docker = pytest.mark.skip(reason="needs Docker: set SPEND_TRACKER_DOCKER_TESTS=1")
-    for item in items:
-        if "docker" in item.keywords:
-            item.add_marker(skip_docker)
+    """Docker and installer tests run only when their variable is 1 (CI sets it)."""
+    for marker, variable in (
+        ("docker", "SPEND_TRACKER_DOCKER_TESTS"),
+        ("installer", "SPEND_TRACKER_INSTALLER_TESTS"),
+    ):
+        if os.environ.get(variable) == "1":
+            continue
+        skip = pytest.mark.skip(reason=f"needs Docker: set {variable}=1")
+        for item in items:
+            if marker in item.keywords:
+                item.add_marker(skip)

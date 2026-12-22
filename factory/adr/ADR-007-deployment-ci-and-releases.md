@@ -54,3 +54,17 @@ The first run of the Release workflow failed: it pushed a `Release vX.Y.Z` commi
 **Kept:** `bump()` and `bump_pyproject()` in `scripts/bump_version.py` and the Feature 10 acceptance tests are unchanged. `bump_pyproject()` (reached with `--file`) is no longer used by a release.
 
 **Alternatives considered:** a bypass for the workflow in the branch rules (classic protection has none for a required check, and it weakens the rule that everything on `main` passed `validate`); a release pull request (a second manual step for each release).
+
+## Amendment (2026-12-22): port 7736, a public repository and a second way to deploy
+
+From PRD `factory/prds/003-proxmox.md`.
+
+**Port:** 7736 replaces 8000 wherever this ADR says 8000: `EXPOSE`, the health check, the image's `CMD`, the Compose mapping `127.0.0.1:${SPEND_TRACKER_PORT:-7736}:7736`, `.env.example`, the default of `spend-tracker serve --port`, and the README. `SPEND_TRACKER_PORT` and `--port` work as before. There is no fallback for 8000; `CHANGELOG.md` gets a line.
+
+**Public repository:** the maintainer makes it public by hand. The notes about a private repository and `docker login ghcr.io` leave the README and `RELEASING.md`. This replaces the registry-login part of the first consequence.
+
+**Proxmox:** ADR-010 adds an LXC install without Docker. It builds from a release's source tarball the way the Dockerfile does.
+
+**CI:** the job names stay `validate` and `docker`; the installer's container tests are a step of `docker`.
+
+**Consequence:** until a release includes this change, the published `latest` image listens on 8000, so `docker compose up -d` from a clone that pulls it does not answer on 7736. `docker compose up -d --build` does.

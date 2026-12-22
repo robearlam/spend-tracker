@@ -3,6 +3,7 @@
 Always a throwaway project (``-p st-test``) on a free port; teardown runs ``down -v``.
 """
 
+import json
 import os
 import re
 import socket
@@ -17,6 +18,7 @@ import httpx
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = "st-test"
 START_TIMEOUT_SECONDS = 120
+DEFAULT_PORT = 7736  # the host port docker-compose.yml publishes when SPEND_TRACKER_PORT is unset
 
 
 def _free_port() -> int:
@@ -26,14 +28,20 @@ def _free_port() -> int:
 
 
 class Compose:
-    def __init__(self, port: int) -> None:
+    def __init__(self, port: int, *, default_port: bool = False) -> None:
         self.port = port
         self.base_url = f"http://127.0.0.1:{port}"
+        self.default_port = default_port
 
     def run(self, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
         env = {**os.environ, "SPEND_TRACKER_PORT": str(self.port)}
+        options: list[str] = []
+        if self.default_port:
+            # Neither the shell nor a local .env file may choose the port.
+            del env["SPEND_TRACKER_PORT"]
+            options = ["--env-file", os.devnull]
         return subprocess.run(  # noqa: S603
-            ["docker", "compose", "-p", PROJECT, *args],  # noqa: S607
+            ["docker", "compose", "-p", PROJECT, *options, *args],  # noqa: S607
             cwd=ROOT,
             env=env,
             capture_output=True,
@@ -62,6 +70,35 @@ class Compose:
             time.sleep(1)  # polling a container that is starting, not waiting on the UI
         raise RuntimeError("The container did not become healthy in time")
 
+    def _inspect(self, template: str) -> str:
+        container = self.run("ps", "-q", "app").stdout.strip()
+        return subprocess.run(  # noqa: S603
+            ["docker", "inspect", "-f", template, container],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+
+    def published_ports(self) -> dict[str, list[tuple[str, str]]]:
+        """Container port (``7736/tcp``) to the ``(host ip, host port)`` pairs publishing it."""
+        ports = json.loads(self._inspect("{{json .NetworkSettings.Ports}}"))
+        return {
+            name: [(b["HostIp"], b["HostPort"]) for b in bindings]
+            for name, bindings in ports.items()
+            if bindings
+        }
+
+    def wait_until_healthy(self) -> str:
+        """Wait for Docker's own health check to decide; returns its status."""
+        deadline = time.monotonic() + START_TIMEOUT_SECONDS
+        status = ""
+        while time.monotonic() < deadline:
+            status = self._inspect("{{.State.Health.Status}}")
+            if status != "starting":
+                break
+            time.sleep(2)  # polling Docker's health check
+        return status
+
     def create_account(self, *, username: str, password: str) -> None:
         """Create the account over HTTP, the way the setup page's form does."""
         with httpx.Client(base_url=self.base_url) as browser:
@@ -83,8 +120,10 @@ class Compose:
 
 
 @contextmanager
-def compose_project() -> Iterator[Compose]:
-    compose = Compose(_free_port())
+def compose_project(*, default_port: bool = False) -> Iterator[Compose]:
+    """A throwaway project on a free port, or on the compose file's own default port."""
+    port = DEFAULT_PORT if default_port else _free_port()
+    compose = Compose(port, default_port=default_port)
     try:
         yield compose
     finally:

@@ -63,6 +63,7 @@
       "Bash(uv run npm ci*)",
       "Bash(uv run npm install *)",
       "Bash(uv run npx @tailwindcss/cli *)",
+      "Bash(uv run shellcheck *)",
       "Bash(uv --version)",
       "Bash(git -C /Users/rob/projects/spend-tracker status*)",
       "Bash(git -C /Users/rob/projects/spend-tracker diff*)",

@@ -62,6 +62,12 @@ Decision: ADR-003. Run everything through `factory/validate test` (and `screens`
 - Feature 9 tests: `@pytest.mark.docker`, skipped unless `SPEND_TRACKER_DOCKER_TESTS=1` (CI sets it; required there). They use `docker compose -p st-test` with a throwaway volume and always `down -v` in teardown.
 - Feature 10 tests: `scripts/bump_version.py` logic (including the next version from release tags, in a temporary git repository), footer/settings version from package metadata, and a structural check of `.github/workflows/release.yml` (only `workflow_dispatch`, `bump` choice input, release job `needs` the test job, and no commit or branch push: only the tag).
 
+## Installer tests (ADR-010)
+
+- Container tests: `@pytest.mark.installer` (register the marker in `pyproject.toml`), skipped unless `SPEND_TRACKER_INSTALLER_TESTS=1`; CI sets it in a step of the `docker` job. They need Docker and the network, so they do not run in the factory's sandbox; report them as not run there.
+- They run the shipped scripts unchanged. The source under test is substituted by a `curl` shim inside the container, and the container is removed in teardown.
+- What needs no container (ports, paths, the override block, the README command) is a unit test that reads the files.
+
 ## Screens (`factory/validate screens`)
 
 - `tests/screens/test_screens.py`: one test per file in `factory/design/screens/*.png`, same name, saving `factory/screens/<name>.png` (full page, light scheme, width 1440, or 390 for `-phone`).

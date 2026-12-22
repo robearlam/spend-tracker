@@ -69,6 +69,7 @@ markers = [
   "browser: drives a real browser (Playwright)",
   "docker: needs Docker; runs only when SPEND_TRACKER_DOCKER_TESTS=1",
   "screens: renders a designed screen for QA",
+  "installer: needs Docker and the network; runs only when SPEND_TRACKER_INSTALLER_TESTS=1",
 ]
 
 [tool.ruff]

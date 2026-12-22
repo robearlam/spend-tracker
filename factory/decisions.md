@@ -624,6 +624,10 @@
 - Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Increment 2 supersedes no acceptance tests; AT-060 stays unedited although its three bakery rows become a group card, so the design or the test driver must handle groups — the PRD says AT-054 to AT-060 pass unedited
 - Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Group Undo returns every transaction in the group even where the couldn't-categorise flag was cleared; single-card Undo is unchanged — the PRD states group Undo explicitly and does not change the single card
 - Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): A category chosen on a group card applies to every listed transaction, including hand-categorised ones; differing notes are kept when the note field is blank — an explicit group choice is a hand choice, and existing notes should not be wiped silently
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Increment 3 supersedes no acceptance test — the PRD changes only the default port and the private-repository notes, and says no acceptance test needs new assertions
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Remove or invert the docker login assertion in test_readme_upgrading_covers_published_and_local_images — the PRD explicitly removes that note, although it says the README checks change only for the port; it is a unit test, not an acceptance test
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Keep CI's two jobs, validate and docker, and add the installer checks as steps inside them — an existing unit test fixes the job names and the PRD does not say that changes
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Any author or source field in the Proxmox scripts holds only robearlam/spend-tracker — the project allows no other identifying string, and the PRD does not change that rule
 
 ## Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV)
 
@@ -631,11 +635,20 @@
 - Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): Group save and undo use new routes /review/group and /review/group/undo with the member ids in one field; the single-card route and form are unchanged — a save then acts only on what was shown, and one field avoids the form parser's field limit
 - Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): A group save renames its members' uncategorised flags to uncategorised_kept, which the sweep ignores — group Undo can then return every transaction with no migration, while single-card Undo stays as it is
 - Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): The shared test driver reads group rows and submits the group form, with the same return values — AT-060 stays unedited; the change must land with the group card
+- Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): Community repository not read before design — the sandbox allows no GitHub host; ADR-010 marks every upstream assumption unverified, raw.githubusercontent.com is added to the stack, and the first installer task must read upstream before writing the scripts, with upstream winning on convention
+- Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): Port 7736 and the public repository are an amendment to ADR-007, and the Proxmox installer is new ADR-010 — the application architecture itself does not change
+- Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): The repository-specific override is one block in the ct script that swaps only the install-script URL during build_container and rewrites the update command — it depends least on upstream internals and deleting it readies the pull request
+- Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): Container tests substitute the source under test with a curl shim at the network edge and run as a step of the docker CI job — the shipped scripts carry no test hooks and the two CI job names stay as a test requires
+- Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): Keep the PRD file names ct/spend-tracker.sh and install/spend-tracker-install.sh even if upstream would derive spendtracker — the published install command is the user-facing contract
+- Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): Update rebuilds the program folder at its original path after moving the old tree aside, restoring tree, version file and database from an exit trap — the old virtual environment only works at its original path and errexit must stay on
+- Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): Replaces the earlier entry about reading upstream: no curl permission and no new sandbox domain, because the factory never allows agents to fetch; the maintainer supplies copies of the community files in data/upstream, and the first installer task stops without them
 
 ## Decomposition (RUN-2026-12-22-PROJECT-DECOMP)
 
 - Decomposition (RUN-2026-12-22-PROJECT-DECOMP): Increment 2 is one milestone M4 with two tasks, T035 (group cards, group save, paging, in-place updates) and T036 (group Undo and kept flags) — the change is small, and between the two tasks the group toast has no Undo while main stays green.
 - Decomposition (RUN-2026-12-22-PROJECT-DECOMP): The new acceptance tests match the bakery merchant name and rule by how they start (EXAMPLE BAKERY) — the current derivation keeps the suburb (EXAMPLE BAKERY HILLTON), although the PRD example writes EXAMPLE BAKERY, and the PRD puts changing the derivation out of scope.
+- Decomposition (RUN-2026-12-22-PROJECT-DECOMP): Increment 3 is one milestone, M5, with three tasks (T037 port and docs, T038 Proxmox install, T039 update and README) — the port change is independent of the installer, which may stop for missing upstream copies, so it goes first; update depends on install
+- Decomposition (RUN-2026-12-22-PROJECT-DECOMP): Installer acceptance tests drive a stub container driver (tests/support/installer.py) whose container methods T038 and T039 implement, and Decomposition registers the installer pytest marker and its skip-unless SPEND_TRACKER_INSTALLER_TESTS=1 rule (ADR-010 gave the marker to the first test using it) — how to load the upstream shared functions is unverified, and pending tests need the marker to be collected
 
 ## T035 Plan (RUN-2026-12-22-T035-PLAN)
 

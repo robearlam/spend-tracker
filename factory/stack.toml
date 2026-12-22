@@ -2,7 +2,8 @@
 # Decisions: factory/adr/ADR-001 (stack), ADR-003 (testing), ADR-005 (UI build and screens).
 
 [validate]                         # run in order by `factory/validate all`
-lint = "uv run ruff check . && uv run ruff format --check . && uv run lint-imports && uv run bandit -q -r src --severity-level high && uv run python scripts/check_repo_hygiene.py"
+# shellcheck (ADR-010) comes from the shellcheck-py dev dependency, added with the installer scripts.
+lint = "uv run ruff check . && uv run ruff format --check . && uv run lint-imports && uv run bandit -q -r src --severity-level high && uv run python scripts/check_repo_hygiene.py && (test ! -d ct || uv run shellcheck ct/spend-tracker.sh install/spend-tracker-install.sh)"
 typecheck = "uv run mypy"
 build = "uv run python scripts/build_assets.py"
 test = "uv run pytest"             # tests/unit, tests/integration, tests/acceptance (pending ones skipped)
@@ -32,6 +33,7 @@ allow = [
   "Bash(uv run npm ci*)",
   "Bash(uv run npm install *)",
   "Bash(uv run npx @tailwindcss/cli *)",
+  "Bash(uv run shellcheck *)",
 ]
 
 [sandbox]
