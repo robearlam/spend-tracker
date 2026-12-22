@@ -59,3 +59,13 @@ Taken from the PRD's Delivery Milestones, unchanged. Each milestone ends with a 
 **Exit criteria:** AT-090 to AT-108 enabled and passing, with AT-001 to AT-089 still passing unedited. The Docker and installer container tests run in CI. A real Proxmox install is the maintainer's test, after the increment, and is reported as not yet confirmed.
 
 **Size:** medium (3 tasks: T037 to T039).
+
+## M6 — Hide transactions
+
+**Goal:** the user can hide a transaction instead of deleting it, from the edit drawer or the Review page; it is counted nowhere, and can be seen and unhidden again (increment 4, `factory/prds/004-import-fixes.md`).
+
+**PRD features:** 5 (review cards), 6 (transactions list), 8 (edit drawer), as changed by increment 4, and its New Features 1 to 3.
+
+**Exit criteria:** AT-109 to AT-128 enabled and passing, with AT-001 to AT-108 still passing unedited.
+
+**Size:** medium (3 tasks: T040 to T042).
