@@ -39,8 +39,11 @@ jobs:
         run: uv run playwright install --with-deps chromium
       - name: Validate
         run: factory/validate all
+      # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, Pillow ImageMath) is ignored: every Pillow up to 13.0.0 is affected
+      # and no fixed release exists yet (2026-12-22). Pillow comes in through pdfplumber and fpdf2; the app
+      # doesn't use ImageMath. Remove --ignore-vuln and upgrade Pillow once a fixed version is published.
       - name: Audit locked dependencies for known vulnerabilities
-        run: uv export --locked --no-hashes --format requirements-txt --no-emit-project | uv run pip-audit --strict -r /dev/stdin
+        run: uv export --locked --no-hashes --format requirements-txt --no-emit-project | uv run pip-audit --strict --ignore-vuln CVE-2026-137940 -r /dev/stdin
 
   release:
     name: release
