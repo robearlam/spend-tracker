@@ -1,0 +1,76 @@
+{% extends "frame.html" %}
+{% from "macros/tags.html" import category_tag, refund_tag, repayment_tag %}
+{% from "macros/empty_state.html" import empty_state %}
+{% from "macros/pagination.html" import page_nav %}
+{% block title %}Hidden transactions{% endblock %}
+
+{#- `listing` (a HiddenList), `page_url` (the URL of a page number), `currency` and `date_format`
+    come from the route. The same markup is the desktop table and the phone's list of cards. -#}
+{% block content %}
+{% set pager = listing.pagination %}
+<div class="flex items-start justify-between gap-4 max-md:flex-col max-md:items-stretch">
+  <div>
+    <h1 class="text-2xl font-bold leading-tight">Hidden transactions</h1>
+    <p class="text-sm text-ui-muted">Left out of lists, totals and checks until you unhide them.</p>
+  </div>
+  <a href="/transactions" class="inline-flex min-h-11 items-center self-start rounded-md text-sm font-semibold text-ui-accent-text hover:underline focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)] md:min-h-0">Back to transactions</a>
+</div>
+
+{% if not listing.rows %}
+<section class="rounded-lg border border-ui-border bg-ui-surface shadow-sm">
+  {{ empty_state("list", "No hidden transactions", "Transactions you hide are listed here.", "Back to transactions", "/transactions") }}
+</section>
+{% else %}
+<section class="md:overflow-hidden md:rounded-lg md:border md:border-ui-border md:bg-ui-surface md:shadow-sm" aria-label="Hidden transactions">
+  <div class="md:px-6 md:pb-2 md:pt-2">
+  <table class="w-full border-collapse text-sm tabular-nums max-md:block">
+    <thead class="max-md:hidden">
+      <tr class="border-b border-ui-border text-left text-xs uppercase tracking-[.04em] text-ui-muted">
+        <th class="w-32 px-2 pb-3 pt-4 font-semibold">Date</th>
+        <th class="px-2 pb-3 pt-4 font-semibold">Description</th>
+        <th class="w-72 px-2 pb-3 pt-4 font-semibold">Category</th>
+        <th class="w-32 px-2 pb-3 pt-4 text-right font-semibold">Amount</th>
+        <th class="w-28 px-2 pb-3 pt-4"><span class="sr-only">Unhide</span></th>
+      </tr>
+    </thead>
+    <tbody class="max-md:block">
+      {% for row in listing.rows %}
+      {% set is_repayment = row.type == "repayment" %}
+      {% set is_refund = row.type == "refund" %}
+      <tr data-testid="hidden-row" data-id="{{ row.id }}"
+          class="border-b border-ui-border last:border-b-0 hover:bg-ui-surface-muted max-md:mb-2 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:gap-x-3 max-md:gap-y-2 max-md:rounded-lg max-md:border max-md:bg-ui-surface max-md:px-4 max-md:py-3 max-md:shadow-sm {{ 'text-ui-subtle' if is_repayment else '' }}">
+        <td class="w-32 whitespace-nowrap px-2 py-3 max-md:col-start-1 max-md:row-start-2 max-md:w-auto max-md:p-0 max-md:text-xs max-md:text-ui-muted"><time datetime="{{ row.date.isoformat() }}">{{ row.date | date(date_format) }}</time></td>
+        <td class="px-2 py-3 max-md:col-start-1 max-md:row-start-1 max-md:p-0">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span data-testid="description" class="break-words font-mono max-md:min-w-0">{{ row.description }}</span>
+            {% if is_refund %}{{ refund_tag() }}{% endif %}
+            {% if is_repayment %}{{ repayment_tag() }}{% endif %}
+          </div>
+        </td>
+        <td class="px-2 py-3 max-md:col-start-2 max-md:row-start-2 max-md:justify-self-end max-md:p-0">
+          {% if is_repayment %}
+          <span data-testid="category">—</span>
+          {% else %}
+          {{ category_tag(row.category_name, row.colour_index, true) }}
+          {% endif %}
+        </td>
+        <td class="whitespace-nowrap px-2 py-3 text-right max-md:col-start-2 max-md:row-start-1 max-md:p-0">
+          <span data-testid="amount" class="max-md:font-semibold {{ 'text-ui-positive' if is_refund else '' }}">{{ ((0 - row.amount_minor) if is_refund else row.amount_minor) | money(currency) }}</span>
+        </td>
+        <td class="w-28 px-2 py-3 text-right max-md:col-span-2 max-md:row-start-3 max-md:w-auto max-md:p-0">
+          <form method="post" action="/transactions/{{ row.id }}/unhide">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="page" value="{{ pager.page }}">
+            <button type="submit" aria-label="Unhide {{ row.description }}" class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold text-ui-text max-md:w-full md:h-9 md:min-h-9">Unhide</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  {{ page_nav(pager, page_url) }}
+</section>
+{% endif %}
+{% endblock %}

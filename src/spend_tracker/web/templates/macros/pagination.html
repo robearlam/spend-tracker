@@ -1,0 +1,27 @@
+{#- Below a paged table: the "N–M of T" range and the page links. `pager` is a Pagination and
+    `href` is called with a page number for its URL. -#}
+{% macro page_nav(pager, href) %}
+  <nav class="flex items-center justify-between gap-3 px-6 py-4 text-sm text-ui-muted max-md:flex-col max-md:px-0" aria-label="Pages">
+    <span class="tabular-nums" data-testid="range">{{ pager.first }}–{{ pager.last }} of {{ "{:,}".format(pager.total) }}</span>
+    {% if pager.page_count > 1 %}
+    {% set step = "grid h-8 min-w-8 place-items-center rounded-md border px-2 font-semibold tabular-nums max-md:h-11 max-md:min-w-11" %}
+    <ul class="flex flex-wrap items-center gap-1.5">
+      {% if pager.page > 1 %}
+      <li><a href="{{ href(pager.page - 1) }}" rel="prev" aria-label="Previous page" class="{{ step }} border-ui-border bg-ui-surface text-ui-text hover:bg-ui-surface-muted">‹</a></li>
+      {% endif %}
+      {% for number in pager.pages %}
+      {% if number is none %}
+      <li><span class="{{ step }} border-ui-border text-ui-subtle" aria-hidden="true">…</span></li>
+      {% elif number == pager.page %}
+      <li><a href="{{ href(number) }}" aria-current="page" aria-label="Page {{ number }}" class="{{ step }} border-ui-accent bg-ui-accent text-ui-on-accent">{{ number }}</a></li>
+      {% else %}
+      <li><a href="{{ href(number) }}" aria-label="Page {{ number }}" class="{{ step }} border-ui-border bg-ui-surface text-ui-text hover:bg-ui-surface-muted">{{ number }}</a></li>
+      {% endif %}
+      {% endfor %}
+      {% if pager.page < pager.page_count %}
+      <li><a href="{{ href(pager.page + 1) }}" rel="next" aria-label="Next page" class="{{ step }} border-ui-border bg-ui-surface text-ui-text hover:bg-ui-surface-muted">›</a></li>
+      {% endif %}
+    </ul>
+    {% endif %}
+  </nav>
+{% endmacro %}

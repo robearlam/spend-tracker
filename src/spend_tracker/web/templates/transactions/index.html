@@ -4,6 +4,7 @@
 {% from "macros/tags.html" import category_tag, refund_tag, repayment_tag %}
 {% from "macros/month_picker.html" import month_picker %}
 {% from "macros/empty_state.html" import empty_state %}
+{% from "macros/pagination.html" import page_nav %}
 {% block title %}Transactions{% endblock %}
 
 {#- `listing` (a TransactionList), `links` (the page's URLs), `currency` and `date_format` come
@@ -14,7 +15,10 @@
 {% set chip = "max-md:w-auto max-md:rounded-full max-md:pl-4" %}
 {% set chip_on = "max-md:border-ui-accent max-md:bg-ui-accent-soft max-md:text-ui-accent-text" %}
 <div class="flex items-start justify-between gap-4 max-md:flex-col max-md:items-stretch">
-  <h1 class="text-2xl font-bold leading-tight">Transactions</h1>
+  <div class="flex flex-wrap items-center gap-x-4">
+    <h1 class="text-2xl font-bold leading-tight">Transactions</h1>
+    <a href="/transactions/hidden" class="inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-ui-accent-text hover:underline focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)] md:min-h-0">Show hidden</a>
+  </div>
   {% if picker %}
   {% if picker.month %}
   {{ month_picker(picker.month | month_label, links.month(picker.previous) if picker.previous else none, links.month(picker.next) if picker.next else none) }}
@@ -122,29 +126,7 @@
   </table>
   </div>
 
-  <nav class="flex items-center justify-between gap-3 px-6 py-4 text-sm text-ui-muted max-md:flex-col max-md:px-0" aria-label="Pages">
-    <span class="tabular-nums" data-testid="range">{{ pager.first }}–{{ pager.last }} of {{ "{:,}".format(pager.total) }}</span>
-    {% if pager.page_count > 1 %}
-    {% set step = "grid h-8 min-w-8 place-items-center rounded-md border px-2 font-semibold tabular-nums max-md:h-11 max-md:min-w-11" %}
-    <ul class="flex flex-wrap items-center gap-1.5">
-      {% if pager.page > 1 %}
-      <li><a href="{{ links.page(pager.page - 1) }}" rel="prev" aria-label="Previous page" class="{{ step }} border-ui-border bg-ui-surface text-ui-text hover:bg-ui-surface-muted">‹</a></li>
-      {% endif %}
-      {% for number in pager.pages %}
-      {% if number is none %}
-      <li><span class="{{ step }} border-ui-border text-ui-subtle" aria-hidden="true">…</span></li>
-      {% elif number == pager.page %}
-      <li><a href="{{ links.page(number) }}" aria-current="page" aria-label="Page {{ number }}" class="{{ step }} border-ui-accent bg-ui-accent text-ui-on-accent">{{ number }}</a></li>
-      {% else %}
-      <li><a href="{{ links.page(number) }}" aria-label="Page {{ number }}" class="{{ step }} border-ui-border bg-ui-surface text-ui-text hover:bg-ui-surface-muted">{{ number }}</a></li>
-      {% endif %}
-      {% endfor %}
-      {% if pager.page < pager.page_count %}
-      <li><a href="{{ links.page(pager.page + 1) }}" rel="next" aria-label="Next page" class="{{ step }} border-ui-border bg-ui-surface text-ui-text hover:bg-ui-surface-muted">›</a></li>
-      {% endif %}
-    </ul>
-    {% endif %}
-  </nav>
+  {{ page_nav(pager, links.page) }}
   {% endif %}
 </section>
 {% endif %}

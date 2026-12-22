@@ -2,13 +2,9 @@
 
 from pathlib import Path
 
-import pytest
-
 from tests.support import statements
 from tests.support.builders import Builders
 from tests.support.site import Site, TxRow
-
-PENDING = "pending: F6 show hidden and unhide"
 
 WINE = "SQ *EXAMPLE WINE CELLARS BRIGHTVALE"
 
@@ -17,7 +13,6 @@ def _row(site: Site, description: str) -> TxRow:
     return next(row for row in site.transactions() if row.description == description)
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_show_hidden_lists_it_and_unhide_brings_it_back(site: Site, tmp_path: Path) -> None:
     """PRD 004: hide the $55.35 purchase from Review, open Show hidden -> it is listed. Unhide ->
     it leaves that view, is back in the November 2026 list and on Review, spend $93.35."""
@@ -37,7 +32,6 @@ def test_f06_show_hidden_lists_it_and_unhide_brings_it_back(site: Site, tmp_path
     assert site.dashboard("2026-11").total == "$93.35"
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_an_unhidden_reviewed_transaction_stays_off_review(
     site: Site, builders: Builders
 ) -> None:
@@ -59,7 +53,6 @@ def test_f06_an_unhidden_reviewed_transaction_stays_off_review(
     assert site.review_count() == 0
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_show_hidden_lists_every_month_newest_first(site: Site, builders: Builders) -> None:
     """PRD 004: every hidden transaction from every month, newest first, with date, description,
     category and amount; available even when every transaction is hidden."""
@@ -82,7 +75,6 @@ def test_f06_show_hidden_lists_every_month_newest_first(site: Site, builders: Bu
     ]
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_show_hidden_with_none_hidden(site: Site, builders: Builders) -> None:
     """PRD 004: with none hidden the view says `No hidden transactions`."""
     site.start()
@@ -92,7 +84,6 @@ def test_f06_show_hidden_with_none_hidden(site: Site, builders: Builders) -> Non
     assert "No hidden transactions" in site.visible_text("/transactions/hidden")
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_categories_and_renames_apply_to_hidden_transactions(
     site: Site, builders: Builders
 ) -> None:

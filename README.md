@@ -34,6 +34,19 @@ some:
 uv run python scripts/make_sample_statements.py <folder>
 ```
 
+## Hiding transactions
+
+To leave a payment out without losing it, hide it: press **Hide** on Review (with **Undo**), or
+open the transaction on Transactions and press **Hide** in the edit drawer. A hidden transaction is
+counted nowhere (lists, totals and checks) and is left out of the CSV export. Importing its
+statement again does not bring it back.
+
+**Show hidden** on Transactions lists every hidden transaction, from all months, each with
+**Unhide**. Unhiding brings it back everywhere with its category and note.
+
+**Delete** is different: it is permanent, and importing the statement again restores the
+transaction.
+
 ## Run on Proxmox
 
 One command creates a Linux container (LXC) on Proxmox VE and installs Spend Tracker in it. Run

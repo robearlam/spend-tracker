@@ -66,6 +66,36 @@ def test_the_phone_groups_rows_under_day_headings_with_tall_filter_chips(
     assert search["width"] > PHONE_WIDTH * 0.8  # full width
 
 
+def test_the_phone_unhides_from_the_hidden_view_without_sideways_scrolling(
+    page: Page, live_app: FastAPI, tmp_path: Path
+) -> None:
+    _seed(live_app, tmp_path)
+    problems = _record_problems(page)
+    page.set_viewport_size({"width": PHONE_WIDTH, "height": 900})
+    log_in_existing(page)
+    page.goto("/transactions")
+    page.get_by_role("link", name="Edit transaction").first.click()
+    page.get_by_role("button", name="Hide", exact=True).click()
+    expect(page.get_by_text("2 transactions")).to_be_visible()
+
+    page.get_by_role("link", name="Show hidden").click()
+
+    expect(page.get_by_role("heading", name="Hidden transactions")).to_be_visible()
+    expect(page.get_by_text("EXAMPLE FRESHWAY 3021")).to_be_visible()
+    expect(page.get_by_role("link", name="Back to transactions")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth") <= PHONE_WIDTH
+    button = page.get_by_role("button", name="Unhide EXAMPLE FRESHWAY 3021")
+    box = button.bounding_box()
+    assert box is not None
+    assert box["width"] >= MIN_TOUCH_TARGET
+    assert box["height"] >= MIN_TOUCH_TARGET
+
+    button.click()
+
+    expect(page.get_by_text("No hidden transactions")).to_be_visible()
+    assert problems == []
+
+
 def test_choosing_a_type_filters_at_once_and_the_page_raises_no_console_errors(
     page: Page, live_app: FastAPI, tmp_path: Path
 ) -> None:

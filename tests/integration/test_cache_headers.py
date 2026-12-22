@@ -9,7 +9,15 @@ from spend_tracker.web.middleware import add_vary_cookie
 from tests.support.html import form_value
 from tests.support.site import Site
 
-PAGES = ["/dashboard", "/transactions", "/review", "/insights", "/settings", "/settings/export.csv"]
+PAGES = [
+    "/dashboard",
+    "/transactions",
+    "/transactions/hidden",
+    "/review",
+    "/insights",
+    "/settings",
+    "/settings/export.csv",
+]
 
 
 def _vary(headers: Headers) -> list[str]:

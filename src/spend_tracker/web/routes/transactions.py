@@ -1,5 +1,5 @@
 """The transactions list (one month at a time, with search, filters and paging) and the edit,
-revert, hide and delete routes."""
+revert, hide and delete routes, and the "Show hidden" view with Unhide."""
 
 from dataclasses import dataclass, field, replace
 from typing import Annotated
@@ -318,6 +318,48 @@ def hide_save(
     except TransactionNotFoundError as error:
         raise HTTPException(status_code=404) from error
     return _leave(request, _safe_next(next_url))
+
+
+# -- hidden transactions ------------------------------------------------------------------------
+
+
+def _hidden_url(page: int) -> str:
+    """The "Show hidden" view at ``page``."""
+    return f"/transactions/hidden?page={page}" if page > 1 else "/transactions/hidden"
+
+
+@router.get("/transactions/hidden", response_class=HTMLResponse)
+def hidden_page(
+    request: Request,
+    session: SessionDep,
+    page: Annotated[str | None, Query()] = None,
+) -> HTMLResponse:
+    listing = hidden.list_hidden(session, _number(page, 1) or 1)
+    settings = imports.display_settings(session)
+    return templates.TemplateResponse(
+        request,
+        "transactions/hidden.html",
+        {
+            "active": "transactions",
+            "listing": listing,
+            "page_url": _hidden_url,
+            "currency": settings.currency,
+            "date_format": settings.date_format,
+        },
+    )
+
+
+@router.post("/transactions/{transaction_id:int}/unhide", response_model=None)
+def unhide_save(
+    session: SessionDep,
+    transaction_id: int,
+    page: Annotated[str | None, Form()] = None,
+) -> Response:
+    try:
+        hidden.unhide(session, [transaction_id])
+    except TransactionNotFoundError as error:
+        raise HTTPException(status_code=404) from error
+    return RedirectResponse(_hidden_url(_number(page, 1) or 1), status_code=303)
 
 
 # -- delete -------------------------------------------------------------------------------------
