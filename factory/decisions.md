@@ -751,3 +751,7 @@
 ## T040 Build (RUN-2026-12-23-T040-BUILD)
 
 - T040 (RUN-2026-12-23-T040-BUILD): Removed the now-unused pytest import from tests/acceptance/test_f06_hidden_not_counted.py along with its ten skip decorators — all of the file's tests are T040's, so lint fails on the import; no assertion, input or expected text changed
+
+## T040 QA (RUN-2026-12-23-T040-QA)
+
+- T040 (RUN-2026-12-23-T040-QA): Correctness finding 2 (with its flagged rows hidden, an import's done page says Nothing unusual and that every payment was recognised) is accepted, not sent back to Build — ADR-011 lists batch_code_counts and batch_flagged_total as visible only and requires hidden rows to read like deleted ones, which give the same card today; softer wording is suggested as a follow-up
