@@ -728,3 +728,8 @@
 ## T039 Build (RUN-2026-12-22-T039-BUILD)
 
 - T039 (RUN-2026-12-22-T039-BUILD): Removed the unused pytest import from the Proxmox README acceptance module along with its skip decorators and PENDING constant — ruff fails lint on the import; no assertion, input or expected text changed
+
+## T039 QA (RUN-2026-12-22-T039-QA)
+
+- T039 (RUN-2026-12-22-T039-QA): Correctness finding 1 (an update cut off by power loss or a kill can leave the new version running, and the next update then restores the older database) is accepted, not sent back to Build — ADR-010 step 2 requires an interrupted update to be restored first and the plan lists this under Risks; keeping a copy of the live database before the restore is suggested as a follow-up
+- T039 (RUN-2026-12-22-T039-QA): Correctness finding 2 (an interruption or error during the service stop leaves the app stopped with no restore) is accepted, not sent back to Build — the task, the plan and ADR-010 all say the restore trap is armed after the service stops, and nothing has been changed at that point so no data is at risk; arming it before the stop is suggested as a follow-up
