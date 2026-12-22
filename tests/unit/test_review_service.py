@@ -192,6 +192,13 @@ def _batch(session: Session) -> int:
     return batch.id
 
 
+def _singles(page: review.ReviewPage) -> list[review.ReviewItem]:
+    """The page's cards, all of which must be single ones."""
+    singles = [card for card in page.items if isinstance(card, review.ReviewItem)]
+    assert len(singles) == len(page.items)
+    return singles
+
+
 def _flag(session: Session, row: Transaction, code: str, params: dict[str, int | str]) -> None:
     session.add(Flag(transaction_id=row.id, code=code, params=params, created_at=FakeClock().now()))
     session.flush()
@@ -221,12 +228,13 @@ def test_the_list_is_newest_first_with_reasons_worded(db_session: Session) -> No
 
     page = review.review_items(db_session, "EUR", 1)
 
-    assert [item.description for item in page.items] == ["NEWER ONE", "OLDER ONE"]
-    assert [reason.text for reason in page.items[0].reasons] == [
+    first, second = _singles(page)
+    assert [first.description, second.description] == ["NEWER ONE", "OLDER ONE"]
+    assert [reason.text for reason in first.reasons] == [
         "First payment to this merchant, over \u20ac150",
         "Recurring payment decreased 8%",
     ]
-    assert page.items[1].reasons[0].text == "Couldn't categorise"
+    assert second.reasons[0].text == "Couldn't categorise"
     assert page.total == 2
 
 
@@ -244,7 +252,7 @@ def test_the_list_pages_at_fifty_and_clamps_the_page(db_session: Session) -> Non
     assert len(second.items) == 1
     assert first.pagination.page_count == 2
     assert beyond.pagination.page == 2
-    assert {item.id for item in first.items}.isdisjoint(item.id for item in second.items)
+    assert {item.id for item in _singles(first)}.isdisjoint(item.id for item in _singles(second))
 
 
 def test_the_summary_has_a_bullet_per_reason_present(db_session: Session) -> None:
@@ -480,13 +488,14 @@ def test_a_card_comes_with_its_category_and_note(
     row = _open_card(db_session, _batch(db_session), "ACME WIDGETS")
     _save(db_session, fake_clock, row, note="hello")
 
-    card = review.review_card(db_session, "AUD", row.id)
+    card = review.card_of(db_session, "AUD", [row.id])
 
     shopping = _category_id(db_session, "Shopping")
+    assert not card.item.grouped
     assert (card.item.category_id, card.item.note) == (shopping, "hello")
     assert len(card.categories) == 13
     with pytest.raises(TransactionNotFoundError):
-        review.review_card(db_session, "AUD", 9999)
+        review.card_of(db_session, "AUD", [9999])
 
 
 def test_the_card_log_line_has_ids_only(

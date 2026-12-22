@@ -55,6 +55,7 @@ NEEDS_LOGIN = {"dashboard-empty", "review-empty"}
 NEEDS_FLAGS = {"review", "review-phone"}
 FLAGGED_PAYMENTS = [
     ("2026-11-19", "ACME WIDGETS PTY", "45.00"),
+    ("2026-11-12", "ACME WIDGETS PTY", "19.50"),  # with the one above, a merchant's group card
     ("2026-11-22", "BAYSIDE PLUMBING SUPPLIES", "264.00"),
     ("2026-11-08", "STREAMBOX.COM", "18.99"),
 ]

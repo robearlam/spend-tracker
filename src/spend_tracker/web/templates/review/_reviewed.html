@@ -1,18 +1,22 @@
-{#- The answer to Mark reviewed over HTMX. The main content is empty, so the card (swapped as
-    outerHTML) is removed; everything else is out of band: the toast, the sibling cards the save
-    resolved (`removed_ids`, deleted) or recategorised (`changed_cards`, re-rendered in place), and,
-    when no card is left on the page, the list's empty state or a pointer to the page (`reload_url`)
-    with the pager blanked. `list_state` is "empty" (nothing left anywhere), "reload" (more on other
-    pages) or "" (cards remain). -#}
-{% include "review/_reviewed_toast.html" %}
-{% for id in removed_ids %}
-<div id="review-card-{{ id }}" hx-swap-oob="delete"></div>
+{#- The answer to Mark reviewed over HTMX. The main content takes the submitted card's place
+    (swapped as outerHTML): `saved`, what its merchant still has open, or nothing, so the card is
+    removed. Everything else is out of band: the toast (`toast_template`), the other cards the save
+    resolved (`removed_ids`, deleted) or changed (`changed`, pairs of old element id and card,
+    re-rendered over the old element), and, when no card is left on the page, the list's empty state
+    or a pointer to the page (`reload_url`) with the pager blanked. `list_state` is "empty" (nothing
+    left anywhere), "reload" (more on other pages) or "" (cards remain). -#}
+{% include toast_template %}
+{% if saved %}
+{% set item = saved %}
+{% set oob = "" %}
+{% include "review/_group.html" if item.grouped else "review/_card.html" %}
+{% endif %}
+{% for element_id in removed_ids %}
+<div id="{{ element_id }}" hx-swap-oob="delete"></div>
 {% endfor %}
-{% for card in changed_cards %}
-{% set item = card.item %}
-{% set categories = card.categories %}
-{% set oob = true %}
-{% include "review/_card.html" %}
+{% for old_id, item in changed %}
+{% set oob = "true" if item.element_id == old_id else "outerHTML:#" ~ old_id %}
+{% include "review/_group.html" if item.grouped else "review/_card.html" %}
 {% endfor %}
 {% if list_state == "empty" %}
 <div id="review-list" hx-swap-oob="true" class="flex flex-col gap-4">

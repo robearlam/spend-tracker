@@ -4,7 +4,7 @@ import datetime as dt
 from dataclasses import dataclass
 from typing import Any, cast
 
-from sqlalchemy import CursorResult, Select, delete, func, insert, select
+from sqlalchemy import ColumnElement, CursorResult, Select, delete, func, insert, select
 from sqlalchemy.orm import Session
 
 from spend_tracker.db.models import Category, Flag, Transaction
@@ -214,18 +214,62 @@ def delete_for_transaction(session: Session, transaction_id: int) -> int:
     return int(cast("CursorResult[Any]", result).rowcount)
 
 
-def open_category_ids(session: Session, ids: list[int]) -> dict[int, int]:
-    """For the given ids that are flagged and unreviewed: id to current category id."""
-    if not ids:
-        return {}
-    rows = session.execute(
-        select(Transaction.id, Transaction.category_id).where(
-            Transaction.id.in_(ids),
-            Transaction.reviewed.is_(False),
-            Transaction.id.in_(select(Flag.transaction_id)),
+def _is_open() -> tuple[ColumnElement[bool], ColumnElement[bool]]:
+    """The conditions of an "open" transaction: flagged and not reviewed."""
+    return (Transaction.reviewed.is_(False), Transaction.id.in_(select(Flag.transaction_id)))
+
+
+def open_card_count(session: Session) -> int:
+    """How many review cards there are: one per merchant with an open transaction."""
+    key = func.st_key(Transaction.merchant)
+    return session.scalar(select(func.count(func.distinct(key))).where(*_is_open())) or 0
+
+
+def open_card_keys(session: Session, limit: int, offset: int) -> list[str]:
+    """One page of merchant keys, ordered by each merchant's newest open ``(date, id)``."""
+    key = func.st_key(Transaction.merchant)
+    ranked = (
+        select(
+            key.label("key"),
+            Transaction.date.label("date"),
+            Transaction.id.label("id"),
+            func.row_number()
+            .over(partition_by=key, order_by=(Transaction.date.desc(), Transaction.id.desc()))
+            .label("position"),
+        )
+        .where(*_is_open())
+        .subquery()
+    )
+    return list(
+        session.scalars(
+            select(ranked.c.key)
+            .where(ranked.c.position == 1)
+            .order_by(ranked.c.date.desc(), ranked.c.id.desc())
+            .limit(limit)
+            .offset(offset)
         )
     )
-    return {id_: category_id for id_, category_id in rows}
+
+
+def open_members(session: Session, keys: list[str]) -> list[FlaggedTransaction]:
+    """Every open transaction of these merchant keys, oldest first by ``(date, id)``."""
+    rows = session.execute(
+        _flagged_select()
+        .where(*_is_open(), func.st_key(Transaction.merchant).in_(keys))
+        .order_by(Transaction.date, Transaction.id)
+    )
+    return [FlaggedTransaction(*row) for row in rows]
+
+
+def open_transactions(session: Session, ids: list[int]) -> list[Transaction]:
+    """Those of these transactions that are open, oldest first by ``(date, id)``."""
+    return list(
+        session.scalars(
+            select(Transaction)
+            .where(Transaction.id.in_(ids), *_is_open())
+            .order_by(Transaction.date, Transaction.id)
+        )
+    )
 
 
 def unreviewed_count(session: Session) -> int:
@@ -253,31 +297,6 @@ def _flagged_select() -> Select[*tuple[Any, ...]]:
         Transaction.category_id,
         Transaction.note,
     ).join(Category, Category.id == Transaction.category_id)
-
-
-def unreviewed_page(session: Session, limit: int, offset: int) -> list[FlaggedTransaction]:
-    """One page of flagged, unreviewed transactions, newest first."""
-    flagged = select(Flag.transaction_id)
-    rows = session.execute(
-        _flagged_select()
-        .where(Transaction.reviewed.is_(False), Transaction.id.in_(flagged))
-        .order_by(Transaction.date.desc(), Transaction.id.desc())
-        .limit(limit)
-        .offset(offset)
-    )
-    return [FlaggedTransaction(*row) for row in rows]
-
-
-def unreviewed_one(session: Session, transaction_id: int) -> FlaggedTransaction | None:
-    """This transaction as a review card, when it is flagged and not reviewed."""
-    row = session.execute(
-        _flagged_select().where(
-            Transaction.id == transaction_id,
-            Transaction.reviewed.is_(False),
-            Transaction.id.in_(select(Flag.transaction_id)),
-        )
-    ).first()
-    return FlaggedTransaction(*row) if row is not None else None
 
 
 def flagged_transaction(

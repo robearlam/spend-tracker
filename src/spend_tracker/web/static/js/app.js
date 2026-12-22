@@ -475,8 +475,12 @@ function syncEditForm(form) {
   }
   const option = select.selectedOptions[0];
   const dot = form.querySelector("[data-category-dot]");
-  if (dot && option?.dataset.colour) {
-    dot.className = dot.className.replace(/\bcat-\d+\b/, `cat-${option.dataset.colour}`);
+  if (dot) {
+    // The dot may start without a colour (a group of mixed categories) and lose it again.
+    dot.classList.remove(...[...dot.classList].filter((name) => /^cat-\d+$/.test(name)));
+    if (option?.dataset.colour) {
+      dot.classList.add(`cat-${option.dataset.colour}`);
+    }
   }
   const changed = select.value !== select.dataset.originalValue;
   const was = form.querySelector("[data-category-was]");

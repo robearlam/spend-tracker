@@ -22,8 +22,8 @@
     {% else %}
     <section class="flex flex-col gap-4" aria-label="Payments to review">
       {% for item in listing.items %}
-      {% set card_form = card_forms.get(item.id) if card_forms is defined else none %}
-      {% include "review/_card.html" %}
+      {% set card_form = card_forms.get(item.element_id) if card_forms is defined else none %}
+      {% include "review/_group.html" if item.grouped else "review/_card.html" %}
       {% endfor %}
     </section>
     {% endif %}
