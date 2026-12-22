@@ -654,3 +654,18 @@
 ## T035 QA (RUN-2026-12-22-T035-QA)
 
 - T035 (RUN-2026-12-22-T035-QA): A group save from a stale page may reapply the shared category the page was showing over a member changed elsewhere since, and learn the merchant rule; accepted for T035, not sent back to Build — the plan records this risk, ADR-009 applies a submitted category that differs from any member, and the single card already behaves the same way. PRD 002 wording (Mark reviewed without choosing keeps categories) covers members that differ when the page is shown; comparing with the category shown at render time would be a follow-up
+
+## T036 Plan (RUN-2026-12-22-T036-PLAN)
+
+- T036 (RUN-2026-12-22-T036-PLAN): Keep uncategorised flags (as uncategorised_kept) on every group save that reviews, including Mark reviewed with no category change; note-only saves do not convert — otherwise a later categorising save would sweep an undone member
+- T036 (RUN-2026-12-22-T036-PLAN): Group Undo acts on the submitted ids that are still reviewed, 404 only when none are, and the toast carries only the ids the save acted on — mirrors the group save and never un-reviews something reviewed elsewhere beforehand
+- T036 (RUN-2026-12-22-T036-PLAN): uncategorised_ids treats an uncategorised_kept flag as already flagged — a repeated flag_batch must not show the same reason twice
+
+## T036 Build (RUN-2026-12-22-T036-BUILD)
+
+- T036 (RUN-2026-12-22-T036-BUILD): Enabling AT-089 also removed the then-unused import pytest from tests/acceptance/test_f05_review_groups.py — lint fails on the unused import; no assertion, input or expected text changed
+
+## T036 QA (RUN-2026-12-22-T036-QA)
+
+- T036 (RUN-2026-12-22-T036-QA): Correctness finding 1 (a group Mark reviewed with no category also keeps the flags of still-uncategorised rows, so import-done stops counting them and after Undo a later category keeps them listed) is accepted, not sent back to Build — ADR-009 converts on every reviewing group save and omits kept flags from the import summary, and task criteria 3 and 5 require both outcomes. Converting only rows that end with a category would let a later sweep remove an undone row. Counting still-uncategorised kept rows on import-done would be a follow-up needing a change to ADR-009 and criterion 5
+- T036 (RUN-2026-12-22-T036-QA): Correctness finding 2 (group Undo returns to page 1 of Review, so from a later page the restored cards are out of view and typed input is lost) is accepted for T036 — the task scope says the browser is sent to /review as the single-card Undo does, and PRD 002 only requires the group to be back in the list. Keeping the page on both Undo routes would be a follow-up
