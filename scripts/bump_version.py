@@ -1,19 +1,33 @@
 #!/usr/bin/env python3
-"""Compute the next MAJOR.MINOR.PATCH version and rewrite it in pyproject.toml.
+"""Compute the next MAJOR.MINOR.PATCH version from the repository's release tags.
 
 Usage: uv run python scripts/bump_version.py {major,minor,patch} [--file PATH]
 
+The version lives in git tags (`vX.Y.Z`); no file in the repository states it. The next version
+is the highest release tag with one part raised. Before the first release the version counts as
+0.1.0, so the first release is 0.2.0, 0.1.1 or 1.0.0. A commit that already has a release tag
+is refused. Nothing is written: the release workflow tags the commit itself.
+
+With `--file PATH` the script instead raises the `version = "..."` line under `[project]` in
+that file and changes nothing else in it.
+
 Prints only the new version on stdout. On error, prints a message on stderr and exits 1.
-Only the standard library is used. Only the `version = "..."` line under `[project]` changes.
+Only the standard library is used.
 """
 
 import argparse
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
 
 PARTS = ("major", "minor", "patch")
+ROOT = Path(__file__).resolve().parent.parent
+# What the version counts as while no release tag exists.
+FIRST_BASE = "0.1.0"
+
+_RELEASE_TAG = re.compile(r"v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))", re.ASCII)
 
 _VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", re.ASCII)
 _TABLE = re.compile(r"^\s*(\[\[?)\s*([^\]]+?)\s*\]\]?\s*(#.*)?$")
@@ -62,14 +76,56 @@ def bump_pyproject(path: Path, part: str) -> str:
     raise ValueError(f"no double-quoted version found under [project] in {path.name}")
 
 
+def _git(root: Path, *args: str) -> str:
+    try:
+        result = subprocess.run(  # noqa: S603  # fixed git command, no shell
+            ["git", *args],  # noqa: S607  # git is looked up on PATH on purpose
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        raise ValueError("git is not installed") from None
+    if result.returncode != 0:
+        raise ValueError(result.stderr.strip() or f"git {args[0]} failed")
+    return result.stdout
+
+
+def _release_versions(tags: str) -> list[tuple[int, int, int]]:
+    """The versions of the tags that are exactly `v` plus three dot-separated numbers."""
+    versions = []
+    for line in tags.splitlines():
+        found = _RELEASE_TAG.fullmatch(line.strip())
+        if found is not None:
+            major, minor, patch = (int(number) for number in found.group(1).split("."))
+            versions.append((major, minor, patch))
+    return versions
+
+
+def next_from_tags(root: Path, part: str) -> str:
+    """Return the version the next release of the repository at `root` gets."""
+    released_here = _release_versions(_git(root, "tag", "--points-at", "HEAD"))
+    if released_here:
+        current = "{}.{}.{}".format(*max(released_here))
+        raise ValueError(f"this commit is already released as v{current}")
+    versions = _release_versions(_git(root, "tag", "--list"))
+    latest = "{}.{}.{}".format(*max(versions)) if versions else FIRST_BASE
+    return bump(latest, part)
+
+
 def main(argv: list[str] | None = None) -> int:
-    default_file = Path(__file__).resolve().parent.parent / "pyproject.toml"
-    parser = argparse.ArgumentParser(description="Bump the project version.")
+    parser = argparse.ArgumentParser(description="Print the version the next release gets.")
     parser.add_argument("part", choices=PARTS)
-    parser.add_argument("--file", type=Path, default=default_file)
+    parser.add_argument(
+        "--file", type=Path, help="raise the [project] version in this file instead of reading tags"
+    )
     args = parser.parse_args(argv)
     try:
-        version = bump_pyproject(args.file, args.part)
+        if args.file is not None:
+            version = bump_pyproject(args.file, args.part)
+        else:
+            version = next_from_tags(ROOT, args.part)
     except (ValueError, OSError, tomllib.TOMLDecodeError) as error:
         print(f"bump_version: {error}", file=sys.stderr)
         return 1

@@ -20,3 +20,8 @@ All notable changes to Spend Tracker are listed here. The format follows
 - Monthly budgets for categories.
 - Request hardening: size limits, safer account set-up and caching rules.
 - A version bump script and a manual release workflow.
+
+### Changed
+
+- The version now comes from the release tags instead of a line in `pyproject.toml`, and a
+  release pushes only its tag, so it works with a protected `main`.

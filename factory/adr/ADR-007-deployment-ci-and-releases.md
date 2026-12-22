@@ -42,3 +42,15 @@ The PRD requires a Docker image and `docker-compose.yml` (port 8000, `SPEND_TRAC
 - **release-please / semantic-release:** automatic releases on merge; the PRD wants manual-only releases. Rejected.
 - **Image only (no `build:` in compose):** a private GHCR image would block first-time users. Rejected.
 - **Committing a bank-name denylist:** the denylist itself would name banks. Rejected for a local, git-ignored file.
+
+## Amendment (2026-12-22): the version comes from release tags
+
+The first run of the Release workflow failed: it pushed a `Release vX.Y.Z` commit straight to `main`, and `main`'s protection (the required `validate` check, administrators included) refused it. The PRD's Feature 10 was changed by the maintainer the same day, and this amendment replaces the **Version** and **Release** paragraphs above and the consequence about allowing GitHub Actions to push.
+
+**Version:** the newest release tag (`vX.Y.Z`) is the only source. `pyproject.toml` declares `dynamic = ["version"]`; the build backend is hatchling with hatch-vcs, which reads the tags. The compiled CSS and vendored JS are git-ignored, so they are listed under `[tool.hatch.build.targets.wheel] artifacts` to be packaged. The app still reads `importlib.metadata.version("spend-tracker")`. An image build has no git history, so the Dockerfile takes `ARG APP_VERSION` (default `0.0.0`) and sets `SETUPTOOLS_SCM_PRETEND_VERSION` from it in the builder stage.
+
+**Release:** still `workflow_dispatch` only with the `bump` choice, plus a `dry_run` switch. Job `test` refuses any ref but `main` and runs the CI checks. Job `release` (`needs: test`) checks out the same commit with its tags, runs `scripts/bump_version.py <part>` (which now prints the highest release tag with that part raised, counting from `0.1.0` before the first release, and writes nothing), builds and pushes the image with `APP_VERSION`, then tags `vX.Y.Z`, pushes the tag only, and creates the GitHub Release. It never commits, so branch protection needs no exception.
+
+**Kept:** `bump()` and `bump_pyproject()` in `scripts/bump_version.py` and the Feature 10 acceptance tests are unchanged. `bump_pyproject()` (reached with `--file`) is no longer used by a release.
+
+**Alternatives considered:** a bypass for the workflow in the branch rules (classic protection has none for a required check, and it weakens the rule that everything on `main` passed `validate`); a release pull request (a second manual step for each release).

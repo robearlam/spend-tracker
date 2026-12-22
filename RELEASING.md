@@ -28,22 +28,40 @@ not in the repository; it prints a warning there instead.
 2. Choose **Release** in the list of workflows.
 3. Choose **Run workflow**, pick a bump, and start it.
 
+## Where the version lives
+
+The version is the newest release tag (`vX.Y.Z`). No file in the repository states it, and a
+release commits nothing. The workflow raises the chosen part of the newest tag; before the first
+release the version counts as 0.1.0, so the first release is 0.2.0 (minor), 0.1.1 (patch) or
+1.0.0 (major). To see what the next release would be:
+
+```
+uv run python scripts/bump_version.py minor
+```
+
+The image is built with that version, which is what the app shows. A build from a clone
+(`docker compose up -d --build`) has no release version and shows `v0.0.0`.
+
 ## What it does
 
-1. Runs the same checks as CI, including the dependency audit. If anything fails, it stops.
-2. Checks out `main` with its full history, whichever branch you started it from.
-3. Raises the version in `pyproject.toml` and refreshes `uv.lock`.
-4. Commits `Release vX.Y.Z` and tags it `vX.Y.Z`.
-5. Pushes the commit and the tag together.
-6. Builds the Docker image for `linux/amd64` and pushes it to GHCR as `X.Y.Z` and `latest`.
-7. Creates the GitHub Release with generated notes.
+1. Refuses to run from any branch but `main`.
+2. Runs the same checks as CI, including the dependency audit. If anything fails, it stops.
+3. Works out the new version from the release tags. A commit that is already released is refused.
+4. Builds the Docker image for `linux/amd64` with that version and pushes it to GHCR as `X.Y.Z`
+   and `latest`.
+5. Tags the commit `vX.Y.Z` and pushes the tag.
+6. Creates the GitHub Release with generated notes.
 
-Only one release can run at a time, and a running one is never cancelled.
+It releases the commit it was started on, the one the checks ran against. Only one release can
+run at a time, and a running one is never cancelled.
+
+Tick **dry_run** to try it: the checks run, the version is worked out and the image is built,
+but nothing is pushed, tagged or released.
 
 ## Branch protection
 
-`main` must allow GitHub Actions to push the version commit. The required `validate` check does
-not run on that commit before it lands, so the workflow needs a bypass in the branch rules.
+`main` needs no exception for releases. The workflow pushes a tag and never a commit, so the
+required `validate` check is not involved.
 
 ## Rolling back a bad release
 

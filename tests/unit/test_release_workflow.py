@@ -53,6 +53,12 @@ def test_bump_input_is_a_required_choice(workflow: Doc) -> None:
     assert bump["options"] == ["major", "minor", "patch"]
 
 
+def test_dry_run_input_is_off_by_default(workflow: Doc) -> None:
+    dry_run = _triggers(workflow)["workflow_dispatch"]["inputs"]["dry_run"]
+    assert dry_run["type"] == "boolean"
+    assert dry_run["default"] is False
+
+
 def test_permissions_are_exactly_contents_and_packages_write(workflow: Doc) -> None:
     assert workflow["permissions"] == {"contents": "write", "packages": "write"}
 
@@ -88,15 +94,49 @@ def test_release_steps_run_in_order(workflow: Doc) -> None:
     steps = _steps(workflow, "release")
     order = [
         _index(steps, "bump_version.py"),
-        _index(steps, "uv lock"),
-        _index(steps, "git commit"),
-        _index(steps, "git tag"),
-        _index(steps, "git push"),
         _index(steps, "docker/build-push-action"),
+        _index(steps, "git tag"),
         _index(steps, "gh release create"),
     ]
     assert order == sorted(order)
     assert len(set(order)) == len(order)
+
+
+def test_release_never_commits_or_pushes_a_branch(workflow: Doc) -> None:
+    """main is protected: a release pushes its tag and nothing else."""
+    runs = [_run(step) for job in ("test", "release") for step in _steps(workflow, job)]
+    assert not any("git commit" in run or "git add" in run for run in runs)
+    pushes = [line.strip() for run in runs for line in run.splitlines() if "git push" in line]
+    assert pushes == ['git push origin "v$VERSION"']
+
+
+def test_release_is_refused_off_main_and_releases_the_tested_commit(workflow: Doc) -> None:
+    first = _steps(workflow, "test")[0]
+    assert '"$GITHUB_REF" != "refs/heads/main"' in _run(first)
+    assert "exit 1" in _run(first)
+    for job in ("test", "release"):
+        checkout = next(s for s in _steps(workflow, job) if "actions/checkout" in s.get("uses", ""))
+        assert "ref" not in checkout.get("with", {})
+
+
+def test_release_checkout_fetches_the_tags(workflow: Doc) -> None:
+    steps = _steps(workflow, "release")
+    checkout = steps[_index(steps, "actions/checkout")]
+    assert checkout["with"]["fetch-depth"] == 0
+
+
+def test_image_is_built_with_the_release_version(workflow: Doc) -> None:
+    steps = _steps(workflow, "release")
+    build = steps[_index(steps, "docker/build-push-action")]
+    assert build["with"]["build-args"] == "APP_VERSION=${{ steps.bump.outputs.version }}"
+
+
+def test_dry_run_publishes_nothing(workflow: Doc) -> None:
+    steps = _steps(workflow, "release")
+    build = steps[_index(steps, "docker/build-push-action")]
+    assert build["with"]["push"] == "${{ !inputs.dry_run }}"
+    for predicate in ("docker/login-action", "git tag", "gh release create"):
+        assert steps[_index(steps, predicate)]["if"] == "${{ !inputs.dry_run }}"
 
 
 def test_bump_input_reaches_the_shell_through_env(workflow: Doc) -> None:

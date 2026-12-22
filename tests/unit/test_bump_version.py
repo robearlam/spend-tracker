@@ -139,6 +139,96 @@ def test_script_runs_standalone(tmp_path: Path) -> None:
     assert result.stdout == "0.1.1\n"
 
 
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(  # noqa: S603 - fixed git command in a temporary repository
+        ["git", "-c", "user.name=Test", "-c", "user.email=test@users.noreply.github.com", *args],  # noqa: S607
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+
+
+def _commit(repo: Path, message: str) -> None:
+    _git(repo, "commit", "--allow-empty", "-m", message)
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    _git(tmp_path, "init", "-q")
+    _commit(tmp_path, "first")
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    ("part", "expected"), [("minor", "0.2.0"), ("patch", "0.1.1"), ("major", "1.0.0")]
+)
+def test_first_release_counts_from_0_1_0(repo: Path, part: str, expected: str) -> None:
+    assert bump_version.next_from_tags(repo, part) == expected
+
+
+def test_next_version_follows_the_highest_release_tag(repo: Path) -> None:
+    _git(repo, "tag", "v1.9.0")
+    _commit(repo, "second")
+    _git(repo, "tag", "v1.10.0")
+    _commit(repo, "third")
+    assert bump_version.next_from_tags(repo, "minor") == "1.11.0"
+    assert bump_version.next_from_tags(repo, "patch") == "1.10.1"
+    assert bump_version.next_from_tags(repo, "major") == "2.0.0"
+
+
+def test_annotated_tags_count(repo: Path) -> None:
+    _git(repo, "tag", "-a", "v0.2.0", "-m", "v0.2.0")
+    _commit(repo, "second")
+    assert bump_version.next_from_tags(repo, "patch") == "0.2.1"
+
+
+def test_tags_that_are_not_releases_are_ignored(repo: Path) -> None:
+    for tag in ("v9", "v9.9", "9.9.9", "v9.9.9-rc1", "v09.1.1", "nightly"):
+        _git(repo, "tag", tag)
+    _commit(repo, "second")
+    assert bump_version.next_from_tags(repo, "minor") == "0.2.0"
+
+
+def test_an_already_released_commit_is_refused(repo: Path) -> None:
+    _git(repo, "tag", "v1.2.3")
+    with pytest.raises(ValueError, match=r"already released as v1\.2\.3"):
+        bump_version.next_from_tags(repo, "patch")
+
+
+def test_outside_a_repository_is_an_error(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="git"):
+        bump_version.next_from_tags(tmp_path, "patch")
+
+
+def test_next_from_tags_writes_nothing(repo: Path) -> None:
+    (repo / "pyproject.toml").write_text(SAMPLE, encoding="utf-8")
+    bump_version.next_from_tags(repo, "minor")
+    assert (repo / "pyproject.toml").read_text(encoding="utf-8") == SAMPLE
+    status = subprocess.run(
+        ["git", "tag", "--list"],  # noqa: S607
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert status.stdout == ""
+
+
+def test_cli_without_a_file_reads_the_repository_tags(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, repo: Path
+) -> None:
+    _git(repo, "tag", "v2.0.0")
+    _commit(repo, "second")
+    monkeypatch.setattr(bump_version, "ROOT", repo)
+    assert bump_version.main(["patch"]) == 0
+    assert capsys.readouterr().out == "2.0.1\n"
+    _git(repo, "tag", "v2.0.1")
+    assert bump_version.main(["patch"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("bump_version: ")
+
+
 def test_script_imports_only_the_standard_library() -> None:
     tree = ast.parse(SCRIPT.read_text(encoding="utf-8"))
     names: set[str] = set()
