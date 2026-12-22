@@ -10,9 +10,14 @@ container through a ``curl`` shim; the shim answers the release lookup and the t
 for ``robearlam/spend-tracker`` and passes every other request through.
 """
 
+import functools
+import json
 import re
 import shlex
+import socket
 import subprocess
+import time
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -32,6 +37,84 @@ PROGRAM_DIR = "/opt/spend-tracker"
 DATA_DIR = "/var/lib/spend-tracker"
 ENV_FILE = "/etc/spend-tracker.env"
 PROBE_TABLE = "installer_probe"
+
+ROOT = Path(__file__).resolve().parents[2]
+INSTALL_SCRIPT = ROOT / "install" / "spend-tracker-install.sh"
+REPOSITORY = "robearlam/spend-tracker"
+SCRIPTS_URL = f"https://raw.githubusercontent.com/{REPOSITORY}/main"
+CORE_URL = "https://raw.githubusercontent.com/community-scripts/core/main"
+APP_PORT = 7736
+RELEASES_DIR = "/srv/releases"
+RELEASES_PORT = 8765
+BOOT_TIMEOUT_SECONDS = 90
+START_TIMEOUT_SECONDS = 120
+INSTALL_TIMEOUT_SECONDS = 1200
+
+# Debian 13 with systemd, plus the packages ``build_container`` installs before the install
+# script runs (``core/pve/backend.func``). ``iproute2`` and friends are in Proxmox's template.
+IMAGE = "spend-tracker-installer-test"
+DOCKERFILE = """\
+FROM debian:13
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y systemd systemd-sysv dbus iproute2 iputils-ping \\
+    ca-certificates sudo curl mc gnupg2 jq cron logrotate wget xz-utils bzip2 file less nano \\
+    whiptail python3 perl lsof cpio
+"""
+
+# Sends the release lookup and the tarball download for this repository to the local server.
+CURL_SHIM = f"""\
+#!/bin/bash
+args=()
+for arg in "$@"; do
+  case "$arg" in
+    https://api.github.com/repos/{REPOSITORY}/*)
+      arg="http://127.0.0.1:{RELEASES_PORT}/api/${{arg#https://api.github.com/}}" ;;
+    https://github.com/{REPOSITORY}/*)
+      arg="http://127.0.0.1:{RELEASES_PORT}/web/${{arg#https://github.com/}}" ;;
+  esac
+  args+=("$arg")
+done
+exec /usr/bin/curl "${{args[@]}}"
+"""
+
+# What ``build_container`` exports, then the install script run as ``lxc-attach`` runs it.
+RUN_INSTALL = f"""\
+export FUNCTIONS_FILE_PATH="$(cat /root/install.func)"
+export DIAGNOSTICS=no APPLICATION="Spend Tracker" app=spend-tracker
+export SESSION_ID="$1" RANDOM_UUID="$2" EXECUTION_ID="$2"
+export INSTALL_LOG="/root/.install-$1.log" BUILD_LOG="/tmp/create-lxc-$1.log"
+export CTID=100 CTTYPE=1 PCT_OSTYPE=debian PCT_OSVERSION=13 PCT_DISK_SIZE=6 var_ram=2048
+export PCT_ARCH="$(dpkg --print-architecture)"
+export VERBOSE=no MODE=default tz=UTC PASSWORD= SSH_ROOT=no SSH_AUTHORIZED_KEY=
+export CACHER=no CACHER_IP= IPV6_METHOD=auto
+export COMMUNITY_SCRIPTS_URL="{SCRIPTS_URL}"
+export COMMUNITY_SCRIPTS_CORE_URL="{CORE_URL}"
+bash -c "$(cat /root/spend-tracker-install.sh)" </dev/null
+"""
+
+
+def _docker(*args: str, data: bytes = b"", timeout: int = 300) -> bytes:
+    """Run a docker command that must succeed; returns its standard output."""
+    completed = subprocess.run(  # noqa: S603
+        ["docker", *args],  # noqa: S607
+        input=data,
+        capture_output=True,
+        check=False,
+        timeout=timeout,
+    )
+    assert completed.returncode == 0, completed.stderr.decode(errors="replace")
+    return completed.stdout
+
+
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+@functools.cache
+def _build_image() -> None:
+    _docker("build", "-t", IMAGE, "-", data=DOCKERFILE.encode(), timeout=900)
 
 
 class Fault(StrEnum):
@@ -59,20 +142,119 @@ class Machine:
         self.base_url = base_url
         self.container = container
 
-    # -- pending: the install task -----------------------------------------------------------
+    # -- the install task --------------------------------------------------------------------
 
     def publish(self, version: str, *, fault: Fault | None = None) -> None:
         """Make ``version`` (such as ``v1.3.0``) the latest release."""
-        raise NotImplementedError("Implemented by the task that delivers the install script")
+        if fault not in (None, Fault.DOWNLOAD_FAILS):
+            raise NotImplementedError("Implemented by the task that delivers updating")
+        api = f"{RELEASES_DIR}/api/repos/{REPOSITORY}/releases"
+        tags = f"{RELEASES_DIR}/web/{REPOSITORY}/archive/refs/tags"
+        self.output_of(f"mkdir -p {api} {tags} && rm -f {tags}/{version}.tar.gz")
+        release = {"tag_name": version, "name": version, "draft": False, "prerelease": False}
+        self._write(f"{api}/latest", json.dumps(release).encode())
+        if fault is None:
+            archive = subprocess.run(  # noqa: S603
+                [  # noqa: S607
+                    "git",
+                    "archive",
+                    "--format=tar.gz",
+                    f"--prefix={SERVICE}-{version.removeprefix('v')}/",
+                    "HEAD",
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                check=True,
+            ).stdout
+            self._write(f"{tags}/{version}.tar.gz", archive)
+        self._write("/usr/local/bin/curl", CURL_SHIM.encode())
+        self.output_of("chmod 755 /usr/local/bin/curl")
+        self._serve_releases()
 
     def install(self) -> RunResult:
         """Run the install script, with the shared functions loaded as ``build_container`` loads
         them and install statistics off. On success, returns once ``/healthz`` answers."""
-        raise NotImplementedError("Implemented by the task that delivers the install script")
+        self._write("/root/spend-tracker-install.sh", INSTALL_SCRIPT.read_bytes())
+        self._write("/root/run-install.sh", RUN_INSTALL.encode())
+        self.output_of(f"/usr/bin/curl -fsSL {CORE_URL}/lxc/install.func -o /root/install.func")
+        identifier = str(uuid.uuid4())
+        session = identifier[:8]
+        result = self.sh(
+            f"bash /root/run-install.sh {session} {identifier}", timeout=INSTALL_TIMEOUT_SECONDS
+        )
+        failed = self.sh(f"test -e /root/.install-{session}.failed").exit_code == 0
+        if failed and result.exit_code == 0:
+            return RunResult(1, result.output)
+        if result.exit_code == 0:
+            self.wait_until_ready()
+        return result
 
     def restart(self) -> None:
         """Restart the container; returns once ``/healthz`` answers again."""
-        raise NotImplementedError("Implemented by the task that delivers the install script")
+        _docker("restart", self.container)
+        self.wait_until_booted()
+        self._serve_releases()
+        self.wait_until_ready()
+
+    def wait_until_booted(self) -> None:
+        """Return once systemd has finished starting the container."""
+        deadline = time.monotonic() + BOOT_TIMEOUT_SECONDS
+        while time.monotonic() < deadline:
+            state = self.sh("systemctl is-system-running").output.strip()
+            if state in ("running", "degraded"):
+                return
+            time.sleep(1)  # polling a container that is starting
+        raise AssertionError("systemd did not finish starting in the container")
+
+    def wait_until_ready(self) -> None:
+        """Return once the app's ``/healthz`` answers on ``base_url``."""
+        deadline = time.monotonic() + START_TIMEOUT_SECONDS
+        while time.monotonic() < deadline:
+            try:
+                if httpx.get(f"{self.base_url}/healthz", timeout=2).status_code == 200:
+                    return
+            except httpx.TransportError:
+                pass
+            time.sleep(1)  # polling a service that is starting
+        journal = self.sh(f"journalctl -u {SERVICE} -n 50 --no-pager").output
+        raise AssertionError(f"The app did not answer in time\n{journal}")
+
+    def kill_service(self) -> None:
+        """Kill the service's main process; returns once a new one answers."""
+        show = f"systemctl show -p MainPID --value {SERVICE}"
+        old = self.output_of(show)
+        self.output_of(f"kill -KILL {old}")
+        deadline = time.monotonic() + START_TIMEOUT_SECONDS
+        while self.output_of(show) in (old, "0"):
+            assert time.monotonic() < deadline, "The service was not restarted"
+            time.sleep(1)  # polling systemd
+        self.wait_until_ready()
+
+    def _write(self, path: str, data: bytes) -> None:
+        _docker("exec", "-i", self.container, "bash", "-c", f"cat > {shlex.quote(path)}", data=data)
+
+    def _serve_releases(self) -> None:
+        """Start the release server on the container's loopback, if it is not running."""
+        probe = f"/usr/bin/curl -fs -o /dev/null http://127.0.0.1:{RELEASES_PORT}/"
+        if self.sh(probe).exit_code == 0:
+            return
+        _docker(
+            "exec",
+            "-d",
+            self.container,
+            "python3",
+            "-m",
+            "http.server",
+            str(RELEASES_PORT),
+            "--bind",
+            "127.0.0.1",
+            "--directory",
+            RELEASES_DIR,
+        )
+        deadline = time.monotonic() + START_TIMEOUT_SECONDS
+        while self.sh(probe).exit_code != 0:
+            assert time.monotonic() < deadline, "The release server did not start"
+            time.sleep(0.2)  # polling the release server
 
     # -- pending: the update task ------------------------------------------------------------
 
@@ -82,14 +264,17 @@ class Machine:
 
     # -- implemented -------------------------------------------------------------------------
 
-    def sh(self, command: str, *, input_text: str | None = None) -> RunResult:
+    def sh(self, command: str, *, input_text: str | None = None, timeout: int = 300) -> RunResult:
         """Run a shell command in the container as root."""
+        # Not a login shell: the install adds a profile.d script that prints a banner into one.
         completed = subprocess.run(  # noqa: S603
-            ["docker", "exec", "-i", self.container, "bash", "-lc", command],  # noqa: S607
+            ["docker", "exec", "-i", self.container, "bash", "-c", command],  # noqa: S607
             input=input_text or "",
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
+            timeout=timeout,
         )
         output = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", completed.stdout + completed.stderr)
         return RunResult(completed.returncode, output)
@@ -133,5 +318,38 @@ class Machine:
 @contextmanager
 def installer_machine() -> Iterator[Machine]:
     """A fresh ``debian:13`` container with systemd and nothing installed, removed afterwards."""
-    raise NotImplementedError("Implemented by the task that delivers the install script")
-    yield  # pragma: no cover
+    _build_image()
+    name = f"st-installer-{uuid.uuid4().hex[:8]}"
+    # A fixed host port, so ``base_url`` stays valid across a restart.
+    port = _free_port()
+    try:
+        _docker(
+            "run",
+            "-d",
+            "--name",
+            name,
+            "--privileged",
+            "--cgroupns=host",
+            # systemd shuts down cleanly on this signal, not on SIGTERM.
+            "--stop-signal",
+            "SIGRTMIN+3",
+            "-v",
+            "/sys/fs/cgroup:/sys/fs/cgroup:rw",
+            "--tmpfs",
+            "/run",
+            "--tmpfs",
+            "/run/lock",
+            "-p",
+            f"127.0.0.1:{port}:{APP_PORT}",
+            IMAGE,
+            "/sbin/init",
+        )
+        machine = Machine(f"http://127.0.0.1:{port}", name)
+        machine.wait_until_booted()
+        yield machine
+    finally:
+        subprocess.run(  # noqa: S603
+            ["docker", "rm", "-f", "-v", name],  # noqa: S607
+            capture_output=True,
+            check=False,
+        )

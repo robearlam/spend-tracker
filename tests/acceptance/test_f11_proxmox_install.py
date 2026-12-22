@@ -23,7 +23,6 @@ LATER_ROWS: list[Row] = [("2026-11-16", "EXAMPLE FUEL NORTHTOWN", "72.10")]
 
 
 @pytest.mark.installer
-@pytest.mark.skip(reason=PENDING)
 def test_f11_install_runs_the_app_as_a_service_without_root() -> None:
     """PRD 003: `systemctl is-active spend-tracker` -> active, not root, create-account page."""
     with installer_machine() as machine:
@@ -39,7 +38,6 @@ def test_f11_install_runs_the_app_as_a_service_without_root() -> None:
 
 
 @pytest.mark.installer
-@pytest.mark.skip(reason=PENDING)
 def test_f11_install_shows_the_release_version_and_keeps_data_apart(tmp_path: Path) -> None:
     """PRD 003: release v1.3.0 -> `Spend Tracker v1.3.0`; program and data apart; no Docker."""
     with installer_machine() as machine:
@@ -56,7 +54,6 @@ def test_f11_install_shows_the_release_version_and_keeps_data_apart(tmp_path: Pa
 
 
 @pytest.mark.installer
-@pytest.mark.skip(reason=PENDING)
 def test_f11_app_comes_back_with_its_data_after_a_restart(tmp_path: Path) -> None:
     """PRD 003: restart the container -> the app comes back at the same URL with its data."""
     with installer_machine() as machine:
@@ -71,7 +68,6 @@ def test_f11_app_comes_back_with_its_data_after_a_restart(tmp_path: Path) -> Non
 
 
 @pytest.mark.installer
-@pytest.mark.skip(reason=PENDING)
 def test_f11_reset_password_command_works_as_root(tmp_path: Path) -> None:
     """PRD 003: `spend-tracker reset-password` -> new login works, data there, still writable."""
     with installer_machine() as machine:
@@ -93,7 +89,6 @@ def test_f11_reset_password_command_works_as_root(tmp_path: Path) -> None:
 
 
 @pytest.mark.installer
-@pytest.mark.skip(reason=PENDING)
 def test_f11_failed_install_stops_without_a_url() -> None:
     """PRD 003: the install step fails -> the script stops with an error, never prints a URL."""
     with installer_machine() as machine:
@@ -104,7 +99,6 @@ def test_f11_failed_install_stops_without_a_url() -> None:
         assert machine.sh("systemctl is-active spend-tracker").exit_code != 0
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f11_repository_specific_code_is_one_marked_block() -> None:
     """PRD 003: deleting one marked block is the only change needed for the pull request."""
     script = (ROOT / "ct" / "spend-tracker.sh").read_text(encoding="utf-8")
