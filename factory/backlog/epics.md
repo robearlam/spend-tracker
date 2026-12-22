@@ -113,6 +113,25 @@ Tests are in `tests/acceptance/`, one module per feature (`test_f01_login.py` an
 | AT-087 | Grouped by merchant name; refunds subtracted from the total | T035 |
 | AT-088 | A page counts cards and never splits a group | T035 |
 | AT-089 | Undo puts the whole group back | T036 |
+| AT-090 | `spend-tracker serve` listens on 7736 by default | T037 |
+| AT-091 | `--port` overrides the default | T037 |
+| AT-092 | `docker compose up -d` publishes 7736 and nothing on 8000 | T037 |
+| AT-093 | The image's health check passes on 7736 | T037 |
+| AT-094 | No use of port 8000 remains in shipped files | T037 |
+| AT-095 | README and `RELEASING.md` no longer say the repository is private | T037 |
+| AT-096 | The install runs the app as a non-root service | T038 |
+| AT-097 | The release version is shown; program and data are apart; no Docker | T038 |
+| AT-098 | The app comes back with its data after a restart | T038 |
+| AT-099 | `spend-tracker reset-password` works as root | T038 |
+| AT-100 | A failed install stops without a URL | T038 |
+| AT-101 | Repository-specific code is one marked block | T038 |
+| AT-102 | Update installs the newer release, keeps data and settings, backs up | T039 |
+| AT-103 | Update on the latest release changes nothing | T039 |
+| AT-104 | Only the most recent backup is kept | T039 |
+| AT-105 | A failed build leaves the old version running | T039 |
+| AT-106 | A release that fails to start is rolled back with its database | T039 |
+| AT-107 | The README gives the install command | T039 |
+| AT-108 | The README explains running on Proxmox | T039 |
 
 ## E1 — Accounts and access
 
@@ -179,3 +198,15 @@ Tasks: T032 (public repository hygiene), T033 (review and insights tidy-up), T03
 Goal: a merchant's flagged, unreviewed transactions are reviewed together on one card, and Undo puts them all back. Changes Feature 5 (increment 2).
 
 Tasks: T035 (group cards, paging by card, group save, in-place updates), T036 (group Undo).
+
+## E12 — Port and public repository
+
+Goal: the app is reached on port 7736, and the docs no longer describe a private repository (increment 3).
+
+Tasks: T037.
+
+## E13 — Proxmox installer
+
+Goal: one command installs Spend Tracker in a Proxmox LXC container, and updating it falls back to the previous version if anything fails (increment 3, ADR-010).
+
+Tasks: T038 (install), T039 (update with fallback, README).

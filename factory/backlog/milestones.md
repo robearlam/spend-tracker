@@ -49,3 +49,13 @@ Taken from the PRD's Delivery Milestones, unchanged. Each milestone ends with a 
 **Exit criteria:** AT-082 to AT-089 enabled and passing, with AT-001 to AT-081 still passing unedited.
 
 **Size:** small (2 tasks: T035 and T036).
+
+## M5 — Install on Proxmox
+
+**Goal:** anyone with a Proxmox VE server installs Spend Tracker by pasting one command into its shell, and updates it safely later; the default port is 7736 everywhere (increment 3, `factory/prds/003-proxmox.md`).
+
+**PRD features:** increment 3's "Changes to Existing Features" (port, private-repository notes) and New Features 1 to 4 (one-command install, installed app, updating, README).
+
+**Exit criteria:** AT-090 to AT-108 enabled and passing, with AT-001 to AT-089 still passing unedited. The Docker and installer container tests run in CI. A real Proxmox install is the maintainer's test, after the increment, and is reported as not yet confirmed.
+
+**Size:** medium (3 tasks: T037 to T039).

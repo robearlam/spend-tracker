@@ -733,3 +733,176 @@ enabled = true
 increment = 2
 milestone = "M4"
 task = "T036"
+
+# ---- Increment 3, Milestone 5: Install on Proxmox --------------------------------------------
+
+[[test]]
+id = "AT-090"
+title = "F9: spend-tracker serve listens on 7736 by default"
+path = "tests/acceptance/test_f09_port.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T037"
+
+[[test]]
+id = "AT-091"
+title = "F9: serve --port overrides the default"
+path = "tests/acceptance/test_f09_port.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T037"
+
+[[test]]
+id = "AT-092"
+title = "F9: docker compose up publishes 7736 by default"
+path = "tests/acceptance/test_f09_port.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T037"
+
+[[test]]
+id = "AT-093"
+title = "F9: the health check passes on 7736 inside the container"
+path = "tests/acceptance/test_f09_port.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T037"
+
+[[test]]
+id = "AT-094"
+title = "F9: no use of port 8000 remains"
+path = "tests/acceptance/test_f09_port.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T037"
+
+[[test]]
+id = "AT-095"
+title = "F9: the docs no longer say the repository is private"
+path = "tests/acceptance/test_f09_port.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T037"
+
+[[test]]
+id = "AT-096"
+title = "F11: the install runs the app as a service without root"
+path = "tests/acceptance/test_f11_proxmox_install.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T038"
+
+[[test]]
+id = "AT-097"
+title = "F11: the install shows the release version and keeps data apart"
+path = "tests/acceptance/test_f11_proxmox_install.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T038"
+
+[[test]]
+id = "AT-098"
+title = "F11: the app comes back with its data after a restart"
+path = "tests/acceptance/test_f11_proxmox_install.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T038"
+
+[[test]]
+id = "AT-099"
+title = "F11: the reset-password command works as root"
+path = "tests/acceptance/test_f11_proxmox_install.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T038"
+
+[[test]]
+id = "AT-100"
+title = "F11: a failed install stops without a URL"
+path = "tests/acceptance/test_f11_proxmox_install.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T038"
+
+[[test]]
+id = "AT-101"
+title = "F11: repository-specific code is one marked block"
+path = "tests/acceptance/test_f11_proxmox_install.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T038"
+
+[[test]]
+id = "AT-102"
+title = "F11: update installs the newer release and keeps data"
+path = "tests/acceptance/test_f11_proxmox_update.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T039"
+
+[[test]]
+id = "AT-103"
+title = "F11: update on the latest release changes nothing"
+path = "tests/acceptance/test_f11_proxmox_update.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T039"
+
+[[test]]
+id = "AT-104"
+title = "F11: only the most recent backup is kept"
+path = "tests/acceptance/test_f11_proxmox_update.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T039"
+
+[[test]]
+id = "AT-105"
+title = "F11: a failed build leaves the old version running"
+path = "tests/acceptance/test_f11_proxmox_update.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T039"
+
+[[test]]
+id = "AT-106"
+title = "F11: a release that fails to start is rolled back"
+path = "tests/acceptance/test_f11_proxmox_update.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T039"
+
+[[test]]
+id = "AT-107"
+title = "F11: the README gives the install command"
+path = "tests/acceptance/test_f11_proxmox_readme.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T039"
+
+[[test]]
+id = "AT-108"
+title = "F11: the README explains how to run it on Proxmox"
+path = "tests/acceptance/test_f11_proxmox_readme.py"
+enabled = false
+increment = 3
+milestone = "M5"
+task = "T039"

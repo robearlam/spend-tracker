@@ -647,6 +647,8 @@
 
 - Decomposition (RUN-2026-12-22-PROJECT-DECOMP): Increment 2 is one milestone M4 with two tasks, T035 (group cards, group save, paging, in-place updates) and T036 (group Undo and kept flags) — the change is small, and between the two tasks the group toast has no Undo while main stays green.
 - Decomposition (RUN-2026-12-22-PROJECT-DECOMP): The new acceptance tests match the bakery merchant name and rule by how they start (EXAMPLE BAKERY) — the current derivation keeps the suburb (EXAMPLE BAKERY HILLTON), although the PRD example writes EXAMPLE BAKERY, and the PRD puts changing the derivation out of scope.
+- Decomposition (RUN-2026-12-22-PROJECT-DECOMP): Increment 3 is one milestone, M5, with three tasks (T037 port and docs, T038 Proxmox install, T039 update and README) — the port change is independent of the installer, which may stop for missing upstream copies, so it goes first; update depends on install
+- Decomposition (RUN-2026-12-22-PROJECT-DECOMP): Installer acceptance tests drive a stub container driver (tests/support/installer.py) whose container methods T038 and T039 implement, and Decomposition registers the installer pytest marker and its skip-unless SPEND_TRACKER_INSTALLER_TESTS=1 rule (ADR-010 gave the marker to the first test using it) — how to load the upstream shared functions is unverified, and pending tests need the marker to be collected
 
 ## T035 Plan (RUN-2026-12-22-T035-PLAN)
 
