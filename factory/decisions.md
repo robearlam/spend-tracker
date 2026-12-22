@@ -631,3 +631,8 @@
 - Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): Group save and undo use new routes /review/group and /review/group/undo with the member ids in one field; the single-card route and form are unchanged — a save then acts only on what was shown, and one field avoids the form parser's field limit
 - Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): A group save renames its members' uncategorised flags to uncategorised_kept, which the sweep ignores — group Undo can then return every transaction with no migration, while single-card Undo stays as it is
 - Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): The shared test driver reads group rows and submits the group form, with the same return values — AT-060 stays unedited; the change must land with the group card
+
+## Decomposition (RUN-2026-12-22-PROJECT-DECOMP)
+
+- Decomposition (RUN-2026-12-22-PROJECT-DECOMP): Increment 2 is one milestone M4 with two tasks, T035 (group cards, group save, paging, in-place updates) and T036 (group Undo and kept flags) — the change is small, and between the two tasks the group toast has no Undo while main stays green.
+- Decomposition (RUN-2026-12-22-PROJECT-DECOMP): The new acceptance tests match the bakery merchant name and rule by how they start (EXAMPLE BAKERY) — the current derivation keeps the suburb (EXAMPLE BAKERY HILLTON), although the PRD example writes EXAMPLE BAKERY, and the PRD puts changing the derivation out of scope.

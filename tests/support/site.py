@@ -29,6 +29,7 @@ from tests.fakes.clock import FakeClock
 from tests.support.html import (
     PageElement,
     elements_with_testid,
+    elements_with_testids,
     form_by_action,
     form_value,
     form_with_field,
@@ -37,6 +38,7 @@ from tests.support.html import (
     rel_href,
     select_options,
     visible_text,
+    whole_forms_by_action,
 )
 
 USERNAME = "owner"
@@ -69,6 +71,17 @@ class TxRow:
     original: str = ""  # the "original values" text shown for an edited transaction
     note: str = ""
     reasons: list[str] = field(default_factory=list)  # review flag reasons, as displayed
+
+
+@dataclass
+class ReviewCardView:
+    """One card on the Review page: a single transaction, or a merchant's group (ADR-009)."""
+
+    grouped: bool
+    merchant: str
+    rows: list[TxRow] = field(default_factory=list)  # as listed on the card
+    count: str = ""  # a group's "3 transactions"
+    total: str = ""  # a group's total, as displayed
 
 
 @dataclass
@@ -193,6 +206,54 @@ def _listed_rows(html: str) -> list[TxRow]:
             )
         )
     return rows
+
+
+def _review_row(element: PageElement, merchant: str) -> TxRow:
+    """One transaction of a review card (a single card, or a group card's row)."""
+    iso_date, shown_date = element.times[0] if element.times else ("", "")
+    return TxRow(
+        description=element.child_text("description"),
+        merchant=merchant,
+        amount=element.child_text("amount"),
+        kind=element.child_text("kind"),
+        category=element.child_text("category"),
+        iso_date=iso_date,
+        date=shown_date,
+        id=element.attrs.get("data-id", ""),
+        reasons=[child.text for child in element.nested if child.testid == "review-reason"],
+    )
+
+
+def _review_cards(html: str) -> list[ReviewCardView]:
+    cards: list[ReviewCardView] = []
+    for element in elements_with_testids(html, "review-card", "review-group"):
+        merchant = element.child_text("merchant")
+        if element.testid == "review-card":
+            cards.append(ReviewCardView(False, merchant, [_review_row(element, merchant)]))
+            continue
+        rows = [
+            _review_row(child, merchant)
+            for child in element.nested
+            if child.testid == "review-group-row"
+        ]
+        cards.append(
+            ReviewCardView(
+                True,
+                merchant,
+                rows,
+                count=element.child_text("group-count"),
+                total=element.child_text("group-total"),
+            )
+        )
+    return cards
+
+
+def _group_form(html: str, transaction_id: str) -> dict[str, str] | None:
+    """The fields of the group card's form that holds this transaction, if it is on the page."""
+    for fields in whole_forms_by_action(html, "/review/group"):
+        if transaction_id in fields.get("transaction_ids", "").split("."):
+            return fields
+    return None
 
 
 def read_preview(html: str) -> Preview:
@@ -716,6 +777,48 @@ class Site:
             if next_page is None:
                 return rows
             response = self.client.get(next_page, follow_redirects=False)
+
+    def review_pages(self) -> list[list[ReviewCardView]]:
+        """The Review list page by page, each page's cards in order. Delivered by T035."""
+        pages: list[list[ReviewCardView]] = []
+        response = self.client.get("/review", follow_redirects=False)
+        while True:
+            assert response.status_code == 200, f"Review answered {response.status_code}"
+            pages.append(_review_cards(response.text))
+            next_page = rel_href(response.text, "next")
+            if next_page is None:
+                return pages
+            response = self.client.get(next_page, follow_redirects=False)
+
+    def review_mark_reviewed_and_undo(self, row: TxRow, *, category: str | None = None) -> str:
+        """On the group card holding ``row``, optionally choose a category, press Mark reviewed,
+        then press Undo on the toast; returns the review page text afterwards.
+
+        The save is sent as the page's script sends it (the toast only exists then).
+        Delivered by T036."""
+        response = self.client.get("/review", follow_redirects=False)
+        while True:
+            assert response.status_code == 200, f"Review answered {response.status_code}"
+            fields = _group_form(response.text, row.id)
+            if fields is not None:
+                break
+            next_page = rel_href(response.text, "next")
+            assert next_page is not None, f"No group card holds transaction {row.id}"
+            response = self.client.get(next_page, follow_redirects=False)
+        if category:
+            options = select_options(response.text, "category_id")
+            fields["category_id"] = {label: value for value, label, _ in options}[category]
+        saved: Response = self.client.post(
+            "/review/group",
+            data={**fields, "reviewed": "1"},
+            headers={"HX-Request": "true"},
+            follow_redirects=False,
+        )
+        assert saved.status_code == 200, f"Saving the group answered {saved.status_code}"
+        undo = form_by_action(saved.text, "/review/group/undo")
+        undone: Response = self.client.post("/review/group/undo", data=undo, follow_redirects=True)
+        assert undone.status_code == 200, f"Undo answered {undone.status_code}"
+        return visible_text(undone.text)
 
     def review_count(self) -> int:
         """The unreviewed count shown in the navigation (0 when no badge is shown)."""

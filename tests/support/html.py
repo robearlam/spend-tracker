@@ -154,6 +154,21 @@ def form_by_action(html: str, action: str) -> dict[str, str]:
     return finder.fields
 
 
+def whole_forms_by_action(html: str, action: str) -> list[dict[str, str]]:
+    """Like ``form_by_action``, for every form posting to ``action`` (one per review group card),
+    in page order."""
+    forms: list[dict[str, str]] = []
+    rest = html
+    while True:
+        finder = _ActionFormFinder(action)
+        finder.feed(rest)
+        if not finder.found:
+            return forms
+        forms.append(finder.fields)
+        start = rest.index(f'action="{action}"')
+        rest = rest[rest.index("</form>", start) :]
+
+
 class _ActionFormsFinder(HTMLParser):
     """The named inputs of every form with one ``action``, in page order."""
 
@@ -449,6 +464,13 @@ def elements_with_testid(html: str, testid: str) -> list[PageElement]:
     parser = _TestIdParser()
     parser.feed(html)
     return [element for element in parser.elements if element.testid == testid]
+
+
+def elements_with_testids(html: str, *testids: str) -> list[PageElement]:
+    """Every element whose ``data-testid`` is one of ``testids``, together, in page order."""
+    parser = _TestIdParser()
+    parser.feed(html)
+    return [element for element in parser.elements if element.testid in testids]
 
 
 def visible_text(html: str) -> str:

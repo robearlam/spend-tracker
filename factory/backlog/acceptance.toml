@@ -659,3 +659,77 @@ path = "tests/acceptance/test_f10_releases.py"
 enabled = true
 milestone = "M3"
 task = "T030"
+
+# ---- Increment 2, Milestone 4: Review by merchant --------------------------------------------
+
+[[test]]
+id = "AT-082"
+title = "F5: a merchant with several open transactions is one group card"
+path = "tests/acceptance/test_f05_review_groups.py"
+enabled = false
+increment = 2
+milestone = "M4"
+task = "T035"
+
+[[test]]
+id = "AT-083"
+title = "F5: Just this once on a group reviews every row without a rule"
+path = "tests/acceptance/test_f05_review_groups.py"
+enabled = false
+increment = 2
+milestone = "M4"
+task = "T035"
+
+[[test]]
+id = "AT-084"
+title = "F5: choosing a category on a group teaches the merchant"
+path = "tests/acceptance/test_f05_review_groups.py"
+enabled = false
+increment = 2
+milestone = "M4"
+task = "T035"
+
+[[test]]
+id = "AT-085"
+title = "F5: a group keeps each row's reasons and saves the note on all"
+path = "tests/acceptance/test_f05_review_groups.py"
+enabled = false
+increment = 2
+milestone = "M4"
+task = "T035"
+
+[[test]]
+id = "AT-086"
+title = "F5: Mark reviewed keeps differing categories in a group"
+path = "tests/acceptance/test_f05_review_groups.py"
+enabled = false
+increment = 2
+milestone = "M4"
+task = "T035"
+
+[[test]]
+id = "AT-087"
+title = "F5: groups are made by merchant name, with refunds subtracted from the total"
+path = "tests/acceptance/test_f05_review_groups.py"
+enabled = false
+increment = 2
+milestone = "M4"
+task = "T035"
+
+[[test]]
+id = "AT-088"
+title = "F5: a page counts cards and never splits a group"
+path = "tests/acceptance/test_f05_review_groups.py"
+enabled = false
+increment = 2
+milestone = "M4"
+task = "T035"
+
+[[test]]
+id = "AT-089"
+title = "F5: Undo puts the whole group back"
+path = "tests/acceptance/test_f05_review_groups.py"
+enabled = false
+increment = 2
+milestone = "M4"
+task = "T036"
