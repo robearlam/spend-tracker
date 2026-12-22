@@ -74,12 +74,14 @@
     </div>
   </div>
 
-  <div class="flex shrink-0 items-center gap-3 border-t border-ui-border bg-ui-surface px-6 py-4">
+  <div class="flex shrink-0 flex-wrap items-center gap-2 border-t border-ui-border bg-ui-surface px-4 py-4 md:gap-3 md:px-6">
     {% set delete_url = "/transactions/" ~ view.id ~ "/delete?next=" ~ (next_url | urlencode) %}
     <a href="{{ delete_url }}" hx-get="{{ delete_url }}" hx-target="#dialog" hx-swap="innerHTML" data-dialog-open data-testid="transaction-delete"
-       class="btn mr-auto h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold text-ui-danger md:h-10 md:min-h-10">Delete</a>
-    <a href="{{ next_url }}"{% if in_drawer %} data-drawer-close{% endif %} class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10">Cancel</a>
-    <button type="submit" class="btn btn-primary h-11 min-h-11 px-5 font-semibold md:h-10 md:min-h-10">Save</button>
+       class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-4 font-semibold text-ui-danger md:h-10 md:min-h-10 md:px-5">Delete</a>
+    <button type="submit" form="hide-form" data-testid="transaction-hide"
+            class="btn mr-auto h-11 min-h-11 border-ui-border-strong bg-ui-surface px-4 font-semibold md:h-10 md:min-h-10 md:px-5">Hide</button>
+    <a href="{{ next_url }}"{% if in_drawer %} data-drawer-close{% endif %} class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-4 font-semibold md:h-10 md:min-h-10 md:px-5">Cancel</a>
+    <button type="submit" class="btn btn-primary h-11 min-h-11 px-4 font-semibold md:h-10 md:min-h-10 md:px-5">Save</button>
   </div>
 
   {% if form.rename %}
@@ -100,4 +102,9 @@
   </div>
   {% endcall %}
   {% endif %}
+</form>
+{#- Hide posts nothing that was typed: its own form, which the footer button joins by id. #}
+<form id="hide-form" method="post" action="/transactions/{{ view.id }}/hide" class="hidden">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="next" value="{{ next_url }}">
 </form>

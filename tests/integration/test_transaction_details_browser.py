@@ -43,6 +43,42 @@ def _record_problems(page: Page) -> list[str]:
     return problems
 
 
+def test_on_a_phone_the_four_footer_buttons_fit_and_hide_removes_the_row(
+    page: Page, live_app: FastAPI, tmp_path: Path
+) -> None:
+    _seed(live_app, tmp_path)
+    problems = _record_problems(page)
+    page.set_viewport_size({"width": 390, "height": 844})
+    log_in_existing(page)
+    page.goto("/transactions")
+    rows = page.get_by_test_id("tx-row")
+    expect(rows).to_have_count(2)
+
+    page.get_by_role("link", name="Edit transaction").first.click()
+    drawer = page.get_by_role("dialog", name="Edit transaction")
+    footer = [
+        drawer.get_by_test_id("transaction-delete"),
+        drawer.get_by_test_id("transaction-hide"),
+        drawer.get_by_role("link", name="Cancel"),
+        drawer.get_by_role("button", name="Save"),
+    ]
+    tops = set()
+    for control in footer:
+        expect(control).to_be_in_viewport(ratio=1)
+        box = control.bounding_box()
+        assert box is not None
+        assert box["x"] >= 0
+        assert box["x"] + box["width"] <= 390
+        tops.add(box["y"])
+    assert len(tops) == 1  # one row, nothing wrapped
+
+    footer[1].click()
+
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(rows).to_have_count(1)
+    assert problems == []
+
+
 def test_escape_closes_the_drawer_and_returns_focus_to_the_row_control(
     page: Page, live_app: FastAPI, tmp_path: Path
 ) -> None:

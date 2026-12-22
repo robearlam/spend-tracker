@@ -9,6 +9,7 @@ from sqlalchemy import ColumnElement, CursorResult, and_, case, func, or_, selec
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from spend_tracker.db.models import Category, Transaction
+from spend_tracker.db.repositories.visibility import VISIBLE
 from spend_tracker.domain.categorisation import normalise_text
 from spend_tracker.domain.export import ExportTransaction
 from spend_tracker.domain.transaction_type import TransactionType
@@ -52,7 +53,7 @@ def _contains(column: InstrumentedAttribute[str], text: str) -> ColumnElement[bo
 
 
 def _conditions(filters: TransactionFilters) -> list[ColumnElement[bool]]:
-    conditions: list[ColumnElement[bool]] = []
+    conditions: list[ColumnElement[bool]] = [VISIBLE]
     if filters.date_range is not None:
         first, after = filters.date_range
         conditions.append(and_(Transaction.date >= first, Transaction.date < after))
@@ -72,7 +73,9 @@ def _conditions(filters: TransactionFilters) -> list[ColumnElement[bool]]:
 
 def month_range(session: Session) -> tuple[dt.date, dt.date] | None:
     """The earliest and latest transaction dates, or None when there are no transactions."""
-    row = session.execute(select(func.min(Transaction.date), func.max(Transaction.date))).one()
+    row = session.execute(
+        select(func.min(Transaction.date), func.max(Transaction.date)).where(VISIBLE)
+    ).one()
     if row[0] is None or row[1] is None:
         return None
     return row[0], row[1]
@@ -211,8 +214,22 @@ def move_category(session: Session, from_id: int, to_id: int) -> int:
 
 
 def get_transaction(session: Session, transaction_id: int) -> Transaction | None:
-    """The transaction with this id (any type), or None."""
-    return session.get(Transaction, transaction_id)
+    """The visible transaction with this id (any type), or None."""
+    return session.scalars(
+        select(Transaction).where(Transaction.id == transaction_id, VISIBLE)
+    ).first()
+
+
+def hide_transactions(session: Session, ids: list[int]) -> int:
+    """Hide those of these transactions that are visible; how many. Does not commit."""
+    hidden = 0
+    for start in range(0, len(ids), _UPDATE_CHUNK):
+        chunk = ids[start : start + _UPDATE_CHUNK]
+        result = session.execute(
+            update(Transaction).where(Transaction.id.in_(chunk), VISIBLE).values(hidden=True)
+        )
+        hidden += int(cast("CursorResult[Any]", result).rowcount)
+    return hidden
 
 
 def delete_transaction(session: Session, transaction: Transaction) -> None:
@@ -224,7 +241,7 @@ def newest_editable_id(session: Session) -> int | None:
     """The id of the newest transaction that has a category to pick (not a repayment), or None."""
     return session.scalar(
         select(Transaction.id)
-        .where(Transaction.type != TransactionType.REPAYMENT)
+        .where(Transaction.type != TransactionType.REPAYMENT, VISIBLE)
         .order_by(Transaction.date.desc(), Transaction.id.desc())
         .limit(1)
     )
@@ -284,6 +301,7 @@ def export_records(session: Session, chunk_size: int) -> Iterator[ExportTransact
             Transaction.import_batch_id,
         )
         .join(Category, Category.id == Transaction.category_id)
+        .where(VISIBLE)
         .order_by(Transaction.date, Transaction.id)
         .execution_options(yield_per=chunk_size)
     )
@@ -323,6 +341,7 @@ def spend_by_month_for_batch(session: Session, batch_id: int) -> list[tuple[str,
         .where(
             Transaction.import_batch_id == batch_id,
             Transaction.type.in_([TransactionType.PURCHASE, TransactionType.REFUND]),
+            VISIBLE,
         )
         .group_by(month)
         .order_by(month)
@@ -336,6 +355,7 @@ def repayments_for_batch(session: Session, batch_id: int) -> int:
         select(func.sum(Transaction.amount_minor)).where(
             Transaction.import_batch_id == batch_id,
             Transaction.type == TransactionType.REPAYMENT,
+            VISIBLE,
         )
     )
     return int(total or 0)

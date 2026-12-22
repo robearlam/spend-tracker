@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from spend_tracker.db.models import Account, Transaction
+from spend_tracker.db.repositories.visibility import VISIBLE
 from spend_tracker.domain.currencies import DATE_FORMATS, default_date_format, is_currency
 from spend_tracker.domain.errors import InvalidAccountDetailsError
 
@@ -29,7 +30,7 @@ def get_settings(session: Session) -> SettingsView:
     """The account's display preferences and a summary of the stored transactions."""
     account = session.scalars(select(Account).limit(1)).one()
     count, first, last = session.execute(
-        select(func.count(), func.min(Transaction.date), func.max(Transaction.date))
+        select(func.count(), func.min(Transaction.date), func.max(Transaction.date)).where(VISIBLE)
     ).one()
     return SettingsView(
         username=account.username,

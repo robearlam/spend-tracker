@@ -18,6 +18,8 @@ All notable changes to Spend Tracker are listed here. The format follows
 - Checks that flag unusual payments.
 - Rule-based saving insights.
 - Monthly budgets for categories.
+- Hide a transaction from the edit drawer: it is left out of lists, totals, checks and exports, and
+  importing its statement again does not bring it back.
 - Request hardening: size limits, safer account set-up and caching rules.
 - A version bump script and a manual release workflow.
 - A one-command Proxmox installer (LXC container) with `update` and automatic fallback to the

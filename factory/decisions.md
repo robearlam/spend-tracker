@@ -740,3 +740,18 @@
 
 - T039 (RUN-2026-12-22-T039-QA): Correctness finding 1 (an update cut off by power loss or a kill can leave the new version running, and the next update then restores the older database) is accepted, not sent back to Build — ADR-010 step 2 requires an interrupted update to be restored first and the plan lists this under Risks; keeping a copy of the live database before the restore is suggested as a follow-up
 - T039 (RUN-2026-12-22-T039-QA): Correctness finding 2 (an interruption or error during the service stop leaves the app stopped with no restore) is accepted, not sent back to Build — the task, the plan and ADR-010 all say the restore trap is armed after the service stops, and nothing has been changed at that point so no data is at risk; arming it before the stop is suggested as a follow-up
+
+## T040 Plan (RUN-2026-12-23-T040-PLAN)
+
+- T040 (RUN-2026-12-23-T040-PLAN): The drawer's Hide is its own form placed after the edit form (no nested forms); the footer button joins it with the form attribute — it posts only csrf_token and next, so unsaved typing is discarded, and it needs no JavaScript
+- T040 (RUN-2026-12-23-T040-PLAN): Hide is a plain form post with no HTMX attributes, answered 303 to next — the same behaviour as the Delete question, which is where the task says Hide returns
+- T040 (RUN-2026-12-23-T040-PLAN): Footer order is Delete, Hide on the left and Cancel, Save on the right; Hide uses the neutral secondary style, with tighter padding and gap on phones — Hide is reversible so it is not styled as destructive, and four buttons must fit 390 px
+- T040 (RUN-2026-12-23-T040-PLAN): flagged_pairs, flags_for and the other flag-table statements stay unchanged — ADR-011 lists neither; they only avoid duplicate flags or read flags of ids already chosen by a visible query
+
+## T040 Build (RUN-2026-12-23-T040-BUILD)
+
+- T040 (RUN-2026-12-23-T040-BUILD): Removed the now-unused pytest import from tests/acceptance/test_f06_hidden_not_counted.py along with its ten skip decorators — all of the file's tests are T040's, so lint fails on the import; no assertion, input or expected text changed
+
+## T040 QA (RUN-2026-12-23-T040-QA)
+
+- T040 (RUN-2026-12-23-T040-QA): Correctness finding 2 (with its flagged rows hidden, an import's done page says Nothing unusual and that every payment was recognised) is accepted, not sent back to Build — ADR-011 lists batch_code_counts and batch_flagged_total as visible only and requires hidden rows to read like deleted ones, which give the same card today; softer wording is suggested as a follow-up

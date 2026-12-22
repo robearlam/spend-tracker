@@ -11,6 +11,7 @@ from sqlalchemy import ColumnElement, and_, case, func, select
 from sqlalchemy.orm import Session
 
 from spend_tracker.db.models import Transaction
+from spend_tracker.db.repositories.visibility import VISIBLE
 from spend_tracker.domain.transaction_type import TransactionType
 
 _SPENDING = (TransactionType.PURCHASE, TransactionType.REFUND)
@@ -32,7 +33,7 @@ def spend_by_month_and_category(
     month = func.strftime("%Y-%m", Transaction.date)
     rows = session.execute(
         select(month, Transaction.category_id, func.sum(_SPEND), func.count(Transaction.id))
-        .where(_in_range(first, after), Transaction.type.in_(_SPENDING))
+        .where(_in_range(first, after), Transaction.type.in_(_SPENDING), VISIBLE)
         .group_by(month, Transaction.category_id)
     )
     return [(str(row[0]), int(row[1]), int(row[2]), int(row[3])) for row in rows]
@@ -48,7 +49,7 @@ def top_merchants(
     spend = func.sum(_SPEND)
     rows = session.execute(
         select(Transaction.merchant, spend, func.count(Transaction.id))
-        .where(_in_range(first, after), Transaction.type.in_(_SPENDING))
+        .where(_in_range(first, after), Transaction.type.in_(_SPENDING), VISIBLE)
         .group_by(Transaction.merchant)
         .having(spend > 0)
         .order_by(spend.desc(), Transaction.merchant)
@@ -63,6 +64,6 @@ def month_counts(session: Session, first: dt.date, after: dt.date) -> tuple[int,
         func.sum(case((Transaction.type == TransactionType.REPAYMENT, 1), else_=0)), 0
     )
     row = session.execute(
-        select(func.count(Transaction.id), repayments).where(_in_range(first, after))
+        select(func.count(Transaction.id), repayments).where(_in_range(first, after), VISIBLE)
     ).one()
     return int(row[0]), int(row[1])

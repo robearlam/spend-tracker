@@ -28,13 +28,7 @@ def _upgrade_to(engine: Engine, revision: str) -> None:
         command.upgrade(config, revision)
 
 
-def test_an_older_database_is_upgraded_and_keeps_its_transactions(
-    tmp_path: Path, app_factory: AppFactory
-) -> None:
-    data_dir = tmp_path / "data"
-    data_dir.mkdir()
-    engine = make_engine(Settings(data_dir=data_dir).database_path)
-    _upgrade_to(engine, OLD_REVISION)
+def _insert_one_transaction(engine: Engine) -> None:
     with engine.begin() as connection:
         connection.execute(
             text(
@@ -57,6 +51,35 @@ def test_an_older_database_is_upgraded_and_keeps_its_transactions(
                 " 'X', 1, 0, 'none', 0, 1"
             )
         )
+
+
+def test_transactions_stored_before_hiding_existed_are_not_hidden(
+    tmp_path: Path, app_factory: AppFactory
+) -> None:
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    engine = make_engine(Settings(data_dir=data_dir).database_path)
+    _upgrade_to(engine, "0010")
+    _insert_one_transaction(engine)
+    engine.dispose()
+
+    app_factory()
+
+    engine = make_engine(Settings(data_dir=data_dir).database_path)
+    with engine.connect() as connection:
+        hidden = connection.execute(text('SELECT hidden FROM "transaction"')).scalars().all()
+    assert hidden == [0]
+    engine.dispose()
+
+
+def test_an_older_database_is_upgraded_and_keeps_its_transactions(
+    tmp_path: Path, app_factory: AppFactory
+) -> None:
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    engine = make_engine(Settings(data_dir=data_dir).database_path)
+    _upgrade_to(engine, OLD_REVISION)
+    _insert_one_transaction(engine)
     assert "budget" not in inspect(engine).get_table_names()
     engine.dispose()
 

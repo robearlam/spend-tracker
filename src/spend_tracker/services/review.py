@@ -14,8 +14,9 @@ from typing import ClassVar
 
 from sqlalchemy.orm import Session
 
-from spend_tracker.db.models import Category, Transaction
+from spend_tracker.db.models import Category
 from spend_tracker.db.repositories import flags as queries
+from spend_tracker.db.repositories import transactions as transaction_queries
 from spend_tracker.domain.anomalies import (
     REASON_ORDER,
     UNCATEGORISED_KEPT,
@@ -642,7 +643,7 @@ def undo_reviewed(session: Session, transaction_id: int) -> None:
     """Take a transaction back out of "reviewed". Its category and any rule stay as they are.
 
     One commit. ``TransactionNotFoundError`` for an unknown id or one that is not reviewed."""
-    found = session.get(Transaction, transaction_id)
+    found = transaction_queries.get_transaction(session, transaction_id)
     if found is None or not found.reviewed:
         raise TransactionNotFoundError
     found.reviewed = False

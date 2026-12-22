@@ -17,6 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Session
 
 from spend_tracker.db.models import Category, Flag, Transaction
+from spend_tracker.db.repositories.visibility import VISIBLE
 from spend_tracker.domain.anomalies import UNCATEGORISED_KEPT, FlagReason
 from spend_tracker.domain.categorisation import CategorisedBy
 from spend_tracker.domain.transaction_type import TransactionType
@@ -61,6 +62,7 @@ def uncategorised_ids(session: Session, batch_id: int) -> list[int]:
                 Transaction.categorised_by == str(CategorisedBy.NONE),
                 Transaction.type.in_(_FLAGGABLE),
                 ~already.exists(),
+                VISIBLE,
             )
             .order_by(Transaction.id)
         )
@@ -80,8 +82,8 @@ class BatchPurchase:
 
 
 def earliest_transaction_date(session: Session) -> dt.date | None:
-    """The earliest date of any transaction in the database."""
-    return session.scalar(select(func.min(Transaction.date)))
+    """The earliest date of any visible transaction in the database."""
+    return session.scalar(select(func.min(Transaction.date)).where(VISIBLE))
 
 
 def batch_purchases(session: Session, batch_id: int) -> list[BatchPurchase]:
@@ -99,6 +101,7 @@ def batch_purchases(session: Session, batch_id: int) -> list[BatchPurchase]:
         .where(
             Transaction.import_batch_id == batch_id,
             Transaction.type == str(TransactionType.PURCHASE),
+            VISIBLE,
         )
         .order_by(Transaction.date, Transaction.id)
     )
@@ -119,6 +122,7 @@ def category_purchase_history(
             Transaction.type == str(TransactionType.PURCHASE),
             Transaction.date >= start,
             Transaction.date <= end,
+            VISIBLE,
         )
         .order_by(Transaction.category_id, Transaction.date)
     )
@@ -136,10 +140,11 @@ def first_positions(
         Transaction.import_batch_id == batch_id,
         Transaction.type == str(TransactionType.PURCHASE),
         Transaction.amount_minor > min_amount_minor,
+        VISIBLE,
     )
     first_day = (
         select(Transaction.merchant, func.min(Transaction.date).label("first_date"))
-        .where(Transaction.merchant.in_(merchants))
+        .where(Transaction.merchant.in_(merchants), VISIBLE)
         .group_by(Transaction.merchant)
         .subquery()
     )
@@ -150,6 +155,7 @@ def first_positions(
             (first_day.c.merchant == Transaction.merchant)
             & (first_day.c.first_date == Transaction.date),
         )
+        .where(VISIBLE)
         .group_by(Transaction.merchant, Transaction.date)
     )
     return {merchant: (day, id_) for merchant, day, id_ in rows}
@@ -163,12 +169,14 @@ def merchant_purchase_history(
     merchants = select(Transaction.merchant).where(
         Transaction.import_batch_id == batch_id,
         Transaction.type == str(TransactionType.PURCHASE),
+        VISIBLE,
     )
     rows = session.execute(
         select(Transaction.merchant, Transaction.date, Transaction.id, Transaction.amount_minor)
         .where(
             Transaction.merchant.in_(merchants),
             Transaction.type == str(TransactionType.PURCHASE),
+            VISIBLE,
         )
         .order_by(Transaction.merchant, Transaction.date, Transaction.id)
     )
@@ -236,7 +244,7 @@ def unreview(session: Session, ids: list[int]) -> int:
     One statement. Does not commit."""
     result = session.execute(
         update(Transaction)
-        .where(Transaction.id.in_(ids), Transaction.reviewed.is_(True))
+        .where(Transaction.id.in_(ids), Transaction.reviewed.is_(True), VISIBLE)
         .values(reviewed=False)
     )
     return int(cast("CursorResult[Any]", result).rowcount)
@@ -248,9 +256,13 @@ def delete_for_transaction(session: Session, transaction_id: int) -> int:
     return int(cast("CursorResult[Any]", result).rowcount)
 
 
-def _is_open() -> tuple[ColumnElement[bool], ColumnElement[bool]]:
-    """The conditions of an "open" transaction: flagged and not reviewed."""
-    return (Transaction.reviewed.is_(False), Transaction.id.in_(select(Flag.transaction_id)))
+def _is_open() -> tuple[ColumnElement[bool], ColumnElement[bool], ColumnElement[bool]]:
+    """The conditions of an "open" transaction: visible, flagged and not reviewed."""
+    return (
+        VISIBLE,
+        Transaction.reviewed.is_(False),
+        Transaction.id.in_(select(Flag.transaction_id)),
+    )
 
 
 def open_card_count(session: Session) -> int:
@@ -312,7 +324,7 @@ def unreviewed_count(session: Session) -> int:
         session.scalar(
             select(func.count(func.distinct(Flag.transaction_id)))
             .join(Transaction, Transaction.id == Flag.transaction_id)
-            .where(Transaction.reviewed.is_(False))
+            .where(Transaction.reviewed.is_(False), VISIBLE)
         )
         or 0
     )
@@ -342,6 +354,7 @@ def flagged_transaction(
             Transaction.id == transaction_id,
             Transaction.reviewed.is_(reviewed),
             Transaction.id.in_(select(Flag.transaction_id)),
+            VISIBLE,
         )
     ).first()
 
@@ -363,7 +376,7 @@ def batch_code_counts(session: Session, batch_id: int) -> list[tuple[str, int]]:
     rows = session.execute(
         select(Flag.code, func.count())
         .join(Transaction, Transaction.id == Flag.transaction_id)
-        .where(Transaction.import_batch_id == batch_id)
+        .where(Transaction.import_batch_id == batch_id, VISIBLE)
         .group_by(Flag.code)
     )
     return [(code, count) for code, count in rows]
@@ -375,7 +388,11 @@ def batch_flagged_total(session: Session, batch_id: int) -> int:
         session.scalar(
             select(func.count(func.distinct(Flag.transaction_id)))
             .join(Transaction, Transaction.id == Flag.transaction_id)
-            .where(Transaction.import_batch_id == batch_id, Flag.code != UNCATEGORISED_KEPT)
+            .where(
+                Transaction.import_batch_id == batch_id,
+                Flag.code != UNCATEGORISED_KEPT,
+                VISIBLE,
+            )
         )
         or 0
     )
