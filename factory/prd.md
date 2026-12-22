@@ -305,16 +305,16 @@ Recommendations need history: with less than 3 months of data, the page says `Im
 
 Spend Tracker is versioned with Semantic Versioning (`MAJOR.MINOR.PATCH`) and every release is a GitHub Release on `robearlam/spend-tracker`, so users always know which version is running and can upgrade to a newer one.
 
-- (assumed) The version lives in one place (`pyproject.toml`) and the app reads it from there. Before the first release it is `0.1.0`.
-- Releases are created manually and only manually: the maintainer iterates on features without releasing, then runs a **manually triggered GitHub Actions workflow** (`workflow_dispatch`, "Release") from the GitHub Actions page, choosing a bump of `major`, `minor` or `patch`. The workflow runs the tests (and stops if they fail); computes the new version from the current one in `pyproject.toml`; commits the bump to `main`; tags `vX.Y.Z`; builds the Docker image for `linux/amd64` and pushes it to GitHub Container Registry as `ghcr.io/robearlam/spend-tracker:X.Y.Z` and `:latest`; and creates a GitHub Release `vX.Y.Z` with release notes generated from the commits since the previous tag, plus the source tarball.
+- The version lives in one place: the newest release tag (`vX.Y.Z`). The app reads it from its installed package, which is built with that version. Before the first release it counts as `0.1.0`. (Changed 2026-12-22: it was a line in `pyproject.toml`, which meant a release had to commit to `main`, and the protected `main` refused that commit.)
+- Releases are created manually and only manually: the maintainer iterates on features without releasing, then runs a **manually triggered GitHub Actions workflow** (`workflow_dispatch`, "Release") from the GitHub Actions page, choosing a bump of `major`, `minor` or `patch`. The workflow runs the tests (and stops if they fail); computes the new version from the newest release tag; builds the Docker image for `linux/amd64` with that version and pushes it to GitHub Container Registry as `ghcr.io/robearlam/spend-tracker:X.Y.Z` and `:latest`; tags the commit `vX.Y.Z`; and creates a GitHub Release `vX.Y.Z` with release notes generated from the commits since the previous tag, plus the source tarball.
 - (assumed) `CHANGELOG.md` is kept, and a `RELEASING.md` explains when to bump MAJOR (breaking change, e.g. a data migration that can't be undone or changed configuration), MINOR (new feature) or PATCH (fix).
 - The running version is shown in the app's footer and on the Settings page.
 - `docker-compose.yml` can use `ghcr.io/robearlam/spend-tracker:${SPEND_TRACKER_VERSION:-latest}`. Upgrade = `docker compose pull && docker compose up -d`. Database migrations run automatically on start-up; data is kept.
 
 **How you'd know it works:**
-- Example: `pyproject.toml` has `version = "1.2.0"`; run the Release workflow with `minor` → `pyproject.toml` on `main` says `1.3.0`, tag `v1.3.0` exists, a GitHub Release `v1.3.0` exists with release notes, and `ghcr.io/robearlam/spend-tracker:1.3.0` can be pulled.
+- Example: the newest release tag is `v1.2.0`; run the Release workflow with `minor` → tag `v1.3.0` exists on the released commit, `main` has no new commit, a GitHub Release `v1.3.0` exists with release notes, and `ghcr.io/robearlam/spend-tracker:1.3.0` can be pulled.
 - Example: from `1.3.0`, `patch` → `1.3.1`; `major` → `2.0.0`.
-- Example: run the Release workflow while a test fails → workflow fails; no version bump, tag, release or image.
+- Example: run the Release workflow while a test fails → workflow fails; no tag, release or image.
 - Example: pushing commits to `main` without running the workflow → no release and no new version.
 - Example: app running 1.2.0 → footer shows `Spend Tracker v1.2.0`.
 - Example: Docker install on 1.2.0 with data; 1.3.0 published; `docker compose pull && docker compose up -d` → footer shows `v1.3.0`, all transactions still present.

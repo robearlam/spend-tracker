@@ -10,6 +10,10 @@ ENV UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never \
     UV_PROJECT_ENVIRONMENT=/app/.venv
 WORKDIR /app
+# The version comes from git tags, and the build context has no git history, so the release
+# workflow passes it in. A local build is 0.0.0.
+ARG APP_VERSION=0.0.0
+ENV SETUPTOOLS_SCM_PRETEND_VERSION=$APP_VERSION
 COPY pyproject.toml uv.lock README.md .python-version package.json package-lock.json ./
 COPY src ./src
 COPY frontend ./frontend

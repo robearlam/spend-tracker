@@ -1,4 +1,4 @@
-"""The installed package version, the only source being ``pyproject.toml``."""
+"""The installed package version. It is set from the git tags when the package is built."""
 
 from importlib.metadata import PackageNotFoundError, version
 

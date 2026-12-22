@@ -1,6 +1,6 @@
 [project]
 name = "spend-tracker"
-version = "0.1.0"
+dynamic = ["version"]
 description = "A free, self-hostable, single-user web app for tracking credit card spending."
 readme = "README.md"
 license = { text = "MIT" }
@@ -21,8 +21,29 @@ dependencies = [
 spend-tracker = "spend_tracker.cli:main"
 
 [build-system]
-requires = ["uv_build>=0.13.10,<0.14"]
-build-backend = "uv_build"
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+# The version comes from git tags (vX.Y.Z); nothing in the repository states it. An image
+# build has no git history, so the Dockerfile passes the version in (see RELEASING.md).
+[tool.hatch.version]
+source = "vcs"
+
+[tool.hatch.version.raw-options]
+fallback_version = "0.0.0"
+git_describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--match", "v[0-9]*.[0-9]*.[0-9]*"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/spend_tracker"]
+# Built by scripts/build_assets.py and git-ignored, so they must be named to be packaged.
+artifacts = [
+    "src/spend_tracker/web/static/css/",
+    "src/spend_tracker/web/static/vendor/",
+]
+
+# Reinstall the project when the commit or the tags change, so the installed version is current.
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
 
 [dependency-groups]
 dev = [

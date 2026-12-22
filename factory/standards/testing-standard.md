@@ -60,7 +60,7 @@ Decision: ADR-003. Run everything through `factory/validate test` (and `screens`
 ## Docker and release tests
 
 - Feature 9 tests: `@pytest.mark.docker`, skipped unless `SPEND_TRACKER_DOCKER_TESTS=1` (CI sets it; required there). They use `docker compose -p st-test` with a throwaway volume and always `down -v` in teardown.
-- Feature 10 tests: `scripts/bump_version.py` logic, footer/settings version from package metadata, and a structural check of `.github/workflows/release.yml` (only `workflow_dispatch`, `bump` choice input, release job `needs` the test job).
+- Feature 10 tests: `scripts/bump_version.py` logic (including the next version from release tags, in a temporary git repository), footer/settings version from package metadata, and a structural check of `.github/workflows/release.yml` (only `workflow_dispatch`, `bump` choice input, release job `needs` the test job, and no commit or branch push: only the tag).
 
 ## Screens (`factory/validate screens`)
 

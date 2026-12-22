@@ -117,6 +117,8 @@ git pull
 docker compose up -d --build
 ```
 
+A local build shows `v0.0.0`: release numbers belong to the published images.
+
 To stay on one release, set `SPEND_TRACKER_VERSION` in `.env` or your shell to a release number
 without the `v`, for example `SPEND_TRACKER_VERSION=1.3.0`. The default, `latest`, follows the
 newest release.

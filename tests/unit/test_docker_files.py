@@ -115,6 +115,17 @@ def test_dockerfile_pins_uv_and_derives_site_packages() -> None:
             assert "python3.12" not in i.args
 
 
+def test_dockerfile_takes_the_version_as_a_build_argument() -> None:
+    """The build context has no git history, so the tag-derived version is passed in."""
+    builder = _stages(_text("Dockerfile"))[0]
+    names = [i.name for i in builder]
+    args = [i.args for i in _named(builder, "ARG")]
+    assert "APP_VERSION=0.0.0" in args
+    envs = [i.args for i in _named(builder, "ENV")]
+    assert any("SETUPTOOLS_SCM_PRETEND_VERSION=$APP_VERSION" in env for env in envs)
+    assert names.index("ARG") < next(n for n, i in enumerate(builder) if "uv sync" in i.args)
+
+
 def test_dockerfile_documents_how_to_pin_by_digest() -> None:
     dockerfile = _text("Dockerfile")
     assert "docker buildx imagetools inspect python:3.12-slim" in dockerfile
