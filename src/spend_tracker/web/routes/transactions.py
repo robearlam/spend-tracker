@@ -1,5 +1,5 @@
 """The transactions list (one month at a time, with search, filters and paging) and the edit,
-revert and delete routes."""
+revert, hide and delete routes."""
 
 from dataclasses import dataclass, field, replace
 from typing import Annotated
@@ -13,7 +13,7 @@ from spend_tracker.domain.errors import (
     SpendTrackerError,
     TransactionNotFoundError,
 )
-from spend_tracker.services import imports, transactions
+from spend_tracker.services import hidden, imports, transactions
 from spend_tracker.services.session import Session
 from spend_tracker.web.dependencies import SessionDep
 from spend_tracker.web.redirects import same_site_path
@@ -298,6 +298,23 @@ def revert(
 ) -> Response:
     try:
         transactions.revert_edit(session, transaction_id)
+    except TransactionNotFoundError as error:
+        raise HTTPException(status_code=404) from error
+    return _leave(request, _safe_next(next_url))
+
+
+# -- hide ---------------------------------------------------------------------------------------
+
+
+@router.post("/transactions/{transaction_id:int}/hide", response_model=None)
+def hide_save(
+    request: Request,
+    session: SessionDep,
+    transaction_id: int,
+    next_url: Annotated[str, Form(alias="next")] = "",
+) -> Response:
+    try:
+        hidden.hide(session, [transaction_id])
     except TransactionNotFoundError as error:
         raise HTTPException(status_code=404) from error
     return _leave(request, _safe_next(next_url))

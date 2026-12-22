@@ -8,6 +8,7 @@ from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from spend_tracker.db.models import Transaction
+from spend_tracker.db.repositories.visibility import VISIBLE
 from spend_tracker.domain.transaction_type import TransactionType
 
 
@@ -48,6 +49,7 @@ def merchant_spend_by_month(
         .where(
             and_(Transaction.date >= first, Transaction.date < after),
             Transaction.type.in_((TransactionType.PURCHASE, TransactionType.REFUND)),
+            VISIBLE,
         )
         .group_by(month, Transaction.merchant)
     )
@@ -69,6 +71,7 @@ def month_spending(session: Session, first: dt.date, after: dt.date) -> list[Spe
         .where(
             and_(Transaction.date >= first, Transaction.date < after),
             Transaction.type.in_((TransactionType.PURCHASE, TransactionType.REFUND)),
+            VISIBLE,
         )
         .order_by(Transaction.date, Transaction.id)
     )
@@ -106,6 +109,7 @@ def recurring_candidate_charges(
         .where(
             and_(Transaction.date >= selected_first, Transaction.date < after),
             Transaction.type == TransactionType.PURCHASE,
+            VISIBLE,
         )
         .distinct()
     )
@@ -122,6 +126,7 @@ def recurring_candidate_charges(
             and_(Transaction.date >= first, Transaction.date < after),
             Transaction.type == TransactionType.PURCHASE,
             Transaction.merchant.in_(billed_in_month),
+            VISIBLE,
         )
         .order_by(Transaction.date, Transaction.id)
     )
@@ -148,6 +153,7 @@ def first_purchase_dates(
         .where(
             and_(Transaction.date >= selected_first, Transaction.date < after),
             Transaction.type == TransactionType.PURCHASE,
+            VISIBLE,
         )
         .distinct()
     )
@@ -157,6 +163,7 @@ def first_purchase_dates(
             Transaction.date < after,
             Transaction.type == TransactionType.PURCHASE,
             Transaction.merchant.in_(billed_in_month),
+            VISIBLE,
         )
         .group_by(Transaction.merchant)
     )
@@ -166,7 +173,9 @@ def first_purchase_dates(
 def months_with_data_until(session: Session, after: dt.date) -> int:
     """How many distinct calendar months before ``after`` (exclusive) hold a transaction."""
     month = func.strftime("%Y-%m", Transaction.date)
-    count = session.scalar(select(func.count(func.distinct(month))).where(Transaction.date < after))
+    count = session.scalar(
+        select(func.count(func.distinct(month))).where(Transaction.date < after, VISIBLE)
+    )
     return int(count or 0)
 
 
@@ -199,6 +208,7 @@ def fee_candidates(
             and_(Transaction.date >= first, Transaction.date < after),
             Transaction.type.in_((TransactionType.PURCHASE, TransactionType.REFUND)),
             or_(*matches),
+            VISIBLE,
         )
         .order_by(Transaction.date, Transaction.id)
     )

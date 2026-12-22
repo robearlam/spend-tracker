@@ -59,6 +59,14 @@ def test_import_tables_have_their_keys_and_indexes(tmp_path: Path) -> None:
     engine.dispose()
 
 
+def test_transaction_hidden_is_not_nullable(tmp_path: Path) -> None:
+    engine = make_engine(tmp_path / "test.db")
+    upgrade_head(engine)
+    columns = {c["name"]: c["nullable"] for c in inspect(engine).get_columns("transaction")}
+    assert columns["hidden"] is False
+    engine.dispose()
+
+
 def test_statement_layout_has_a_unique_signature_and_nullable_overrides(tmp_path: Path) -> None:
     engine = make_engine(tmp_path / "test.db")
     upgrade_head(engine)

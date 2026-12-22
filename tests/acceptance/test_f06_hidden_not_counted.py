@@ -2,8 +2,6 @@
 
 from pathlib import Path
 
-import pytest
-
 from tests.support import statements
 from tests.support.builders import Builders, Row
 from tests.support.site import Site, TxRow
@@ -23,7 +21,6 @@ def _import_layout_a(site: Site, directory: Path) -> Path:
     return path
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f08_hide_from_the_edit_drawer_takes_it_off_the_list(
     site: Site, builders: Builders
 ) -> None:
@@ -43,7 +40,6 @@ def test_f08_hide_from_the_edit_drawer_takes_it_off_the_list(
     assert [row.description for row in site.transactions("2026-11")] == ["NETFLIX.COM"]
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_the_list_and_dashboard_leave_a_hidden_transaction_out(
     site: Site, tmp_path: Path
 ) -> None:
@@ -63,7 +59,6 @@ def test_f06_the_list_and_dashboard_leave_a_hidden_transaction_out(
     assert not any("WINE CELLARS" in name for name in dashboard.top_merchants)
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_importing_again_lists_a_hidden_transaction_as_a_duplicate(
     site: Site, tmp_path: Path
 ) -> None:
@@ -81,7 +76,6 @@ def test_f06_importing_again_lists_a_hidden_transaction_as_a_duplicate(
     assert WINE not in [row.description for row in site.transactions()]
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_the_dashboard_opens_on_the_latest_month_with_a_visible_transaction(
     site: Site, builders: Builders
 ) -> None:
@@ -104,7 +98,6 @@ def test_f06_the_dashboard_opens_on_the_latest_month_with_a_visible_transaction(
     assert "October 2026" in dashboard.text
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_a_hidden_recurring_payment_leaves_insights(site: Site, builders: Builders) -> None:
     """PRD 004: `NETFLIX.COM` $16.99 monthly for 4 months, hide all 4 -> it is not in the
     subscriptions list on Insights."""
@@ -124,7 +117,6 @@ def test_f06_a_hidden_recurring_payment_leaves_insights(site: Site, builders: Bu
     assert "SPOTIFY" in text
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_the_csv_export_leaves_a_hidden_transaction_out(site: Site, tmp_path: Path) -> None:
     """PRD 004: hide the $55.35 purchase, export the CSV -> that purchase is not in the file."""
     site.start()
@@ -140,7 +132,6 @@ def test_f06_the_csv_export_leaves_a_hidden_transaction_out(site: Site, tmp_path
     assert after.splitlines()[0] == before.splitlines()[0]
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_a_hidden_transaction_stays_hidden_after_a_restart(site: Site, tmp_path: Path) -> None:
     """PRD 004: hide a transaction and restart the app -> it is still hidden, and its old edit
     address answers as if it did not exist."""
@@ -155,7 +146,6 @@ def test_f06_a_hidden_transaction_stays_hidden_after_a_restart(site: Site, tmp_p
     assert restarted.get(f"/transactions/{wine.id}/edit").status_code == 404
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_a_hidden_transaction_stays_part_of_its_import(site: Site, tmp_path: Path) -> None:
     """PRD 004: the import's saved counts don't change, its done page leaves the hidden spend out,
     and deleting it deletes hidden transactions too and counts them in the question."""
@@ -176,7 +166,6 @@ def test_f06_a_hidden_transaction_stays_part_of_its_import(site: Site, tmp_path:
     assert len(site.upload(path).to_import) == 7
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f05_later_checks_ignore_hidden_transactions(site: Site, builders: Builders) -> None:
     """PRD 004: hidden transactions are not in a later import's category median."""
     site.start()
@@ -196,7 +185,6 @@ def test_f05_later_checks_ignore_hidden_transactions(site: Site, builders: Build
     assert "3× your usual groceries spend" in " ".join(item.reasons).lower()  # noqa: RUF001
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f07_budgets_ignore_hidden_transactions(site: Site, builders: Builders) -> None:
     """PRD 004: hidden transactions are not in a budget's spending or in Suggest budgets."""
     site.start()
