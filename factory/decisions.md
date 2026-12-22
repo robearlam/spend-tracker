@@ -694,3 +694,23 @@
 
 - T037 (RUN-2026-12-22-T037-QA): Correctness finding 1 (until a release includes the port change, and whenever SPEND_TRACKER_VERSION pins 0.2.0 or older, the new compose file maps 7736 to an image that listens on 8000) is accepted, not sent back to Build — ADR-007 records the window, PRD 003 says the new image needs the new compose file with no fallback or upgrade instructions, and task criterion 6 allows no other README change. The maintainer should release soon after merge
 - T037 (RUN-2026-12-22-T037-QA): Correctness finding 2 (an existing Docker install that only runs docker compose pull keeps the 8000 mapping and becomes unreachable, and the README does not say to update docker-compose.yml) is accepted, not sent back to Build — PRD 003 makes the port the one allowed breaking change, rules out upgrade instructions and asks only for the CHANGELOG line, which is present. The bump level is the maintainer's choice at release time; RELEASING.md defines MAJOR as covering manual upgrade steps
+
+## T038 Plan (RUN-2026-12-22-T038-PLAN-REV3)
+
+- T038 (RUN-2026-12-22-T038-PLAN-REV3): The installer test release server runs on the container loopback, with a curl shim pointing at it — no host networking is needed and only requests naming robearlam/spend-tracker are redirected
+- T038 (RUN-2026-12-22-T038-PLAN-REV3): Extra container checks (crash restart, settings file permissions, update entrypoint) go in a new test file — the written acceptance tests are not edited
+- T038 (RUN-2026-12-22-T038-PLAN-REV3): Until T039, update_script says updating is not available and changes nothing — the ct template needs the function but rollback belongs to T039
+- T038 (RUN-2026-12-22-T038-PLAN-REV3): Use upstream's existing babybuddy ct and install scripts as the reference in place of the annotated templates, which are not in the supplied copies — upstream's CONTRIBUTING.md puts the templates on its website and tells contributors to use existing scripts as reference; nothing is written from memory or fetched. This is the orchestrator's call, not the maintainer's approval; the maintainer should compare the scripts with the website templates before submitting upstream. Build amends ADR-010 to say so
+- T038 (RUN-2026-12-22-T038-PLAN-REV3): Load the shared functions from community-scripts/core (core/build.func, lxc/install.func) with upstream's bootstrap — upstream has moved them there from misc/
+- T038 (RUN-2026-12-22-T038-PLAN-REV3): The ct script sets NSAPP and var_install to the spend-tracker names — upstream would derive spendtracker, and the hostname, file names and update name must agree
+- T038 (RUN-2026-12-22-T038-PLAN-REV3): Redirect with upstream's COMMUNITY_SCRIPTS_URL setting instead of a curl function, set after loading, printing upstream's unofficial-source notice without a confirmation question — ADR-010 prefers a provided setting, it also covers the container's update command, and the PRD allows no extra questions
+- T038 (RUN-2026-12-22-T038-PLAN-REV3): T039 must save and restore the release helper's pending marker file as well as its version file — upstream's release helper uses both
+
+## T038 Build (RUN-2026-12-22-T038-BUILD-REV3)
+
+- T038 (RUN-2026-12-22-T038-BUILD-REV3): Container tests written but not run by Build: Docker is unavailable in the sandbox, so AT-096 to AT-100 and the service test are unverified until CI runs them — they are enabled as the plan requires and must not be read as passing
+- T038 (RUN-2026-12-22-T038-BUILD-REV3): The installer test driver starts the container with stop signal SIGRTMIN+3 and publishes only the download-fails fault; the build-fails and start-fails releases are left to T039 — systemd ignores SIGTERM as a shutdown request, and those faults are only used by the update tests
+
+## T038 QA (RUN-2026-12-22-T038-QA-REV3)
+
+- T038 (RUN-2026-12-22-T038-QA-REV3): Correctness finding 3 (a COMMUNITY_SCRIPTS_URL set by the user is replaced with the main branch of this repository) is accepted, not sent back to Build — the plan and the ADR-010 amendment specify that the override always sets this address, so the update command in the container uses it too; a fork or branch can still be tested by running the ct script from a checkout, because upstream prefers local ct and install folders over the address

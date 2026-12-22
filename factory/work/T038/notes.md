@@ -1,26 +1,36 @@
 # T038 notes
 
-## Parked before Plan
+## Earlier parks
 
-`data/upstream/` does not exist. ADR-010 ("Read upstream first") says the first installer
-task stops and reports in that case: the scripts are not written from memory, and upstream is
-not fetched another way. No planner was dispatched.
+Parked twice because `data/upstream/` was absent. The maintainer has since supplied it
+(`ProxmoxVE/` and `core/`).
 
-Needed in `data/upstream/` (git-ignored), current files from `community-scripts/ProxmoxVE`:
+## Plan
 
-- the contribution guide
-- the `ct` and `install` script templates
-- `misc/build.func` and `misc/install.func`
-- every other function file those two load
-- one Python app's `ct` and `install` scripts
+- The annotated `ct`/`install` templates ADR-010 lists are not in the supplied copies (upstream
+  keeps them on its website). Decided to use the existing babybuddy scripts as the reference,
+  as upstream's contribution guide advises. Orchestrator's call, not maintainer-approved.
+- Planner's upstream differences are in `factory/decisions.md`; Build amended ADR-010.
 
-## Automatic recovery (D-043), 2026-12-22
+## Correctness pass and QA
 
-Checked again: `data/` holds only `spend-tracker.db`; `data/upstream/` is still absent. These
-notes name no alternative, and ADR-010 rules out fetching the files or writing from memory.
-No planner was dispatched; parked again.
+- Round 1: 5 findings, all confirmed by QA, none blocking. QA found one blocking issue itself
+  (test driver used a login shell); fixed in fb4757e.
+- Round 2: 6 findings; QA confirmed the behaviour, none blocking (Pass With Minor Issues).
 
-## Carry-forward once the files are there
+## Could not verify
 
-- Plan checks every item under ADR-010 "Upstream assumptions" against the copies. Where
-  upstream differs, record a decision and amend ADR-010.
+- Container tests AT-096 to AT-100 and the service test have never run (no Docker). CI's `docker`
+  job is their first run and is not the required check: read its result.
+- Real Proxmox; the website templates.
+
+## Carry-forward to T039
+
+- Save and restore the release helper's pending marker as well as the version file.
+
+## Follow-ups
+
+- Harden the installer's failure paths (fits T039): poll `/healthz` after install and fail if it
+  never answers (keep the port out of failure output); stop the `ct` script if the shared
+  functions fail to load; fail on errors in `/etc/spend-tracker.env` (`set -e` around the source);
+  keep the unofficial-source notice on screen.
