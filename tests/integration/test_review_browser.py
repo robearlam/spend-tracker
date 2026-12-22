@@ -310,6 +310,63 @@ def test_a_group_fits_a_phone_screen(page: Page, live_app: FastAPI, tmp_path: Pa
     assert problems == []
 
 
+def test_hiding_one_row_reshapes_the_group_and_undo_brings_it_back(
+    page: Page, live_app: FastAPI, tmp_path: Path
+) -> None:
+    _import(live_app, tmp_path, GROUP_ROWS)
+    problems = _record_problems(page)
+    log_in_existing(page)
+    page.goto("/review")
+    note = _card(page, "BOLT AND NUT CO").get_by_label("Note (optional)")
+    note.fill("typed but not saved")
+    rows = page.get_by_test_id("review-group-row")
+
+    rows.filter(has_text="$45.00").get_by_role("button", name="Hide").click()
+
+    expect(page.get_by_test_id("review-group")).to_have_count(0)
+    expect(page.get_by_test_id("review-card")).to_have_count(2)
+    expect(page.get_by_test_id("to-review-count")).to_have_text("2")
+    expect(page.get_by_test_id("review-count").first).to_have_text("2")
+    expect(note).to_have_value("typed but not saved")
+    toast = page.get_by_test_id("toast")
+    expect(toast).to_contain_text("Hidden · ACME WIDGETS PTY, $45.00")
+
+    toast.get_by_role("button", name="Undo").click()
+
+    expect(page.get_by_test_id("review-group")).to_have_count(1)
+    expect(rows).to_have_count(2)
+    expect(page.get_by_test_id("to-review-count")).to_have_text("3")
+    assert problems == []
+
+
+def test_the_hide_buttons_work_on_a_phone(page: Page, live_app: FastAPI, tmp_path: Path) -> None:
+    _import(live_app, tmp_path, GROUP_ROWS)
+    page.set_viewport_size({"width": 390, "height": 900})
+    problems = _record_problems(page)
+    log_in_existing(page)
+    page.goto("/review")
+
+    buttons = page.get_by_role("button", name=re.compile(r"^Hide\b"))
+    expect(buttons).to_have_count(4)
+    for button in buttons.all():
+        box = button.bounding_box()
+        assert box is not None
+        assert box["height"] >= 44
+        assert box["width"] >= 44
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+
+    page.get_by_role("button", name="Hide all", exact=True).click()
+
+    expect(page.get_by_role("article")).to_have_count(1)
+    expect(page.get_by_test_id("toast")).to_contain_text(
+        "Hidden · ACME WIDGETS PTY, 2 transactions, $57.50"
+    )
+    _card(page, "BOLT AND NUT CO").get_by_role("button", name="Hide", exact=True).click()
+    expect(page.get_by_text("All caught up")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    assert problems == []
+
+
 def test_a_toast_fades_after_eight_seconds(page: Page, live_app: FastAPI, tmp_path: Path) -> None:
     _seed(live_app, tmp_path)
     log_in_existing(page)

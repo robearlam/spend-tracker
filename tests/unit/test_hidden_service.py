@@ -9,6 +9,7 @@ from spend_tracker.db.models import Category, Flag, ImportBatch, LearnedRule, Tr
 from spend_tracker.db.repositories import flags as flag_queries
 from spend_tracker.db.repositories import transactions as tx_queries
 from spend_tracker.domain.errors import TransactionNotFoundError
+from spend_tracker.domain.merchant import merchant_key
 from spend_tracker.services import auth, categories, hidden, imports, merchants, review, rules
 from spend_tracker.services.session import Session
 from tests.fakes.clock import FakeClock
@@ -118,6 +119,84 @@ def test_a_hidden_transaction_cannot_be_hidden_again(db_session: Session, batch:
 
     with pytest.raises(TransactionNotFoundError):
         hidden.hide(db_session, [row.id])
+
+
+def _as_refund(session: Session, row: Transaction, amount_minor: int) -> None:
+    row.type = "refund"
+    row.amount_minor = amount_minor
+    session.commit()
+
+
+@pytest.mark.parametrize(
+    ("kinds", "total"),
+    [
+        (("purchase",), 4500),
+        (("refund",), -1500),
+        (("purchase", "refund", "purchase"), 7500),
+    ],
+)
+def test_hide_rows_reports_what_it_hid(
+    db_session: Session, batch: int, kinds: tuple[str, ...], total: int
+) -> None:
+    rows = [_row(db_session, batch, 5 + index) for index in range(len(kinds))]
+    for row, kind in zip(rows, kinds, strict=True):
+        if kind == "refund":
+            _as_refund(db_session, row, 1500)
+
+    result = hidden.hide_rows(db_session, [row.id for row in reversed(rows)])
+
+    assert result == hidden.HideResult(
+        transaction_ids=tuple(row.id for row in rows),
+        key=merchant_key("Acme Widgets"),
+        merchant="Acme Widgets",
+        description="ACME WIDGETS",
+        total_minor=total,
+    )
+
+
+def test_hide_rows_words_the_newest_row_and_leaves_out_what_was_already_hidden(
+    db_session: Session, batch: int
+) -> None:
+    newest = _row(db_session, batch, 9, merchant="Bolt Co")
+    older = _row(db_session, batch, 5)
+    gone = _row(db_session, batch, 6)
+    hidden.hide(db_session, [gone.id])
+
+    result = hidden.hide_rows(db_session, [newest.id, gone.id, older.id, 999])
+
+    assert result.transaction_ids == (older.id, newest.id)
+    assert (result.merchant, result.description, result.total_minor) == (
+        "Bolt Co",
+        "BOLT CO",
+        9000,
+    )
+
+
+def test_unhiding_changes_only_hidden_and_only_the_given_ids(
+    db_session: Session, batch: int
+) -> None:
+    earlier = _row(db_session, batch, 5)
+    row = _row(db_session, batch, 6, flagged=True)
+    before = _values(row)
+    hidden.hide(db_session, [earlier.id])
+    hidden.hide(db_session, [row.id])
+
+    assert hidden.unhide(db_session, [row.id, 999]) == 1
+
+    db_session.expire_all()
+    assert _values(row) == before
+    assert earlier.hidden is True
+    assert _flags(db_session) == 1
+    assert db_session.scalars(select(LearnedRule)).all() == []
+
+
+@pytest.mark.parametrize("ids", ["none", "unknown", "visible"])
+def test_unhiding_nothing_hidden_is_not_found(db_session: Session, batch: int, ids: str) -> None:
+    row = _row(db_session, batch, 5)
+    wanted = {"none": [], "unknown": [999], "visible": [row.id]}[ids]
+
+    with pytest.raises(TransactionNotFoundError):
+        hidden.unhide(db_session, wanted)
 
 
 def test_review_actions_do_not_find_hidden_transactions(db_session: Session, batch: int) -> None:

@@ -755,3 +755,19 @@
 ## T040 QA (RUN-2026-12-23-T040-QA)
 
 - T040 (RUN-2026-12-23-T040-QA): Correctness finding 2 (with its flagged rows hidden, an import's done page says Nothing unusual and that every payment was recognised) is accepted, not sent back to Build — ADR-011 lists batch_code_counts and batch_flagged_total as visible only and requires hidden rows to read like deleted ones, which give the same card today; softer wording is suggested as a follow-up
+
+## T041 Plan (RUN-2026-12-23-T041-PLAN)
+
+- T041 (RUN-2026-12-23-T041-PLAN): Hide and Hide all are secondary outline buttons in their own right-aligned row under the card's save form (full width on phones), and each group row's Hide is a small outline button by its amount with an aria-label naming the description and amount — no mockup shows them, the save form stays first and unchanged, and row buttons stay distinguishable to screen readers
+- T041 (RUN-2026-12-23-T041-PLAN): The Hide toast's wording follows the number of rows actually hidden (one: description and signed amount; more: merchant, count and signed total), and Undo carries exactly those ids — the route cannot tell Hide from Hide all by its fields, and a stale Hide all must not claim or unhide rows it did not hide
+- T041 (RUN-2026-12-23-T041-PLAN): The hide update returns the rows it changed (UPDATE with RETURNING) and services/hidden.py builds the toast data from them — no new read of transaction is needed and the reported ids cannot differ from the hidden ones
+- T041 (RUN-2026-12-23-T041-PLAN): After a row is hidden, its own group card is re-rendered from stored values, so anything typed but unsaved on that one card is lost; other cards are untouched — the card's members changed, and preserving its inputs would need new client script
+- T041 (RUN-2026-12-23-T041-PLAN): Enabling AT-119 to AT-123 also removes the then-unused pytest import from the acceptance module, as T040's module has none — lint would fail otherwise; no assertion or input changes
+
+## T041 Build (RUN-2026-12-23-T041-BUILD)
+
+- T041 (RUN-2026-12-23-T041-BUILD): On a group card the row Hide forms precede the save form in the markup — the plan puts them inside each row, which is above the save form, so 'save form first' holds only on a single card; no test or driver depends on form order, and reordering with CSS would break tab order
+
+## T041 QA (RUN-2026-12-23-T041-QA)
+
+- T041 (RUN-2026-12-23-T041-QA): Correctness finding 3 (Undo after hiding on a later page returns to page 1) stays as built — criterion 6 and the plan require the redirect to /review, matching the other Review Undo actions; returning to the same page is at most a later improvement
