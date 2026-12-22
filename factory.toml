@@ -2,7 +2,7 @@ project = "spend-tracker"
 
 # The factory version this project runs (D-018). Change it on purpose to upgrade.
 [factory]
-commit = "d4dff1d7bc59d4b417febdb416495bdf9f0bf9cd"
+commit = "b023cccef9e230cc0772aec31f3045e095626bca"
 
 # The OS sandbox around every session's shell commands (D-050).
 [sandbox]
