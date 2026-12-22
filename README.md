@@ -34,6 +34,59 @@ some:
 uv run python scripts/make_sample_statements.py <folder>
 ```
 
+## Run on Proxmox
+
+One command creates a Linux container (LXC) on Proxmox VE and installs Spend Tracker in it. Run
+it in the Proxmox VE host's shell as root:
+
+```
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/robearlam/spend-tracker/main/ct/spend-tracker.sh)"
+```
+
+The command works only once the repository is public and has a release.
+
+The default container is an unprivileged Debian 13 container with 2 CPU cores, 2048 MB of
+memory, a 6 GB disk, the hostname `spend-tracker` and an address from DHCP (amd64 only).
+
+When it finishes, open `http://<container-address>:7736` and create your account straight away:
+whoever gets there first creates it.
+
+Your data (the database and the generated secret) is in `/var/lib/spend-tracker`. Optional
+settings are in `/etc/spend-tracker.env`, which updates keep.
+
+### Updating
+
+In the container's console, run:
+
+```
+update
+```
+
+The database is backed up first (only the latest backup is kept). If the new version fails to
+download, build or start, the previous version and its database are restored.
+
+### Backups
+
+To back up your install, use Proxmox's own container backup.
+
+### Password reset
+
+If you forget your password, run this in the container:
+
+```
+spend-tracker reset-password
+```
+
+### Access from outside your home network
+
+Put a reverse proxy with HTTPS in front of the app, set `SPEND_TRACKER_SECURE_COOKIES=true` in
+`/etc/spend-tracker.env` and run `systemctl restart spend-tracker`.
+
+### Install statistics
+
+The community scripts that create the container may offer to send install statistics to their
+own project. Spend Tracker itself sends nothing.
+
 ## Run with Docker
 
 You need Docker with the Compose plugin.

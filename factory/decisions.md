@@ -714,3 +714,22 @@
 ## T038 QA (RUN-2026-12-22-T038-QA-REV3)
 
 - T038 (RUN-2026-12-22-T038-QA-REV3): Correctness finding 3 (a COMMUNITY_SCRIPTS_URL set by the user is replaced with the main branch of this repository) is accepted, not sent back to Build — the plan and the ADR-010 amendment specify that the override always sets this address, so the update command in the container uses it too; a fork or branch can still be tested by running the ct script from a checkout, because upstream prefers local ct and install folders over the address
+
+## T039 Plan (RUN-2026-12-22-T039-PLAN)
+
+- T039 (RUN-2026-12-22-T039-PLAN): The restore trap is armed on EXIT only and chains upstream on_exit; upstream INT and TERM handlers end in exit, so they reach it — keeps upstream's messages and covers all three signals ADR-010 names
+- T039 (RUN-2026-12-22-T039-PLAN): The database backup is spend-tracker.db.backup with matching -wal, -shm and -journal names, and the saved version file and pending marker are .spend-tracker.backup and .spend-tracker.pending.backup in root's home — ADR-010 names no paths, and SQLite can open a backup set named this way
+- T039 (RUN-2026-12-22-T039-PLAN): The test driver's update method puts a df shim in the test container that reports low usage for / — the container shares the CI runner's disk, and above 80 percent the shared storage check would abort an unattended update for reasons unrelated to the scripts
+- T039 (RUN-2026-12-22-T039-PLAN): Broken releases are archive edits made by the test driver: build-fails replaces scripts/build_assets.py with a failing one; start-fails adds an Alembic revision creating installer_probe and raises after upgrade_head in app.py — shipped code carries no test hooks
+- T039 (RUN-2026-12-22-T039-PLAN): The README section Run on Proxmox goes immediately before Run with Docker — that keeps the two side by side without splitting the Docker-only sections that follow it
+- T039 (RUN-2026-12-22-T039-PLAN): The restore puts back database and version files only when the moved-aside previous program folder exists, and moves the program tree back last — the backup is always complete by then, and an interrupted restore is repeated by the next update
+- T039 (RUN-2026-12-22-T039-PLAN): Update replaces only the program tree; the service unit, the spend-tracker command wrapper and the settings file stay as installed — ADR-010 update steps do not rewrite them
+
+## T039 Build (RUN-2026-12-22-T039-BUILD)
+
+- T039 (RUN-2026-12-22-T039-BUILD): Removed the unused pytest import from the Proxmox README acceptance module along with its skip decorators and PENDING constant — ruff fails lint on the import; no assertion, input or expected text changed
+
+## T039 QA (RUN-2026-12-22-T039-QA)
+
+- T039 (RUN-2026-12-22-T039-QA): Correctness finding 1 (an update cut off by power loss or a kill can leave the new version running, and the next update then restores the older database) is accepted, not sent back to Build — ADR-010 step 2 requires an interrupted update to be restored first and the plan lists this under Risks; keeping a copy of the live database before the restore is suggested as a follow-up
+- T039 (RUN-2026-12-22-T039-QA): Correctness finding 2 (an interruption or error during the service stop leaves the app stopped with no restore) is accepted, not sent back to Build — the task, the plan and ADR-010 all say the restore trap is armed after the service stops, and nothing has been changed at that point so no data is at risk; arming it before the stop is suggested as a follow-up

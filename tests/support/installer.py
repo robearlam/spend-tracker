@@ -1,21 +1,22 @@
 """Driver for the Proxmox installer tests (ADR-010): a Debian 13 container with systemd.
 
-The methods marked ``pending`` are implemented by the task that delivers what they drive (the
-task names them), once it has read the community repository's shared functions. Until then they
-raise ``NotImplementedError`` and the tests stay skipped. The contract in each docstring is fixed:
-a delivering task may change how a method works, never what it does or returns.
+The contract in each method's docstring is fixed: a later task may change how a method works,
+never what it does or returns.
 
 The shipped scripts run unchanged. "Releases" are archives of the commit under test, served to the
 container through a ``curl`` shim; the shim answers the release lookup and the tarball download
-for ``robearlam/spend-tracker`` and passes every other request through.
+for ``robearlam/spend-tracker`` and passes every other request through. A faulty release is the
+same archive with a file edited.
 """
 
 import functools
+import io
 import json
 import re
 import shlex
 import socket
 import subprocess
+import tarfile
 import time
 import uuid
 from collections.abc import Iterator
@@ -40,6 +41,8 @@ PROBE_TABLE = "installer_probe"
 
 ROOT = Path(__file__).resolve().parents[2]
 INSTALL_SCRIPT = ROOT / "install" / "spend-tracker-install.sh"
+CT_SCRIPT = ROOT / "ct" / "spend-tracker.sh"
+MIGRATIONS = "src/spend_tracker/db/migrations/versions"
 REPOSITORY = "robearlam/spend-tracker"
 SCRIPTS_URL = f"https://raw.githubusercontent.com/{REPOSITORY}/main"
 CORE_URL = "https://raw.githubusercontent.com/community-scripts/core/main"
@@ -76,6 +79,20 @@ for arg in "$@"; do
 done
 exec /usr/bin/curl "${{args[@]}}"
 """
+
+# The container shares the host's disk, which may be nearly full: report it as mostly empty to
+# the shared storage check, and pass every other use of ``df`` through.
+DF_SHIM = """\
+#!/bin/bash
+if [[ "$*" == "/ -P" ]]; then
+  echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+  echo "overlay 100 10 90 10% /"
+  exit 0
+fi
+exec /usr/bin/df "$@"
+"""
+
+RUN_UPDATE = "env PHS_SILENT=1 TERM=dumb DIAGNOSTICS=no bash /root/spend-tracker.sh </dev/null"
 
 # What ``build_container`` exports, then the install script run as ``lxc-attach`` runs it.
 RUN_INSTALL = f"""\
@@ -127,6 +144,63 @@ class Fault(StrEnum):
     START_FAILS = "start-fails"
 
 
+def _changes_for(files: dict[str, bytes], fault: Fault) -> dict[str, bytes]:
+    """The files to replace or add, by path in the repository, to give a release ``fault``."""
+    if fault is Fault.BUILD_FAILS:
+        assert "scripts/build_assets.py" in files
+        return {"scripts/build_assets.py": b"raise SystemExit(1)\n"}
+
+    app = "src/spend_tracker/app.py"
+    migrated = b"        upgrade_head(engine)\n"
+    assert files[app].count(migrated) == 1
+    head = max(
+        match.group(1)
+        for path in files
+        if (match := re.fullmatch(rf"{MIGRATIONS}/(\d{{4}})_\w+\.py", path))
+    )
+    probe = f"""\
+import sqlalchemy as sa
+from alembic import op
+
+revision = "{PROBE_TABLE}"
+down_revision = "{head}"
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    op.create_table("{PROBE_TABLE}", sa.Column("id", sa.Integer(), primary_key=True))
+"""
+    return {
+        app: files[app].replace(migrated, migrated + b'        raise RuntimeError("probe")\n'),
+        f"{MIGRATIONS}/9999_installer_probe.py": probe.encode(),
+    }
+
+
+def _with_fault(archive: bytes, prefix: str, fault: Fault) -> bytes:
+    """``archive`` (a tar.gz with everything under ``prefix``) made faulty."""
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as source:
+        members: dict[str, tuple[tarfile.TarInfo, bytes]] = {}
+        for member in source.getmembers():
+            content = source.extractfile(member) if member.isfile() else None
+            members[member.name] = (member, content.read() if content else b"")
+    files = {
+        name.removeprefix(prefix): data
+        for name, (member, data) in members.items()
+        if member.isfile()
+    }
+    for path, data in _changes_for(files, fault).items():
+        name = prefix + path
+        member = members[name][0] if name in members else tarfile.TarInfo(name)
+        member.size = len(data)
+        members[name] = (member, data)
+    output = io.BytesIO()
+    with tarfile.open(fileobj=output, mode="w:gz") as target:
+        for member, data in members.values():
+            target.addfile(member, io.BytesIO(data) if member.isfile() else None)
+    return output.getvalue()
+
+
 @dataclass(frozen=True)
 class RunResult:
     exit_code: int
@@ -146,26 +220,21 @@ class Machine:
 
     def publish(self, version: str, *, fault: Fault | None = None) -> None:
         """Make ``version`` (such as ``v1.3.0``) the latest release."""
-        if fault not in (None, Fault.DOWNLOAD_FAILS):
-            raise NotImplementedError("Implemented by the task that delivers updating")
         api = f"{RELEASES_DIR}/api/repos/{REPOSITORY}/releases"
         tags = f"{RELEASES_DIR}/web/{REPOSITORY}/archive/refs/tags"
         self.output_of(f"mkdir -p {api} {tags} && rm -f {tags}/{version}.tar.gz")
         release = {"tag_name": version, "name": version, "draft": False, "prerelease": False}
         self._write(f"{api}/latest", json.dumps(release).encode())
-        if fault is None:
+        if fault is not Fault.DOWNLOAD_FAILS:
+            prefix = f"{SERVICE}-{version.removeprefix('v')}/"
             archive = subprocess.run(  # noqa: S603
-                [  # noqa: S607
-                    "git",
-                    "archive",
-                    "--format=tar.gz",
-                    f"--prefix={SERVICE}-{version.removeprefix('v')}/",
-                    "HEAD",
-                ],
+                ["git", "archive", "--format=tar.gz", f"--prefix={prefix}", "HEAD"],  # noqa: S607
                 cwd=ROOT,
                 capture_output=True,
                 check=True,
             ).stdout
+            if fault is not None:
+                archive = _with_fault(archive, prefix, fault)
             self._write(f"{tags}/{version}.tar.gz", archive)
         self._write("/usr/local/bin/curl", CURL_SHIM.encode())
         self.output_of("chmod 755 /usr/local/bin/curl")
@@ -256,13 +325,19 @@ class Machine:
             assert time.monotonic() < deadline, "The release server did not start"
             time.sleep(0.2)  # polling the release server
 
-    # -- pending: the update task ------------------------------------------------------------
+    # -- the update task ---------------------------------------------------------------------
 
     def update(self) -> RunResult:
         """Run ``ct/spend-tracker.sh`` inside the container, without prompts, to update."""
-        raise NotImplementedError("Implemented by the task that delivers updating")
+        self._write("/root/spend-tracker.sh", CT_SCRIPT.read_bytes())
+        self._write("/usr/local/bin/df", DF_SHIM.encode())
+        self.output_of("chmod 755 /usr/local/bin/df")
+        result = self.sh(RUN_UPDATE, timeout=INSTALL_TIMEOUT_SECONDS)
+        if result.exit_code == 0:
+            self.wait_until_ready()
+        return result
 
-    # -- implemented -------------------------------------------------------------------------
+    # -- shared ------------------------------------------------------------------------------
 
     def sh(self, command: str, *, input_text: str | None = None, timeout: int = 300) -> RunResult:
         """Run a shell command in the container as root."""
