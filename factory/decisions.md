@@ -618,3 +618,9 @@
 ## T034 QA (RUN-2026-12-21-T034-QA)
 
 - T034 (RUN-2026-12-21-T034-QA): Finding 1 (hx-sync drop loses a second edit during an in-flight save) is non-blocking, left as built — the plan's Risks accepts it, the swap shows the server value again so it is visible rather than silent, and hx-sync replace would send two POSTs per Enter and break criterion 1
+
+## Change Intake (RUN-2026-12-22-PROJECT-CINTAKE)
+
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Increment 2 supersedes no acceptance tests; AT-060 stays unedited although its three bakery rows become a group card, so the design or the test driver must handle groups — the PRD says AT-054 to AT-060 pass unedited
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Group Undo returns every transaction in the group even where the couldn't-categorise flag was cleared; single-card Undo is unchanged — the PRD states group Undo explicitly and does not change the single card
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): A category chosen on a group card applies to every listed transaction, including hand-categorised ones; differing notes are kept when the note field is blank — an explicit group choice is a hand choice, and existing notes should not be wiped silently
