@@ -352,7 +352,8 @@ def _cards(
     return cards
 
 
-def _signed(amount_minor: int, kind: str) -> int:
+def signed_amount(amount_minor: int, kind: str) -> int:
+    """The amount as it counts towards a total: a refund is negative."""
     return -amount_minor if kind == TransactionType.REFUND else amount_minor
 
 
@@ -369,7 +370,7 @@ def _group(key: str, items: list[ReviewItem]) -> ReviewGroup:
         colour_index=newest.colour_index if same_category else 0,
         note=newest.note if same_note else "",
         notes_match=same_note,
-        total_minor=sum(_signed(item.amount_minor, item.type) for item in items),
+        total_minor=sum(signed_amount(item.amount_minor, item.type) for item in items),
     )
 
 
@@ -613,7 +614,7 @@ def update_group(
     summary = GroupSummary(
         merchant=merchant,
         count=len(found),
-        total_minor=sum(_signed(row.amount_minor, row.type) for row in found),
+        total_minor=sum(signed_amount(row.amount_minor, row.type) for row in found),
         note=notes.pop() if len(notes) == 1 else "",
     )
     session.commit()

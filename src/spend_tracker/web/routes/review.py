@@ -7,7 +7,7 @@ from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from spend_tracker.domain.errors import SpendTrackerError, TransactionNotFoundError
-from spend_tracker.services import imports, review
+from spend_tracker.services import hidden, imports, review
 from spend_tracker.services.session import Session
 from spend_tracker.web.dependencies import SessionDep
 from spend_tracker.web.templating import templates
@@ -159,6 +159,47 @@ def review_group_undo(
     # Declared before the single card's routes too, whose integer path would refuse "group".
     try:
         review.undo_group(session, _ids(transaction_ids))
+    except TransactionNotFoundError as error:
+        raise HTTPException(status_code=404) from error
+    return _back_to_review(request)
+
+
+@router.post(REVIEW_PATH + "/hide", response_model=None)
+def review_hide(
+    request: Request,
+    session: SessionDep,
+    transaction_ids: Annotated[str, Form()] = "",
+    page: Annotated[str | None, Form()] = None,
+) -> Response:
+    # Declared before the single card's routes, like the group routes.
+    settings = imports.display_settings(session)
+    page_number = _number(page)
+    snapshot = review.page_snapshot(session, page_number)  # before the rows leave
+    try:
+        result = hidden.hide_rows(session, _ids(transaction_ids))
+    except TransactionNotFoundError as error:
+        raise HTTPException(status_code=404) from error
+    if not _is_htmx(request):
+        return RedirectResponse(_page_url(page_number), status_code=303)
+    return _render_reviewed(
+        request,
+        session,
+        settings,
+        page_number,
+        snapshot,
+        key=result.key,
+        remaining=review.unreviewed_count(session),
+        toast_template="review/_hidden_toast.html",
+        toast={"result": result},
+    )
+
+
+@router.post(REVIEW_PATH + "/hide/undo", response_model=None)
+def review_hide_undo(
+    request: Request, session: SessionDep, transaction_ids: Annotated[str, Form()] = ""
+) -> Response:
+    try:
+        hidden.unhide(session, _ids(transaction_ids))
     except TransactionNotFoundError as error:
         raise HTTPException(status_code=404) from error
     return _back_to_review(request)

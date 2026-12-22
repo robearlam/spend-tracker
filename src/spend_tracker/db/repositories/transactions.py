@@ -9,7 +9,7 @@ from sqlalchemy import ColumnElement, CursorResult, and_, case, func, or_, selec
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from spend_tracker.db.models import Category, Transaction
-from spend_tracker.db.repositories.visibility import VISIBLE
+from spend_tracker.db.repositories.visibility import HIDDEN, VISIBLE
 from spend_tracker.domain.categorisation import normalise_text
 from spend_tracker.domain.export import ExportTransaction
 from spend_tracker.domain.transaction_type import TransactionType
@@ -44,6 +44,18 @@ class TransactionRecord:
     original_date: dt.date
     original_amount_minor: int
     original_type: str
+
+
+@dataclass(frozen=True, slots=True)
+class HiddenRow:
+    """One transaction a hide changed."""
+
+    id: int
+    date: dt.date
+    description: str  # as printed on the statement
+    merchant: str
+    amount_minor: int
+    type: str
 
 
 def _contains(column: InstrumentedAttribute[str], text: str) -> ColumnElement[bool]:
@@ -220,16 +232,49 @@ def get_transaction(session: Session, transaction_id: int) -> Transaction | None
     ).first()
 
 
-def hide_transactions(session: Session, ids: list[int]) -> int:
-    """Hide those of these transactions that are visible; how many. Does not commit."""
-    hidden = 0
+def hide_transactions(session: Session, ids: list[int]) -> list[HiddenRow]:
+    """Hide those of these transactions that are visible; the rows changed, oldest first by
+    ``(date, id)``. Does not commit."""
+    changed: list[HiddenRow] = []
+    for start in range(0, len(ids), _UPDATE_CHUNK):
+        chunk = ids[start : start + _UPDATE_CHUNK]
+        rows = session.execute(
+            update(Transaction)
+            .where(Transaction.id.in_(chunk), VISIBLE)
+            .values(hidden=True)
+            .returning(
+                Transaction.id,
+                Transaction.date,
+                Transaction.original_description,
+                Transaction.merchant,
+                Transaction.amount_minor,
+                Transaction.type,
+            )
+        )
+        changed.extend(
+            HiddenRow(
+                id=row[0],
+                date=row[1],
+                description=row[2],
+                merchant=row[3],
+                amount_minor=row[4],
+                type=row[5],
+            )
+            for row in rows
+        )
+    return sorted(changed, key=lambda row: (row.date, row.id))
+
+
+def unhide_transactions(session: Session, ids: list[int]) -> int:
+    """Unhide those of these transactions that are hidden; how many. Does not commit."""
+    unhidden = 0
     for start in range(0, len(ids), _UPDATE_CHUNK):
         chunk = ids[start : start + _UPDATE_CHUNK]
         result = session.execute(
-            update(Transaction).where(Transaction.id.in_(chunk), VISIBLE).values(hidden=True)
+            update(Transaction).where(Transaction.id.in_(chunk), HIDDEN).values(hidden=False)
         )
-        hidden += int(cast("CursorResult[Any]", result).rowcount)
-    return hidden
+        unhidden += int(cast("CursorResult[Any]", result).rowcount)
+    return unhidden
 
 
 def delete_transaction(session: Session, transaction: Transaction) -> None:

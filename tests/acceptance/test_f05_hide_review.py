@@ -2,8 +2,6 @@
 
 from pathlib import Path
 
-import pytest
-
 from tests.support import statements
 from tests.support.site import ReviewCardView, Site, TxRow
 
@@ -33,7 +31,6 @@ def _descriptions(site: Site) -> list[str]:
     return [item.description for item in site.review_items()]
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f05_hide_on_a_single_card(site: Site, tmp_path: Path) -> None:
     """PRD 004: press Hide on the $55.35 purchase -> the card leaves, the badge falls by 1, no
     rule is created, and November 2026 spend goes from $93.35 to $38.00."""
@@ -50,7 +47,6 @@ def test_f05_hide_on_a_single_card(site: Site, tmp_path: Path) -> None:
     assert site.dashboard("2026-11").total == "$38.00"
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f05_undo_after_hide_puts_the_card_back(site: Site, tmp_path: Path) -> None:
     """PRD 004: press Undo on the toast -> the card is back and November 2026 spend is $93.35."""
     _import_layout_a(site, tmp_path)
@@ -64,7 +60,6 @@ def test_f05_undo_after_hide_puts_the_card_back(site: Site, tmp_path: Path) -> N
     assert site.dashboard("2026-11").total == "$93.35"
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f05_hide_one_row_of_a_group_leaves_a_single_card(site: Site, tmp_path: Path) -> None:
     """PRD 004: the providore group holds $13.00 and $38.00; press Hide on the $38.00 row -> a
     single card for $13.00 is left and November 2026 spend falls by $38.00."""
@@ -83,7 +78,6 @@ def test_f05_hide_one_row_of_a_group_leaves_a_single_card(site: Site, tmp_path: 
     assert site.dashboard("2026-11").total == "$55.35"
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f05_hide_all_on_a_group(site: Site, tmp_path: Path) -> None:
     """PRD 004: press Hide all on the providore group -> the whole card leaves, the badge falls by
     2 and November 2026 spend falls by $51.00."""
@@ -99,7 +93,6 @@ def test_f05_hide_all_on_a_group(site: Site, tmp_path: Path) -> None:
     assert site.dashboard("2026-11").total == "$42.35"
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f05_undo_unhides_exactly_what_was_just_hidden(site: Site, tmp_path: Path) -> None:
     """PRD 004: Undo unhides what that press hid, not what was hidden before it."""
     _import_layout_a(site, tmp_path)
