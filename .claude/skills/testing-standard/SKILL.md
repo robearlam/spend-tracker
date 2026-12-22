@@ -68,6 +68,13 @@ Decision: ADR-003. Run everything through `factory/validate test` (and `screens`
 - Seed the mockup's fictional data through `tests/support/builders.py` (`seed_design_dataset()`), so screens look like the mockups.
 - A screen whose feature is not delivered is skipped as pending, exactly like acceptance tests.
 
+## Test support added in M1
+
+- `tests/support/html.py`: `form_value`, `labels`, `select_options`, `tag_attribute`, `element_ids`, `form_with_field`, `elements_with_testid`.
+- `tests/support/rows.py: insert_rows` writes bulk rows for integration and performance tests (acceptance tests still import through `builders`).
+- `tests/support/browser.py`: `create_account`, `log_in_existing(page)`, `read_preview`; the `live_app` fixture is the app that `live_server` serves. `app_factory(secure_cookies=...)` is available.
+- `tests/support/site.py`: the `Site` driver; a task implements the driver methods its tests call and the stub's docstring names the owner.
+
 ## Hygiene
 
 - Tests are independent and order-free; no shared database between tests; no network.

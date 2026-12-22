@@ -39,3 +39,13 @@ Taken from the PRD's Delivery Milestones, unchanged. Each milestone ends with a 
 **Scope notes (from the M2 review, 2026-12-21):** planned as 7 tasks, T028 to T034: E9 releases (T028 bump script, T029 workflow and release docs, T030 version shown and upgrades, T031 release-ready image and README) and E10 hardening of M2 follow-ups (T032 to T034). T032 to T034 are independent of E9 and can run in any order after it.
 
 **Size:** small to medium (7 tasks; the roadmap's first estimate was about 3, because the M2 follow-ups and the T027 Docker follow-ups are worth clearing before a public release).
+
+## M4 — Review by merchant
+
+**Goal:** on the Review page a merchant with two or more flagged, unreviewed transactions is one card, so its category is chosen and reviewed once (increment 2, `factory/prds/002-change.md`).
+
+**PRD features:** 5 (anomalous payment review), as changed by `factory/prds/002-change.md`.
+
+**Exit criteria:** AT-082 to AT-089 enabled and passing, with AT-001 to AT-081 still passing unedited.
+
+**Size:** small (2 tasks: T035 and T036).

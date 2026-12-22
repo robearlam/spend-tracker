@@ -111,3 +111,35 @@ States per screen are listed in `factory/design/design.md` ("State shown / other
   - `migrate`: run migrations only.
   - `reset-password [--username]`: prompt twice with `getpass` (not echoed), validate (PRD messages), set the hash, clear lockout, delete all sessions, print `Password reset. All sessions have been logged out.`; with `--username`, first print `Username: <name>`. Exit code 0 on success, 1 on validation error, 2 on usage error. No account: `No account exists yet. Open the app in a browser to create one.` exit 1.
 - Messages go to stdout, errors to stderr; never print transaction data.
+
+## 5. Hooks and test ids added in M1 (the `Site` driver and browser tests read these)
+
+- **Templates:** partials of a page live beside it as `_<thing>.html` and are included once per item (`imports/_file_section.html`); shared pieces are macros in `templates/macros/` (`tags.html`: `file_badge`, `pill`, `tx_type_tag`, `stat_card`, `category_tag`, `refund_tag`, `repayment_tag`; `alert.html`: `error_alert`, `error_panel`, `success_alert` with `role="status"`; `drawer.html`; `category_select.html`; `confirm_dialog.html` (with `inline=`); `palette.html`; `month_picker`; `empty_state`; `field.html`). `auth.html` has a `card_width` block; `base.html` has a `{% block scripts %}` for page-specific `<script src defer>`. The `download` icon is in `macros/icons.html`.
+- **`data-testid` values:**
+  - Import: `tx-row`, `description`, `merchant`, `kind`, `category`, `amount`, `date-column`, `unreadable-line`, `file-name`, `file-section`, `spend-added`, `duplicate-row`, `warning`.
+  - Transactions: `tx-row` (with `data-id`, `data-kind`), `edited`, `note`, `summary`, `range`, `month-picker`, `month-label`, `month-prev`, `month-next`, `original`, `transaction-delete`, `delete-description`.
+  - Dashboard: `total`, `category-row`, `category-name`, `category-spend`, `merchant-row`, `merchant-name`, `merchant-spend`, `dashboard-tx-row` (deliberately not `tx-row`), `change-chip`, `dashboard-tx-count`.
+  - Categories and rules: `category-row`, `category-name`, `category-count` (with `data-colour="cat-N"`), `category-edit`, `category-delete`, `category-reason`, `rule-row`, `rule-keyword`, `rule-category`, `rule-source`, `rule-matches`, `rule-edit`, `rule-delete`, `rule-toggle`, `rule-question`, `alias-row`, `alias-from`, `alias-to`, `alias-delete`, `alias-empty`, `edit-description`, `edit-amount`, `edited` (in the edit form).
+  - History and settings: `import-row` (with `data-import-id`), `import-file`, `imported-count`, `duplicate-count`, `import-delete`, `delete-import-question`, `delete-import-file`, `export-csv`, `version`, `database-summary`.
+- **Data attributes and hooks read by `static/js/app.js` / `charts.js`:**
+  - Upload form: `data-upload-form`, `data-file-input`, `data-drop-zone`, `data-file-list`, `data-file-count`, `data-submit-button`, `data-upload-actions`, `data-remove-file`.
+  - Auth forms: `data-currency-select`, `data-date-format-select`, `data-date-format-flag`, `data-password-input`, `data-password-hint`, `data-hint-icon`, `data-hint-text`, `data-date-format` (on currency options).
+  - Charts and lists: `[data-chart]` (JSON), `[data-chart-ready]`, `[data-percent]`, `[data-expandable]`, `[data-expand-toggle]`, `[data-expand-label]` (with `data-more` and `data-less`).
+  - Drawers and dialogs: `[data-drawer]`, `[data-drawer-open]`, `[data-drawer-close]`, `#drawer`, `#dialog`, `[data-modal]`, `[data-dialog-open]`, `[data-dialog-close]`, `[data-edit-form]`, `[data-category-select]` (`data-original-value`, `data-original-name`), `[data-category-dot]`, `[data-category-was]`, `[data-rule-offer]`, `[data-offer-category]`.
+  - Reorder and ids: `data-category-id`, `data-rule-id`, `data-rule-key`, `data-reorder-list`, `data-reorder-form`, `data-drag-handle`.
+  - `[data-autosubmit]` on a `<select>` submits its form on change.
+- **Pagination:** `rel="next"` and `rel="prev"` belong to pagination links only (the driver follows `rel="next"`).
+- **Fragments:** the dashboard transactions card is swapped when `HX-Target: dashboard-transactions`.
+- **Form fields:** edit drawer `category_id`, `note`, `note_included`, `remember_rule`, `rule_keyword`, `next`; password forms `current_password`, `new_password`, `confirm_new_password`; import correction `preview_id`, `file_index`, `correction` (`swap_date` or `no_balance`). Success banners use the whitelisted `?saved=display` and `?saved=password`.
+- **Routes added:** `/import/correct`, `/import/history`, `/import/history/{batch_id}/delete`, `/transactions/{id}/revert`, `/transactions/{id}/delete`, `/categories/aliases/{id}/delete`, `/settings/export.csv`. Query parameters of `/transactions`: `month` (`YYYY-MM` or `all`), `q`, `category`, `type`, `page`.
+- **Tailwind:** the token file overrides Tailwind's type scale, so `text-sm` is 13 px and `text-2xl` 28 px; the 16 px token size is written `text-(length:--text-md)`.
+
+## 6. Hooks and test ids added in M2
+
+- **Review:** `review-card` (with `data-id`), `review-reason` (with `data-code`), `review-count`, `to-review-count`, `flag-card`, `flag-line`, `nothing-unusual`, `review-callout`, `review-callout-text`, `mark-reviewed`, `reload-note`. Element ids `#review-list`, `#review-card-{id}`, `category-{id}`, `note-{id}`; a hidden `sr-only` span with `data-testid="category"` carries a card's saved category name.
+- **Review group card (ADR-009):** `review-group` (id `review-group-<key hash>`), `merchant`, `group-count`, `group-total`, `review-group-row` (with `data-id`) holding `description`, `amount`, `kind`, `category` and `review-reason`; form field `transaction_ids`. It looks like the single card, and its rows stack on phones.
+- **Toasts:** `toast`, `toast-detail`, `toast-error`; hooks `data-toast`, `data-toast-undo`, region `#toasts`. The `category_select` macro takes an optional `field_id`.
+- **Insights:** `recommendation`, `recommendation-title`, `recommendation-saving`, `insights-total`, `insights-section-empty`, `insights-history-note`, `above-usual`, `subscription-row`, `subscription-merchant`, `subscription-category`, `subscription-monthly`, `subscription-annual`, `subscription-new`, `subscription-rise`, `subscriptions-total`, `recurring-empty`, `price-rise-row`, `price-rises-empty`, `dismiss-recommendation`.
+- **Dashboard:** `dashboard-recommendation`, `dashboard-recommendation-saving`, `dashboard-recommendations-empty`.
+- **Budgets:** `budget-input`, `budget-row`, `budget-name`, `budget-over`, `budget-left`, `budgets-summary`, `budgets-empty`, `category-budget`, `transaction-count`, `suggest-budgets`, `suggest-form`, `budget-suggestion`, `budget-suggestion-category`, `budget-suggestion-amount`, `budget-suggestions-empty`.
+- **Import preview:** `correction-notice`.

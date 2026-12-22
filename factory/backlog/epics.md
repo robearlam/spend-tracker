@@ -105,6 +105,14 @@ Tests are in `tests/acceptance/`, one module per feature (`test_f01_login.py` an
 | AT-079 | The workflow tags, publishes and creates the release | T029 |
 | AT-080 | Footer and Settings show the running version | T030 |
 | AT-081 | Upgrading keeps all transactions | T030 |
+| AT-082 | A merchant with several open transactions is one group card | T035 |
+| AT-083 | "Just this once" on a group reviews every row without a rule | T035 |
+| AT-084 | Choosing a category on a group teaches the merchant | T035 |
+| AT-085 | A group keeps each row's reasons and saves the note on all | T035 |
+| AT-086 | Mark reviewed keeps differing categories | T035 |
+| AT-087 | Grouped by merchant name; refunds subtracted from the total | T035 |
+| AT-088 | A page counts cards and never splits a group | T035 |
+| AT-089 | Undo puts the whole group back | T036 |
 
 ## E1 — Accounts and access
 
@@ -165,3 +173,9 @@ Tasks: T028 (version bump script), T029 (release workflow, RELEASING.md, CHANGEL
 Goal: clear the M2 follow-ups that matter before the first public release, without changing behaviour the acceptance tests freeze.
 
 Tasks: T032 (public repository hygiene), T033 (review and insights tidy-up), T034 (budget and dismiss form hardening, request edge cases).
+
+## E11 — Review by merchant
+
+Goal: a merchant's flagged, unreviewed transactions are reviewed together on one card, and Undo puts them all back. Changes Feature 5 (increment 2).
+
+Tasks: T035 (group cards, paging by card, group save, in-place updates), T036 (group Undo).
