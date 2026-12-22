@@ -1,0 +1,75 @@
+# Tells the maintainer when an advisory that CI's audit ignores has a fixed release.
+#
+# ci.yml and release.yml pass `--ignore-vuln <id>` to pip-audit for advisories that had no fixed
+# version when they were found. Nothing else would ever say that one can come off. Once a week this
+# asks GitHub's advisory database about each ignored ID. It passes while none has a fix, and
+# fails, naming the fixed version, as soon as one does: GitHub emails the failure of a scheduled run.
+#
+# When it fails: upgrade the package in uv.lock, then remove the `--ignore-vuln` flag and its comment
+# from both workflows. With no flags left this passes and says so.
+name: advisory-watch
+
+on:
+  schedule:
+    - cron: "17 21 * * 0"   # Mondays, 08:17 in Sydney (UTC+11)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    name: ignored advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Has an ignored advisory been fixed?
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re, sys, urllib.request
+
+          ids = sorted({i for f in pathlib.Path(".github/workflows").glob("*.y*ml") if f.name != "advisory-watch.yml"
+                        for i in re.findall(r"--ignore-vuln[ =]((?:CVE-\d{4}-\d+|GHSA(?:-[0-9a-z]{4}){3}))", f.read_text(encoding="utf-8"))})
+          if not ids:
+              print("No advisory is ignored by the audit any more. This workflow has nothing to watch.")
+              sys.exit(0)
+
+          def ask(vuln):
+              """The advisory as GitHub's advisory database has it, by its CVE or GHSA id."""
+              where = "?cve_id=" + vuln if vuln.startswith("CVE-") else "/" + vuln
+              request = urllib.request.Request("https://api.github.com/advisories" + where,
+                                               headers={"Accept": "application/vnd.github+json"})
+              if os.environ.get("GITHUB_TOKEN"):
+                  request.add_header("Authorization", "Bearer " + os.environ["GITHUB_TOKEN"])
+              with urllib.request.urlopen(request, timeout=30) as answer:
+                  found = json.load(answer)
+              found = found if isinstance(found, list) else [found]
+              if not found:
+                  raise LookupError("GitHub's advisory database has no such advisory")
+              return found
+
+          fixed, unknown = [], []
+          for vuln in ids:
+              try:
+                  affected = [v for advisory in ask(vuln) for v in advisory.get("vulnerabilities") or []]
+              except Exception as exc:
+                  unknown.append(f"{vuln}: couldn't be looked up ({exc})")
+                  continue
+              names = sorted({(v.get("package") or {}).get("name") or "?" for v in affected})
+              versions = sorted({v["first_patched_version"] for v in affected if v.get("first_patched_version")})
+              if versions:
+                  fixed.append(f"{vuln} ({', '.join(names)}): fixed in {', '.join(versions)}")
+              else:
+                  print(f"{vuln} ({', '.join(names)}): still no fixed version")
+          for line in unknown:
+              print("::warning::" + line)
+          if fixed:
+              for line in fixed:
+                  print("::error::" + line)
+              print("Upgrade the package in uv.lock, then remove its --ignore-vuln flag and comment from ci.yml and release.yml.")
+              sys.exit(1)
+          if unknown:
+              sys.exit(1)   # an advisory that couldn't be checked: say so rather than pass in silence
+          PY
