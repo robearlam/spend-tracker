@@ -58,3 +58,13 @@ Two things in the code get in the way. A categorising write deletes every `uncat
 - **Re-add deleted flags on Undo:** the next sweep deletes them again, and Undo cannot know which were deleted.
 - **Swap the whole list after each save:** simpler, but discards what the user typed on other cards.
 - **Hidden per-member single cards so the old driver keeps working:** duplicate forms on the page for the sake of a test.
+
+## Amendment (increment 4, Hide)
+
+Added by RUN-2026-12-22-PROJECT-ARCHREV; see ADR-011 for hidden rows and the hide routes. This replaces "the single card is byte-for-byte today's" and the group card's "one form". The rest stands.
+
+- Each card gains Hide controls. A single card has one Hide form. A group card has a Hide all form and one Hide form per row. Each posts `csrf_token`, `transaction_ids` and `page` to `/review/hide`.
+- Hide forms are siblings of the card's save form, never inside it (forms cannot nest). A button may be placed elsewhere with the `form` attribute. The save forms, their actions and their fields do not change, so the driver in `tests/support/site.py` still finds them.
+- A hidden transaction is not open. An HTMX hide answers like a reviewing save: page snapshot first, then `card_changes` keyed by the hidden rows' merchant, so a group left with one transaction becomes a single card. Without HTMX it redirects to the page.
+- The toast reads `Hidden · <description>, <amount>`; for Hide all, `Hidden · <merchant>, N transactions, <total>`. Its Undo posts the hidden ids to `/review/hide/undo` and reloads the list.
+- Integration tests that count one form in a group card are updated.

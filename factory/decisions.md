@@ -646,6 +646,8 @@
 - Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): Keep the PRD file names ct/spend-tracker.sh and install/spend-tracker-install.sh even if upstream would derive spendtracker — the published install command is the user-facing contract
 - Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): Update rebuilds the program folder at its original path after moving the old tree aside, restoring tree, version file and database from an exit trap — the old virtual environment only works at its original path and errexit must stay on
 - Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): Replaces the earlier entry about reading upstream: no curl permission and no new sandbox domain, because the factory never allows agents to fetch; the maintainer supplies copies of the community files in data/upstream, and the first installer task stops without them
+- Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): ADR-011: hidden state is a boolean column on transaction (revision 0011) with one shared VISIBLE predicate added explicitly to each counted query, proved by an equivalence test against deleted rows — an ORM global filter acts invisibly and misses session.get, and a separate table would split duplicate, rule and import-deletion reads
+- Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): ADR-009 amended: review cards get separate Hide forms posting to /review/hide, with the save forms unchanged — meets the PRD and leaves every earlier acceptance test unedited; no stack change
 
 ## Decomposition (RUN-2026-12-22-PROJECT-DECOMP)
 

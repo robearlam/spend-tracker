@@ -54,6 +54,7 @@ Day to day: `uv sync`, `uv add <pkg>` / `uv add --dev <pkg>`, `uv run pytest tes
 
 - Money is integer hundredths (`*_minor`), never float; sign lives in the transaction type.
 - Every schema change is a new Alembic revision; never edit a released one.
+- A query on transactions leaves hidden rows out (`VISIBLE`) unless ADR-011 says it keeps them.
 - Every state-changing route needs CSRF; no inline scripts or `style=` attributes (CSP).
 - Acceptance tests are written first with `@pytest.mark.skip(reason="pending: ...")`; the
   delivering task only deletes the decorator. Never edit their assertions.
