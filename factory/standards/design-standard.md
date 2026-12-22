@@ -137,6 +137,7 @@ States per screen are listed in `factory/design/design.md` ("State shown / other
 ## 6. Hooks and test ids added in M2
 
 - **Review:** `review-card` (with `data-id`), `review-reason` (with `data-code`), `review-count`, `to-review-count`, `flag-card`, `flag-line`, `nothing-unusual`, `review-callout`, `review-callout-text`, `mark-reviewed`, `reload-note`. Element ids `#review-list`, `#review-card-{id}`, `category-{id}`, `note-{id}`; a hidden `sr-only` span with `data-testid="category"` carries a card's saved category name.
+- **Review group card (ADR-009):** `review-group` (id `review-group-<key hash>`), `merchant`, `group-count`, `group-total`, `review-group-row` (with `data-id`) holding `description`, `amount`, `kind`, `category` and `review-reason`; form field `transaction_ids`. It looks like the single card, and its rows stack on phones.
 - **Toasts:** `toast`, `toast-detail`, `toast-error`; hooks `data-toast`, `data-toast-undo`, region `#toasts`. The `category_select` macro takes an optional `field_id`.
 - **Insights:** `recommendation`, `recommendation-title`, `recommendation-saving`, `insights-total`, `insights-section-empty`, `insights-history-note`, `above-usual`, `subscription-row`, `subscription-merchant`, `subscription-category`, `subscription-monthly`, `subscription-annual`, `subscription-new`, `subscription-rise`, `subscriptions-total`, `recurring-empty`, `price-rise-row`, `price-rises-empty`, `dismiss-recommendation`.
 - **Dashboard:** `dashboard-recommendation`, `dashboard-recommendation-saving`, `dashboard-recommendations-empty`.

@@ -624,3 +624,10 @@
 - Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Increment 2 supersedes no acceptance tests; AT-060 stays unedited although its three bakery rows become a group card, so the design or the test driver must handle groups — the PRD says AT-054 to AT-060 pass unedited
 - Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Group Undo returns every transaction in the group even where the couldn't-categorise flag was cleared; single-card Undo is unchanged — the PRD states group Undo explicitly and does not change the single card
 - Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): A category chosen on a group card applies to every listed transaction, including hand-categorised ones; differing notes are kept when the note field is blank — an explicit group choice is a hand choice, and existing notes should not be wiped silently
+
+## Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV)
+
+- Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): ADR-009: group review cards on read by merchant key and page by card in SQL; review_items keeps its signature — no migration or stack change is needed and the backlog is never loaded whole
+- Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): Group save and undo use new routes /review/group and /review/group/undo with the member ids in one field; the single-card route and form are unchanged — a save then acts only on what was shown, and one field avoids the form parser's field limit
+- Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): A group save renames its members' uncategorised flags to uncategorised_kept, which the sweep ignores — group Undo can then return every transaction with no migration, while single-card Undo stays as it is
+- Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): The shared test driver reads group rows and submits the group form, with the same return values — AT-060 stays unedited; the change must land with the group card
