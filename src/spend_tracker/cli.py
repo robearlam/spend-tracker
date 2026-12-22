@@ -23,7 +23,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     serve = subcommands.add_parser("serve", help="run migrations, then start the web server")
     serve.add_argument("--host", default="127.0.0.1")
-    serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument("--port", type=int, default=7736)
 
     subcommands.add_parser("migrate", help="run database migrations and exit")
 

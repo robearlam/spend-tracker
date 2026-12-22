@@ -682,3 +682,15 @@
 
 - T036 (RUN-2026-12-22-T036-QA): Correctness finding 1 (a group Mark reviewed with no category also keeps the flags of still-uncategorised rows, so import-done stops counting them and after Undo a later category keeps them listed) is accepted, not sent back to Build — ADR-009 converts on every reviewing group save and omits kept flags from the import summary, and task criteria 3 and 5 require both outcomes. Converting only rows that end with a category would let a later sweep remove an undone row. Counting still-uncategorised kept rows on import-done would be a follow-up needing a change to ADR-009 and criterion 5
 - T036 (RUN-2026-12-22-T036-QA): Correctness finding 2 (group Undo returns to page 1 of Review, so from a later page the restored cards are out of view and typed input is lost) is accepted for T036 — the task scope says the browser is sent to /review as the single-card Undo does, and PRD 002 only requires the group to be back in the list. Keeping the page on both Undo routes would be a follow-up
+
+## T037 Plan (RUN-2026-12-22-T037-PLAN)
+
+- T037 (RUN-2026-12-22-T037-PLAN): Invert the docker login assertion in test_readme_upgrading_covers_published_and_local_images to assert that docker login is absent from Upgrading, rather than deleting it — it keeps the removal guarded by a unit test
+- T037 (RUN-2026-12-22-T037-PLAN): Put the port change line under the existing Unreleased, Changed heading in CHANGELOG.md, naming both ports and the need for the new docker-compose.yml — it is a change to existing behaviour and the file already has that heading
+- T037 (RUN-2026-12-22-T037-PLAN): Change the port literals in place with no shared port constant — the Dockerfile, Compose file and docs cannot import one, and cli.py is the only Python use
+- T037 (RUN-2026-12-22-T037-PLAN): Add no README note about published images that still listen on 8000 before the next release — the task rules out upgrade instructions and ADR-007 already records the consequence
+
+## T037 QA (RUN-2026-12-22-T037-QA)
+
+- T037 (RUN-2026-12-22-T037-QA): Correctness finding 1 (until a release includes the port change, and whenever SPEND_TRACKER_VERSION pins 0.2.0 or older, the new compose file maps 7736 to an image that listens on 8000) is accepted, not sent back to Build — ADR-007 records the window, PRD 003 says the new image needs the new compose file with no fallback or upgrade instructions, and task criterion 6 allows no other README change. The maintainer should release soon after merge
+- T037 (RUN-2026-12-22-T037-QA): Correctness finding 2 (an existing Docker install that only runs docker compose pull keeps the 8000 mapping and becomes unreachable, and the README does not say to update docker-compose.yml) is accepted, not sent back to Build — PRD 003 makes the port the one allowed breaking change, rules out upgrade instructions and asks only for the CHANGELOG line, which is present. The bump level is the maintainer's choice at release time; RELEASING.md defines MAJOR as covering manual upgrade steps
