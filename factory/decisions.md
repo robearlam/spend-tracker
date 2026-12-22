@@ -771,3 +771,14 @@
 ## T041 QA (RUN-2026-12-23-T041-QA)
 
 - T041 (RUN-2026-12-23-T041-QA): Correctness finding 3 (Undo after hiding on a later page returns to page 1) stays as built — criterion 6 and the plan require the redirect to /review, matching the other Review Undo actions; returning to the same page is at most a later improvement
+
+## T042 Plan (RUN-2026-12-23-T042-PLAN)
+
+- T042 (RUN-2026-12-23-T042-PLAN): The Show hidden link sits beside the Transactions page title, outside every list state — one place that is present with data, with filters matching nothing and with everything hidden, without changing the filter row
+- T042 (RUN-2026-12-23-T042-PLAN): The Unhide form also sends the page number and the redirect returns to that page of the hidden view, clamped to the last page — keeps the user's place; no existing form or route changes
+- T042 (RUN-2026-12-23-T042-PLAN): Phone cards in the hidden view show each row's full date and have no day headings — rows span several months and years, and the list's day heading omits the year
+- T042 (RUN-2026-12-23-T042-PLAN): A hidden repayment shows a dash as its category, with the Repayment tag and an unsigned amount; refunds keep the minus sign and Refund tag; no note, Edited marker or edit control is shown — matches the list, and the PRD names only date, description, category and amount
+
+## T042 Build (RUN-2026-12-23-T042-BUILD)
+
+- T042 (RUN-2026-12-23-T042-BUILD): Added the two blank lines ruff format requires to the Python snippet in factory/work/T042/plan.md (whitespace only, no change to the plan's content) — lint checks Python blocks in Markdown and failed on it
