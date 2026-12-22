@@ -5,10 +5,12 @@ return frozen dataclasses with the reasons already worded for the account's curr
 """
 
 import datetime as dt
+import hashlib
 import logging
 import math
 from bisect import bisect_left
 from dataclasses import dataclass
+from typing import ClassVar
 
 from sqlalchemy.orm import Session
 
@@ -27,6 +29,7 @@ from spend_tracker.domain.anomalies import (
 )
 from spend_tracker.domain.currencies import Currency, get_currency
 from spend_tracker.domain.errors import TransactionNotFoundError, UnknownCategoryError
+from spend_tracker.domain.merchant import merchant_key
 from spend_tracker.domain.recurring import (
     is_price_change,
     latest_recurring_amount,
@@ -38,6 +41,7 @@ from spend_tracker.domain.thresholds import (
     RECURRING_MIN_CHARGES,
     REVIEW_PAGE_SIZE,
 )
+from spend_tracker.domain.transaction_type import TransactionType
 from spend_tracker.services import rules
 from spend_tracker.services.categories import CategoryChoice, category_choices
 from spend_tracker.services.paging import Pagination, build_pagination
@@ -67,13 +71,50 @@ class ReviewItem:
     reasons: tuple[Reason, ...]  # already worded
     category_id: int
     note: str  # empty when there is none
+    grouped: ClassVar[bool] = False
+
+    @property
+    def element_id(self) -> str:
+        return f"review-card-{self.id}"
+
+
+def _group_element_id(key: str) -> str:
+    """Stable while the merchant has a group, whichever members it holds."""
+    return f"review-group-{hashlib.sha256(key.encode()).hexdigest()[:16]}"
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewGroup:
+    """One card for a merchant with two or more open transactions (ADR-009)."""
+
+    key: str  # the merchant key the members share
+    merchant: str  # as the newest member spells it
+    items: tuple[ReviewItem, ...]  # oldest first
+    category_id: int | None  # None when the members' categories differ
+    category_name: str  # empty when they differ
+    colour_index: int
+    note: str  # the members' shared note, else empty
+    notes_match: bool
+    total_minor: int  # refunds subtracted
+    grouped: ClassVar[bool] = True
+
+    @property
+    def element_id(self) -> str:
+        return _group_element_id(self.key)
+
+    @property
+    def transaction_ids(self) -> tuple[int, ...]:
+        return tuple(item.id for item in self.items)
+
+
+Card = ReviewItem | ReviewGroup
 
 
 @dataclass(frozen=True, slots=True)
 class ReviewPage:
-    items: tuple[ReviewItem, ...]
-    pagination: Pagination
-    total: int
+    items: tuple[Card, ...]
+    pagination: Pagination  # counts cards
+    total: int  # counts transactions
     categories: list[CategoryChoice]
 
 
@@ -81,7 +122,7 @@ class ReviewPage:
 class ReviewCard:
     """One card to re-render after a save that kept it in the list."""
 
-    item: ReviewItem
+    item: Card
     categories: list[CategoryChoice]
 
 
@@ -102,6 +143,27 @@ class CardResult:
     reviewed: bool
     remaining: int
     summary: ReviewedSummary
+    key: str  # the saved transaction's merchant key
+
+
+@dataclass(frozen=True, slots=True)
+class GroupSummary:
+    """What the toast of a group save shows."""
+
+    merchant: str
+    count: int
+    total_minor: int  # refunds subtracted
+    note: str  # the note every saved transaction ends with, else empty
+
+
+@dataclass(frozen=True, slots=True)
+class GroupResult:
+    """What saving a group card did. ``key`` is the newest saved transaction's merchant key."""
+
+    reviewed: bool
+    remaining: int
+    key: str
+    summary: GroupSummary
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,23 +294,79 @@ def _price_changes(
 
 
 def unreviewed_count(session: Session) -> int:
-    """Flagged transactions not yet reviewed: the Review badge and the number of cards."""
+    """Flagged transactions not yet reviewed: the Review badge and the "To review" count."""
     return queries.unreviewed_count(session)
 
 
-def review_items(session: Session, currency: str, page: int) -> ReviewPage:
-    """One page of flagged, unreviewed transactions, newest first. ``page`` is clamped."""
-    money = get_currency(currency)
-    total = queries.unreviewed_count(session)
-    page_count = max(1, math.ceil(total / REVIEW_PAGE_SIZE))
-    pagination = build_pagination(page, page_count, total, REVIEW_PAGE_SIZE)
+def _page_keys(session: Session, page: int) -> tuple[Pagination, list[str]]:
+    """The pager over cards (``page`` is clamped) and the merchant keys on that page."""
+    count = queries.open_card_count(session)
+    page_count = max(1, math.ceil(count / REVIEW_PAGE_SIZE))
+    pagination = build_pagination(page, page_count, count, REVIEW_PAGE_SIZE)
     offset = (pagination.page - 1) * REVIEW_PAGE_SIZE
-    records = queries.unreviewed_page(session, REVIEW_PAGE_SIZE, offset)
+    return pagination, queries.open_card_keys(session, REVIEW_PAGE_SIZE, offset)
+
+
+def review_items(session: Session, currency: str, page: int) -> ReviewPage:
+    """One page of review cards, newest first. ``page`` is clamped."""
+    money = get_currency(currency)
+    pagination, keys = _page_keys(session, page)
+    records = queries.open_members(session, keys)
     return ReviewPage(
-        items=_items(session, money, records),
+        items=tuple(_cards(session, money, records, keys)),
         pagination=pagination,
-        total=total,
+        total=queries.unreviewed_count(session),
         categories=category_choices(session),
+    )
+
+
+def _by_key(
+    records: list[queries.FlaggedTransaction],
+) -> dict[str, list[queries.FlaggedTransaction]]:
+    members: dict[str, list[queries.FlaggedTransaction]] = {}
+    for record in records:
+        members.setdefault(merchant_key(record.merchant), []).append(record)
+    return members
+
+
+def _cards(
+    session: Session,
+    money: Currency,
+    records: list[queries.FlaggedTransaction],
+    keys: list[str],
+) -> list[Card]:
+    """The cards of these merchant keys, in ``keys`` order; a key with nothing open has none.
+    ``records`` are the keys' open transactions, oldest first."""
+    items = {item.id: item for item in _items(session, money, records)}
+    members = _by_key(records)
+    cards: list[Card] = []
+    for key in keys:
+        own = [items[record.id] for record in members.get(key, [])]
+        if len(own) == 1:
+            cards.append(own[0])
+        elif own:
+            cards.append(_group(key, own))
+    return cards
+
+
+def _signed(amount_minor: int, kind: str) -> int:
+    return -amount_minor if kind == TransactionType.REFUND else amount_minor
+
+
+def _group(key: str, items: list[ReviewItem]) -> ReviewGroup:
+    newest = items[-1]
+    same_category = len({item.category_id for item in items}) == 1
+    same_note = len({item.note for item in items}) == 1
+    return ReviewGroup(
+        key=key,
+        merchant=newest.merchant,
+        items=tuple(items),
+        category_id=newest.category_id if same_category else None,
+        category_name=newest.category_name if same_category else "",
+        colour_index=newest.colour_index if same_category else 0,
+        note=newest.note if same_note else "",
+        notes_match=same_note,
+        total_minor=sum(_signed(item.amount_minor, item.type) for item in items),
     )
 
 
@@ -281,53 +399,84 @@ def _items(
     )
 
 
-def review_card(session: Session, currency: str, transaction_id: int) -> ReviewCard:
-    """One card with the category choices. ``TransactionNotFoundError`` unless it is still open
-    (flagged and not reviewed)."""
-    record = queries.unreviewed_one(session, transaction_id)
-    if record is None:
+def card_of(session: Session, currency: str, ids: list[int]) -> ReviewCard:
+    """The card of the merchant of the newest of these transactions that is still open, with the
+    category choices. ``TransactionNotFoundError`` when none of them is."""
+    found = queries.open_transactions(session, ids)
+    if not found:
         raise TransactionNotFoundError
-    [item] = _items(session, get_currency(currency), [record])
+    key = merchant_key(found[-1].merchant)
+    records = queries.open_members(session, [key])
+    [item] = _cards(session, get_currency(currency), records, [key])
     return ReviewCard(item=item, categories=category_choices(session))
 
 
 @dataclass(frozen=True, slots=True)
-class PageSnapshot:
-    """The cards on one page of the list and the category each one had."""
+class CardSnapshot:
+    """What one card held: its element and each member's ``(id, category id)``."""
 
-    ids: tuple[int, ...]
-    categories: dict[int, int]
+    element_id: str
+    members: tuple[tuple[int, int], ...]
 
 
 @dataclass(frozen=True, slots=True)
-class SiblingChanges:
-    """After a save, which snapshot cards are no longer open and which now have another category."""
+class PageSnapshot:
+    """The cards on one page of the list, by merchant key, in page order."""
 
-    removed: tuple[int, ...]
-    changed: tuple[int, ...]
+    cards: dict[str, CardSnapshot]
+
+
+@dataclass(frozen=True, slots=True)
+class CardChanges:
+    """What a save did to the cards of the page it was made on."""
+
+    saved: Card | None  # what the saved merchant now has open
+    removed: tuple[str, ...]  # element ids of other cards that are gone
+    changed: tuple[tuple[str, Card], ...]  # (old element id, the card as it is now)
+    categories: list[CategoryChoice]
+
+
+def _card_snapshot(key: str, records: list[queries.FlaggedTransaction]) -> CardSnapshot:
+    members = tuple((record.id, record.category_id) for record in records)
+    single = len(records) == 1
+    element_id = f"review-card-{records[0].id}" if single else _group_element_id(key)
+    return CardSnapshot(element_id, members)
 
 
 def page_snapshot(session: Session, page: int) -> PageSnapshot:
-    """The ids and category ids of the cards on ``page`` (clamped like ``review_items``)."""
-    total = queries.unreviewed_count(session)
-    page_count = max(1, math.ceil(total / REVIEW_PAGE_SIZE))
-    number = min(max(page, 1), page_count)
-    records = queries.unreviewed_page(session, REVIEW_PAGE_SIZE, (number - 1) * REVIEW_PAGE_SIZE)
-    return PageSnapshot(
-        ids=tuple(record.id for record in records),
-        categories={record.id: record.category_id for record in records},
-    )
+    """The cards on ``page`` (clamped like ``review_items``) and what each one holds."""
+    _, keys = _page_keys(session, page)
+    members = _by_key(queries.open_members(session, keys))
+    return PageSnapshot({key: _card_snapshot(key, members[key]) for key in keys if key in members})
 
 
-def sibling_changes(session: Session, snapshot: PageSnapshot, exclude_id: int) -> SiblingChanges:
-    """Compare the snapshot's cards (except ``exclude_id``) with the database now. Reads only."""
-    others = [id_ for id_ in snapshot.ids if id_ != exclude_id]
-    now_open = queries.open_category_ids(session, others)
-    removed = tuple(id_ for id_ in others if id_ not in now_open)
-    changed = tuple(
-        id_ for id_ in others if id_ in now_open and now_open[id_] != snapshot.categories[id_]
+def card_changes(
+    session: Session, currency: str, snapshot: PageSnapshot, saved_key: str
+) -> CardChanges:
+    """Compare the snapshot's cards with the database now. The saved merchant's card is returned
+    as ``saved``, never as removed or changed. Reads only."""
+    others = [key for key in snapshot.cards if key != saved_key]
+    records = queries.open_members(session, [saved_key, *others])
+    members = _by_key(records)
+    removed = tuple(snapshot.cards[key].element_id for key in others if key not in members)
+    changed = [
+        key
+        for key in others
+        if key in members and _card_snapshot(key, members[key]) != snapshot.cards[key]
+    ]
+    wanted = [saved_key, *changed]
+    shown = [record for key in wanted for record in members.get(key, [])]
+    shown.sort(key=lambda record: (record.date, record.id))
+    cards = {
+        merchant_key(card.merchant): card
+        for card in _cards(session, get_currency(currency), shown, wanted)
+    }
+    return CardChanges(
+        saved=cards.get(saved_key),
+        removed=removed,
+        changed=tuple((snapshot.cards[key].element_id, cards[key]) for key in changed),
+        categories=category_choices(session),
     )
-    return SiblingChanges(removed=removed, changed=changed)
 
 
 def drop_flags(session: Session, transaction_id: int) -> int:
@@ -394,9 +543,78 @@ def update_card(
         type=found.type,
         note=found.note or "",
     )
+    key = merchant_key(found.merchant)
     session.commit()
     logger.info("Review card saved: id %d, reviewed %s", transaction_id, done)
-    return CardResult(reviewed=done, remaining=queries.unreviewed_count(session), summary=summary)
+    return CardResult(
+        reviewed=done, remaining=queries.unreviewed_count(session), summary=summary, key=key
+    )
+
+
+def update_group(
+    session: Session,
+    clock: Clock,
+    ids: list[int],
+    *,
+    category_id: int | None,
+    note: str | None,
+    reviewed: bool,
+    remember_rule: bool,
+    rule_keyword: str,
+) -> GroupResult:
+    """Save a group card: one category, note and review for every one of ``ids`` still open.
+
+    The rules of ``update_card`` apply to the group as a whole. A category that differs from any
+    member's is set on all of them (one learned rule at most) and marks them all reviewed.
+    ``note`` of None keeps each note; text replaces and a blank one clears them all. Nothing is
+    changed when the category is unknown or the keyword is too long. One commit.
+
+    Raises ``TransactionNotFoundError`` when none of ``ids`` is open, ``UnknownCategoryError``
+    and ``RuleValueTooLongError``.
+    """
+    found = queries.open_transactions(session, ids)
+    if not found:
+        raise TransactionNotFoundError
+    changed = category_id is not None and any(row.category_id != category_id for row in found)
+    if changed:
+        if session.get(Category, category_id) is None:
+            raise UnknownCategoryError
+        if remember_rule:
+            rules.check_keyword_length(rule_keyword)
+    if note is not None:
+        for row in found:
+            row.note = note.strip() or None
+    merchant = found[-1].merchant
+    if changed and category_id is not None:
+        rules.set_user_categories(
+            session,
+            clock,
+            found,
+            category_id,
+            remember_rule=remember_rule,
+            keyword=rule_keyword,
+            merchant=merchant,
+            merchant_before=merchant,
+        )
+    done = reviewed or changed
+    if done:
+        for row in found:
+            row.reviewed = True
+    notes = {row.note or "" for row in found}
+    summary = GroupSummary(
+        merchant=merchant,
+        count=len(found),
+        total_minor=sum(_signed(row.amount_minor, row.type) for row in found),
+        note=notes.pop() if len(notes) == 1 else "",
+    )
+    session.commit()
+    logger.info("Review group saved: %d transactions, reviewed %s", len(found), done)
+    return GroupResult(
+        reviewed=done,
+        remaining=queries.unreviewed_count(session),
+        key=merchant_key(merchant),
+        summary=summary,
+    )
 
 
 def undo_reviewed(session: Session, transaction_id: int) -> None:

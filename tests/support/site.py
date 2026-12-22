@@ -754,25 +754,7 @@ class Site:
         response = self.client.get("/review", follow_redirects=False)
         while True:
             assert response.status_code == 200, f"Review answered {response.status_code}"
-            for element in elements_with_testid(response.text, "review-card"):
-                iso_date, shown_date = element.times[0] if element.times else ("", "")
-                rows.append(
-                    TxRow(
-                        description=element.child_text("description"),
-                        merchant=element.child_text("merchant"),
-                        amount=element.child_text("amount"),
-                        kind=element.child_text("kind"),
-                        category=element.child_text("category"),
-                        iso_date=iso_date,
-                        date=shown_date,
-                        id=element.attrs.get("data-id", ""),
-                        reasons=[
-                            child.text
-                            for child in element.nested
-                            if child.testid == "review-reason"
-                        ],
-                    )
-                )
+            rows.extend(row for card in _review_cards(response.text) for row in card.rows)
             next_page = rel_href(response.text, "next")
             if next_page is None:
                 return rows
@@ -848,12 +830,16 @@ class Site:
         while True:
             assert response.status_code == 200, f"Review answered {response.status_code}"
             if f'action="{action}"' in response.text:
+                fields = form_by_action(response.text, action)
+                break
+            group = _group_form(response.text, row.id)
+            if group is not None:
+                action, fields = "/review/group", group
                 break
             next_page = rel_href(response.text, "next")
             assert next_page is not None, f"No review card for transaction {row.id}"
             response = self.client.get(next_page, follow_redirects=False)
         html = response.text
-        fields = form_by_action(html, action)
         by_label = {label: value for value, label, _ in select_options(html, "category_id")}
         data = {
             "csrf_token": fields["csrf_token"],
@@ -863,6 +849,8 @@ class Site:
             "note": note if note is not None else fields["note"],
             "rule_keyword": fields["rule_keyword"],
         }
+        if "transaction_ids" in fields:
+            data["transaction_ids"] = fields["transaction_ids"]
         if not just_this_once and "remember_rule" in fields:
             data["remember_rule"] = fields["remember_rule"]
         if reviewed:

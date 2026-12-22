@@ -60,11 +60,96 @@ def review_page(
     )
 
 
-def _list_state(left_on_page: int, result: review.CardResult) -> str:
+def _list_state(left_on_page: int, remaining: int) -> str:
     """What the list needs once cards have left: nothing, the empty state, or a pointer onward."""
     if left_on_page > 0:
         return ""
-    return "empty" if result.remaining == 0 else "reload"
+    return "empty" if remaining == 0 else "reload"
+
+
+def _ids(text: str) -> list[int]:
+    """The transaction ids in a group form's ``1.2.3``; anything else is ignored."""
+    parts = (part for part in text.split(".") if part.isascii() and part.isdigit())
+    return list(dict.fromkeys(int(part) for part in parts if len(part) <= 18))
+
+
+def _typed(
+    card: review.ReviewCard,
+    chosen: int | None,
+    note: str | None,
+    keyword: str,
+    remember: bool,
+    error: str,
+) -> dict[str, object]:
+    """What a refused card shows again: the values as the person sent them."""
+    shown = card.item.category_id
+    if chosen is not None:
+        shown = chosen if chosen in {c.id for c in card.categories} else 0
+    return {
+        "category_id": shown,
+        "note": card.item.note if note is None else note,
+        "keyword": keyword,
+        "remember": remember,
+        "error": error,
+    }
+
+
+@router.post(REVIEW_PATH + "/group", response_model=None)
+def review_group_save(
+    request: Request,
+    session: SessionDep,
+    transaction_ids: Annotated[str, Form()] = "",
+    category_id: Annotated[str, Form()] = "",
+    note: Annotated[str | None, Form()] = None,
+    note_included: Annotated[str | None, Form()] = None,
+    reviewed: Annotated[str | None, Form()] = None,
+    remember_rule: Annotated[str | None, Form()] = None,
+    rule_keyword: Annotated[str, Form()] = "",
+    page: Annotated[str | None, Form()] = None,
+) -> Response:
+    # Declared before the single card's route, whose integer path would refuse "group".
+    settings = imports.display_settings(session)
+    page_number = _number(page)
+    ids = _ids(transaction_ids)
+    note = (note or "") if note_included is not None else note  # as for a single card
+    chosen = _id_or_none(category_id)
+    snapshot = review.page_snapshot(session, page_number)
+    try:
+        result = review.update_group(
+            session,
+            request.app.state.clock,
+            ids,
+            category_id=chosen,
+            note=note,
+            reviewed=reviewed is not None,
+            remember_rule=remember_rule is not None,
+            rule_keyword=rule_keyword,
+        )
+    except TransactionNotFoundError as error:
+        raise HTTPException(status_code=404) from error
+    except SpendTrackerError as error:
+        card = review.card_of(session, settings.currency, ids)
+        typed = _typed(
+            card, chosen, note, rule_keyword, remember_rule is not None, error.message
+        ) | {"note_included": note_included or ""}
+        return _render_card(request, session, card, settings, page_number, typed, status_code=400)
+
+    if not _is_htmx(request):
+        return RedirectResponse(_page_url(page_number), status_code=303)
+    if not result.reviewed:
+        card = review.card_of(session, settings.currency, ids)
+        return _render_card(request, session, card, settings, page_number, None)
+    return _render_reviewed(
+        request,
+        session,
+        settings,
+        page_number,
+        snapshot,
+        key=result.key,
+        remaining=result.remaining,
+        toast_template="review/_group_toast.html",
+        toast={"summary": result.summary},
+    )
 
 
 @router.post(REVIEW_PATH + "/{transaction_id}", response_model=None)
@@ -101,46 +186,62 @@ def review_save(
     except TransactionNotFoundError as error:
         raise HTTPException(status_code=404) from error
     except SpendTrackerError as error:
-        card = review.review_card(session, settings.currency, transaction_id)
-        shown = card.item.category_id
-        if chosen is not None:
-            shown = chosen if chosen in {c.id for c in card.categories} else 0
-        typed = {
-            "category_id": shown,
-            "note": card.item.note if note is None else note,
-            "keyword": rule_keyword,
-            "remember": remember_rule is not None,
-            "error": error.message,
-        }
+        card = review.card_of(session, settings.currency, [transaction_id])
+        typed = _typed(card, chosen, note, rule_keyword, remember_rule is not None, error.message)
         return _render_card(request, session, card, settings, page_number, typed, status_code=400)
 
     if not _is_htmx(request):
         return RedirectResponse(_page_url(page_number), status_code=303)
     if not result.reviewed:
-        card = review.review_card(session, settings.currency, transaction_id)
+        card = review.card_of(session, settings.currency, [transaction_id])
         return _render_card(request, session, card, settings, page_number, None)
-    siblings = review.sibling_changes(session, snapshot, transaction_id)
-    others = [id_ for id_ in snapshot.ids if id_ != transaction_id]
-    left_on_page = len(others) - len(siblings.removed)
-    changed_cards = [
-        review.review_card(session, settings.currency, id_) for id_ in siblings.changed
-    ]
+    return _render_reviewed(
+        request,
+        session,
+        settings,
+        page_number,
+        snapshot,
+        key=result.key,
+        remaining=result.remaining,
+        toast_template="review/_reviewed_toast.html",
+        toast={"summary": result.summary, "transaction_id": transaction_id},
+    )
+
+
+def _render_reviewed(
+    request: Request,
+    session: Session,
+    settings: imports.DisplaySettings,
+    page_number: int,
+    snapshot: review.PageSnapshot,
+    *,
+    key: str,
+    remaining: int,
+    toast_template: str,
+    toast: dict[str, object],
+) -> HTMLResponse:
+    """The HTMX answer to a reviewing save: the toast and every card of the page that changed."""
+    changes = review.card_changes(session, settings.currency, snapshot, key)
+    others = len(snapshot.cards) - (1 if key in snapshot.cards else 0)
+    left_on_page = others - len(changes.removed) + (1 if changes.saved else 0)
     response = templates.TemplateResponse(
         request,
         "review/_reviewed.html",
         {
-            "summary": result.summary,
-            "transaction_id": transaction_id,
+            **toast,
+            "toast_template": toast_template,
+            "saved": changes.saved,
+            "removed_ids": changes.removed,
+            "changed": changes.changed,
+            "categories": changes.categories,
             "currency": settings.currency,
             "date_format": settings.date_format,
             "page_number": page_number,
-            "removed_ids": siblings.removed,
-            "changed_cards": changed_cards,
             "reload_url": _page_url(page_number),
-            "list_state": _list_state(left_on_page, result),
+            "list_state": _list_state(left_on_page, remaining),
         },
     )
-    response.headers["HX-Trigger"] = json.dumps({"review-changed": {"count": result.remaining}})
+    response.headers["HX-Trigger"] = json.dumps({"review-changed": {"count": remaining}})
     return response
 
 
@@ -158,7 +259,7 @@ def _render_card(
     if _is_htmx(request):
         return templates.TemplateResponse(
             request,
-            "review/_card.html",
+            "review/_group.html" if card.item.grouped else "review/_card.html",
             {
                 "item": card.item,
                 "categories": card.categories,
@@ -179,7 +280,7 @@ def _render_card(
             "page_url": _page_url,
             "currency": settings.currency,
             "date_format": settings.date_format,
-            "card_forms": {card.item.id: typed} if typed is not None else {},
+            "card_forms": {card.item.element_id: typed} if typed is not None else {},
         },
         status_code=status_code,
     )

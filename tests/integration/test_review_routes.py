@@ -34,6 +34,9 @@ UNKNOWN = [
 ]
 CATEGORISED = ("2026-11-02", f"{GROCER_KEYWORD} 1234 SYDNEY", "15.10")
 
+# Letter suffixes that keep merchants apart (a number would be cut off, merging them into one card).
+SUFFIXES = [f"{first}{letter}" for first in "QZ" for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"]
+
 
 @pytest.fixture
 def started(site: Site) -> Site:
@@ -176,11 +179,7 @@ def test_deleting_one_transaction_removes_its_card(started: Site, builders: Buil
 def test_the_list_pages_at_fifty_with_prev_and_next_links(
     started: Site, builders: Builders
 ) -> None:
-    rows = [
-        (f"2026-11-{1 + index % 28:02d}", f"UNKNOWN SHOP {index:03d}", "5.00")
-        for index in range(51)
-    ]
-    builders.import_rows(rows)
+    builders.import_rows(_fifty_one())
 
     first = started.client.get("/review")
     assert len(elements_with_testid(first.text, "review-card")) == 50
@@ -387,12 +386,7 @@ def test_the_last_card_swaps_in_the_empty_state(started: Site, builders: Builder
 def test_the_last_card_of_a_page_points_at_the_other_pages(
     started: Site, builders: Builders
 ) -> None:
-    builders.import_rows(
-        [
-            (f"2026-11-{1 + index % 28:02d}", f"UNKNOWN SHOP {index:03d}", "5.00")
-            for index in range(51)
-        ]
-    )
+    builders.import_rows(_fifty_one())
     last = started.client.get("/review?page=2").text
     target_id = elements_with_testid(last, "review-card")[0].attrs["data-id"]
 
@@ -604,8 +598,9 @@ def test_a_note_saved_here_shows_in_the_transactions_list_and_on_the_dashboard(
     assert "big family shop" in visible_text(started.client.get("/dashboard").text)
 
 
+# Two merchants (so two cards) that one keyword rule, ``ACME``, covers, and an unrelated one.
 TWINS = [
-    ("2026-11-03", "ACME WIDGETS PTY", "45.00"),
+    ("2026-11-03", "ACME WIDGETS DEPOT", "45.00"),
     ("2026-11-05", "ACME WIDGETS PTY", "12.50"),
     ("2026-11-09", "BOLT AND NUT CO", "8.20"),
 ]
@@ -652,10 +647,9 @@ def test_always_categorise_removes_the_twin_card_without_a_reload(
     started: Site, builders: Builders
 ) -> None:
     builders.import_rows(TWINS)
-    twins = [i for i in started.review_items() if i.description == "ACME WIDGETS PTY"]
-    saved, twin = twins
+    saved, twin = [i for i in started.review_items() if i.description.startswith("ACME")]
 
-    response = _teach(started, saved)
+    response = _teach(started, saved, rule_keyword="ACME")
 
     assert f'<div id="review-card-{twin.id}" hx-swap-oob="delete"></div>' in response.text
     assert started.review_count() == 1
@@ -668,10 +662,10 @@ def test_a_sibling_with_another_flag_is_re_rendered_with_its_new_category(
     started: Site, builders: Builders
 ) -> None:
     builders.import_rows(TWINS)
-    saved, twin = [i for i in started.review_items() if i.description == "ACME WIDGETS PTY"]
+    saved, twin = [i for i in started.review_items() if i.description.startswith("ACME")]
     _add_flag(started, twin.id, "new_merchant", {"threshold_minor": 15000})
 
-    response = _teach(started, saved)
+    response = _teach(started, saved, rule_keyword="ACME")
 
     assert 'hx-swap-oob="delete"' not in response.text
     [card] = elements_with_testid(response.text, "review-card")
@@ -687,7 +681,7 @@ def test_the_twin_going_too_empties_the_list_and_the_pager(
     builders.import_rows(TWINS[:2])
     saved, _ = started.review_items()
 
-    response = _teach(started, saved)
+    response = _teach(started, saved, rule_keyword="ACME")
 
     assert 'id="review-list" hx-swap-oob="true"' in response.text
     assert "All caught up" in visible_text(response.text)
@@ -697,8 +691,8 @@ def test_the_twin_going_too_empties_the_list_and_the_pager(
 
 def _fifty_one() -> list[tuple[str, str, str]]:
     return [
-        (f"2026-11-{1 + index % 28:02d}", f"UNKNOWN SHOP {index:03d}", "5.00")
-        for index in range(51)
+        (f"2026-11-{1 + index % 28:02d}", f"UNKNOWN SHOP {suffix}", "5.00")
+        for index, suffix in enumerate(SUFFIXES[:51])
     ]
 
 
@@ -718,16 +712,16 @@ def test_the_reload_note_on_page_two_points_at_page_two_and_blanks_the_pager(
 
 
 def test_the_reload_note_on_page_one_points_at_page_one(started: Site, builders: Builders) -> None:
-    # Fifty cards of one merchant fill page 1; one older card of another is left for page 2.
+    # Fifty cards one keyword rule covers fill page 1; one older card is left for page 2.
     rows = [
-        (f"2026-11-{1 + index % 28:02d}", "ACME WIDGETS PTY", f"{5 + index}.00")
-        for index in range(50)
+        (f"2026-11-{1 + index % 28:02d}", f"ACME WIDGETS {suffix}", "5.00")
+        for index, suffix in enumerate(SUFFIXES[:50])
     ]
     builders.import_rows([*rows, ("2026-10-01", "BOLT AND NUT CO", "8.20")])
     first = started.review_items()[0]
-    assert first.description == "ACME WIDGETS PTY"
+    assert first.description.startswith("ACME")
 
-    response = _teach(started, first, page="1")
+    response = _teach(started, first, page="1", rule_keyword="ACME")
 
     assert link_href(response.text, "Reload") == "/review"
     assert response.text.count('hx-swap-oob="delete"') == 49
@@ -747,7 +741,7 @@ def test_a_normal_get_still_shows_the_pager_and_a_plain_post_still_redirects(
     [pager] = elements_with_testid(html, "review-pager")
     assert "Next" in pager.text
     assert elements_with_testid(html, "range")
-    target = _card(started, "UNKNOWN SHOP 000")
+    target = _card(started, f"UNKNOWN SHOP {SUFFIXES[0]}")
     plain = _post(started, f"/review/{target.id}", {"reviewed": "1"})
     assert (plain.status_code, plain.headers["location"]) == (303, "/review")
 

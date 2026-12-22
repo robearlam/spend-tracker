@@ -7,6 +7,7 @@ database. Nothing here commits: each caller is one unit of work and commits once
 import datetime as dt
 import logging
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -306,8 +307,38 @@ def set_user_category(
     whose transaction now has a category is cleared. Does not commit: the edit drawer and the
     review card share this step.
     """
-    found.category_id = category_id
-    found.categorised_by = str(CategorisedBy.USER)
+    return set_user_categories(
+        session,
+        clock,
+        [found],
+        category_id,
+        remember_rule=remember_rule,
+        keyword=keyword,
+        merchant=found.merchant,
+        merchant_before=merchant_before,
+    )
+
+
+def set_user_categories(
+    session: Session,
+    clock: Clock,
+    found: Sequence[Transaction],
+    category_id: int,
+    *,
+    remember_rule: bool,
+    keyword: str,
+    merchant: str,
+    merchant_before: str,
+) -> CategoryChange:
+    """``set_user_category`` for several transactions at once (a review group, ADR-009).
+
+    All of them get the category, then at most one rule is learned from ``merchant`` and
+    ``keyword`` and one re-categorisation pass runs: it never touches the transactions just
+    saved, which are now the user's own. Does not commit.
+    """
+    for transaction in found:
+        transaction.category_id = category_id
+        transaction.categorised_by = str(CategorisedBy.USER)
     session.flush()
     created = False
     moved = 0
@@ -315,7 +346,7 @@ def set_user_category(
         if normalise_text(keyword) == normalise_text(merchant_before):
             keyword = ""  # the pre-filled keyword was the merchant: it now means the new one
         learned = learn_rule(
-            session, clock, merchant=found.merchant, keyword=keyword, category_id=category_id
+            session, clock, merchant=merchant, keyword=keyword, category_id=category_id
         )
         created = learned.created
         moved = recategorise_matching(
@@ -323,7 +354,7 @@ def set_user_category(
             kind=learned.kind,
             value=learned.value,
             category_id=category_id,
-            exclude_id=found.id,
+            exclude_id=None,
         )
         logger.info("Rule learned: id %d, %d transactions moved", learned.id, moved)
     flag_store.clear_resolved_uncategorised(session)

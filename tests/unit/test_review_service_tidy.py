@@ -58,6 +58,11 @@ def _card(session: Session, batch: int, description: str, day: int) -> Transacti
     return row
 
 
+def _single(card: review.Card) -> review.ReviewItem:
+    assert isinstance(card, review.ReviewItem)
+    return card
+
+
 def _extra_flag(session: Session, row: Transaction) -> None:
     session.add(
         Flag(
@@ -81,10 +86,10 @@ def test_an_unknown_flag_code_is_skipped_with_a_warning(
 
     with caplog.at_level(logging.WARNING):
         page = review.review_items(db_session, "AUD", 1)
-        card = review.review_card(db_session, "AUD", row.id)
+        card = review.card_of(db_session, "AUD", [row.id])
 
-    assert [reason.code for reason in page.items[0].reasons] == ["uncategorised"]
-    assert [reason.code for reason in card.item.reasons] == ["uncategorised"]
+    assert [reason.code for reason in _single(page.items[0]).reasons] == ["uncategorised"]
+    assert [reason.code for reason in _single(card.item).reasons] == ["uncategorised"]
     assert "legacy_code" in caplog.text
     assert "ACME" not in caplog.text
 
@@ -98,7 +103,7 @@ def test_params_the_wording_cannot_use_do_not_raise(db_session: Session) -> None
 
     page = review.review_items(db_session, "AUD", 1)
 
-    assert [reason.code for reason in page.items[0].reasons] == ["uncategorised"]
+    assert [reason.code for reason in _single(page.items[0]).reasons] == ["uncategorised"]
 
 
 def test_a_card_whose_only_flag_is_unknown_still_lists_without_chips(db_session: Session) -> None:
@@ -108,33 +113,44 @@ def test_a_card_whose_only_flag_is_unknown_still_lists_without_chips(db_session:
 
     page = review.review_items(db_session, "AUD", 1)
 
-    assert [item.id for item in page.items] == [row.id]
-    assert page.items[0].reasons == ()
+    assert page.items == (_single(page.items[0]),)
+    assert _single(page.items[0]).id == row.id
+    assert _single(page.items[0]).reasons == ()
 
 
-def test_the_snapshot_and_sibling_changes_see_a_resolved_twin(
+def _save_with_acme_rule(
+    session: Session, clock: FakeClock, saved: Transaction
+) -> review.CardResult:
+    return review.update_card(
+        session,
+        clock,
+        saved.id,
+        category_id=_category_id(session, "Groceries"),
+        note=None,
+        reviewed=False,
+        remember_rule=True,
+        rule_keyword="Acme",
+    )
+
+
+def test_the_snapshot_and_card_changes_see_a_resolved_sibling(
     db_session: Session, fake_clock: FakeClock
 ) -> None:
     batch = _batch(db_session)
     saved = _card(db_session, batch, "ACME WIDGETS", 6)
-    twin = _card(db_session, batch, "ACME WIDGETS", 5)
+    other = _card(db_session, batch, "ACME DEPOT", 5)
     db_session.commit()
     snapshot = review.page_snapshot(db_session, 1)
 
-    review.update_card(
-        db_session,
-        fake_clock,
-        saved.id,
-        category_id=_category_id(db_session, "Groceries"),
-        note=None,
-        reviewed=False,
-        remember_rule=True,
-        rule_keyword="Acme Widgets",
-    )
-    changes = review.sibling_changes(db_session, snapshot, saved.id)
+    result = _save_with_acme_rule(db_session, fake_clock, saved)
+    changes = review.card_changes(db_session, "AUD", snapshot, result.key)
 
-    assert set(snapshot.ids) == {saved.id, twin.id}
-    assert changes.removed == (twin.id,)
+    assert [card.element_id for card in snapshot.cards.values()] == [
+        f"review-card-{saved.id}",
+        f"review-card-{other.id}",
+    ]
+    assert changes.saved is None
+    assert changes.removed == (f"review-card-{other.id}",)
     assert changes.changed == ()
 
 
@@ -143,25 +159,18 @@ def test_a_sibling_with_another_flag_stays_open_with_its_new_category(
 ) -> None:
     batch = _batch(db_session)
     saved = _card(db_session, batch, "ACME WIDGETS", 6)
-    twin = _card(db_session, batch, "ACME WIDGETS", 5)
-    _extra_flag(db_session, twin)
+    other = _card(db_session, batch, "ACME DEPOT", 5)
+    _extra_flag(db_session, other)
     db_session.commit()
     snapshot = review.page_snapshot(db_session, 1)
 
-    review.update_card(
-        db_session,
-        fake_clock,
-        saved.id,
-        category_id=_category_id(db_session, "Groceries"),
-        note=None,
-        reviewed=False,
-        remember_rule=True,
-        rule_keyword="Acme Widgets",
-    )
-    changes = review.sibling_changes(db_session, snapshot, saved.id)
+    result = _save_with_acme_rule(db_session, fake_clock, saved)
+    changes = review.card_changes(db_session, "AUD", snapshot, result.key)
 
     assert changes.removed == ()
-    assert changes.changed == (twin.id,)
+    [(old_id, card)] = changes.changed
+    assert old_id == card.element_id == f"review-card-{other.id}"
+    assert card.category_name == "Groceries"
 
 
 def _edit_to(session: Session, clock: FakeClock, row: Transaction, kind: str) -> None:

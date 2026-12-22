@@ -5,8 +5,10 @@
     `field_id` is the element id (and the label's `for`); it defaults to `name`, and a page that
     holds several pickers (the review cards) gives each its own.
     app.js keeps the dot in step with the choice (`data-category-dot`, `data-colour` on each option)
-    and, in the edit drawer, compares it with `data-original-value`. -#}
-{% macro category_select(name, label, choices, selected, original=none, error="", field_id="") -%}
+    and, in the edit drawer, compares it with `data-original-value`.
+    `keep_label` adds a first, blank-valued option that leaves categories as they are (selected
+    when `selected` is none). -#}
+{% macro category_select(name, label, choices, selected, original=none, error="", field_id="", keep_label="") -%}
 {% set element_id = field_id or name %}
 {% set current = (choices | selectattr("id", "equalto", selected) | list | first) %}
 <div>
@@ -17,7 +19,10 @@
             {% if original is not none %}data-original-value="{{ original.id }}" data-original-name="{{ original.name }}"{% endif %}
             class="select {{ control_error_class if error else control_class }} pl-9"
             {% if error %}aria-invalid="true" aria-describedby="{{ element_id }}-hint"{% endif %}>
-      {% if not current %}
+      {%- if keep_label %}
+      <option value=""{% if selected is none %} selected{% endif %}>{{ keep_label }}</option>
+      {%- endif %}
+      {% if not current and not (keep_label and selected is none) %}
       <option value="" selected disabled>Choose a category</option>
       {% endif %}
       {% for choice in choices %}

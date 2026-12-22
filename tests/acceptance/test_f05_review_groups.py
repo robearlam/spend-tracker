@@ -49,7 +49,6 @@ def _import_new_merchant_after_history(builders: Builders, rows: list[Row]) -> N
     builders.import_rows(rows)
 
 
-@pytest.mark.skip(reason=PENDING_GROUPS)
 def test_f05_a_merchant_with_several_open_transactions_is_one_group_card(
     site: Site, builders: Builders
 ) -> None:
@@ -74,7 +73,6 @@ def test_f05_a_merchant_with_several_open_transactions_is_one_group_card(
     assert site.review_count() == 4
 
 
-@pytest.mark.skip(reason=PENDING_GROUPS)
 def test_f05_just_this_once_on_a_group_reviews_every_row_without_a_rule(
     site: Site, builders: Builders
 ) -> None:
@@ -94,7 +92,6 @@ def test_f05_just_this_once_on_a_group_reviews_every_row_without_a_rule(
     assert [row.category for row in rows] == [EATING_OUT] * 3
 
 
-@pytest.mark.skip(reason=PENDING_GROUPS)
 def test_f05_choosing_a_category_on_a_group_teaches_the_merchant(
     site: Site, builders: Builders
 ) -> None:
@@ -115,7 +112,6 @@ def test_f05_choosing_a_category_on_a_group_teaches_the_merchant(
     assert [row.category for row in rows] == [EATING_OUT] * 3
 
 
-@pytest.mark.skip(reason=PENDING_GROUPS)
 def test_f05_a_group_keeps_each_rows_reasons_and_saves_the_note_on_all(
     site: Site, builders: Builders
 ) -> None:
@@ -148,7 +144,6 @@ def test_f05_a_group_keeps_each_rows_reasons_and_saves_the_note_on_all(
     assert [row.note for row in acme] == ["gate hardware"] * 2
 
 
-@pytest.mark.skip(reason=PENDING_GROUPS)
 def test_f05_mark_reviewed_keeps_differing_categories_in_a_group(
     site: Site, builders: Builders
 ) -> None:
@@ -177,7 +172,6 @@ def test_f05_mark_reviewed_keeps_differing_categories_in_a_group(
     assert categories == {"$400.00": "Shopping", "$45.00": "Other"}
 
 
-@pytest.mark.skip(reason=PENDING_GROUPS)
 def test_f05_groups_are_made_by_merchant_name_not_description(
     site: Site, builders: Builders
 ) -> None:
@@ -201,7 +195,6 @@ def test_f05_groups_are_made_by_merchant_name_not_description(
     assert [row.amount for row in card.rows] == ["$18.00", "$20.00", money_text("-$5.00")]
 
 
-@pytest.mark.skip(reason=PENDING_GROUPS)
 def test_f05_a_page_counts_cards_and_never_splits_a_group(site: Site, builders: Builders) -> None:
     """PRD 002: pagination counts cards (a group is one card) and a group is never split across
     pages: 49 newer single cards and a group of three fill page one; one older card follows."""

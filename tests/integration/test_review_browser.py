@@ -1,6 +1,7 @@
 """The Review page in a real browser: the rule offer, Mark reviewed with Undo, the badge and the
 "That item no longer exists" toast. Console errors (CSP violations included) fail the test."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -9,10 +10,10 @@ from fastapi.testclient import TestClient
 from playwright.sync_api import Locator, Page, expect
 from sqlalchemy import delete
 
-from spend_tracker.db.models import Transaction
+from spend_tracker.db.models import Flag, Transaction
 from tests.fakes.clock import FakeClock
 from tests.support.browser import log_in_existing
-from tests.support.builders import Builders
+from tests.support.builders import Builders, Row
 from tests.support.site import Site
 
 pytestmark = pytest.mark.browser
@@ -127,32 +128,176 @@ def test_reviewing_the_last_card_shows_the_empty_state_and_clears_the_badge(
     assert problems == []
 
 
-def test_always_categorise_removes_the_twin_card_without_a_reload(
-    page: Page, live_app: FastAPI, tmp_path: Path
-) -> None:
+def _import(live_app: FastAPI, tmp_path: Path, rows: list[Row]) -> Site:
     site = Site(TestClient(live_app), _no_app_factory, FakeClock(), tmp_path / "data")
     directory = tmp_path / "seed"
     directory.mkdir()
     site.start()
-    Builders(site, directory).import_rows(
+    Builders(site, directory).import_rows(rows)
+    return site
+
+
+def test_always_categorise_removes_a_sibling_card_without_a_reload(
+    page: Page, live_app: FastAPI, tmp_path: Path
+) -> None:
+    _import(
+        live_app,
+        tmp_path,
         [
             ("2026-11-28", "ACME WIDGETS PTY", "45.00"),
-            ("2026-11-27", "ACME WIDGETS PTY", "12.50"),
+            ("2026-11-27", "ACME WIDGETS DEPOT", "12.50"),
             ("2026-11-26", "BOLT AND NUT CO", "8.20"),
-        ]
+        ],
     )
     problems = _record_problems(page)
     log_in_existing(page)
     page.goto("/review")
     expect(page.get_by_role("article")).to_have_count(3)
 
-    card = _card(page, "ACME WIDGETS PTY").first
+    card = _card(page, "ACME WIDGETS PTY")
     card.get_by_label("Category").select_option(label="Shopping")
+    card.get_by_label("Merchant or keyword to match").fill("ACME")
     card.get_by_role("button", name="Mark reviewed").click()
 
     expect(page.get_by_role("article")).to_have_count(1)
     expect(page.get_by_test_id("to-review-count")).to_have_text("1")
     expect(page.get_by_test_id("review-count").first).to_have_text("1")
+    assert problems == []
+
+
+GROUP_ROWS: list[Row] = [
+    ("2026-11-28", "ACME WIDGETS PTY", "45.00"),
+    ("2026-11-27", "ACME WIDGETS PTY", "12.50"),
+    ("2026-11-26", "BOLT AND NUT CO", "8.20"),
+]
+
+
+def _flag_again(live_app: FastAPI, ids: list[int]) -> None:
+    with live_app.state.session_factory() as session:
+        for id_ in ids:
+            session.add(
+                Flag(
+                    transaction_id=id_,
+                    code="new_merchant",
+                    params={"threshold_minor": 15000},
+                    created_at=FakeClock().now(),
+                )
+            )
+        session.commit()
+
+
+def test_a_group_of_mixed_categories_offers_a_rule_only_once_one_is_chosen(
+    page: Page, live_app: FastAPI, tmp_path: Path
+) -> None:
+    site = _import(live_app, tmp_path, GROUP_ROWS)
+    # A second reason on each, so the hand edit below (which sweeps "couldn't categorise") leaves
+    # both listed.
+    _flag_again(live_app, [int(row.id) for row in site.review_items()])
+    site.edit_transaction(
+        next(row for row in site.transactions() if row.amount == "$45.00"),
+        category="Shopping",
+        just_this_once=True,
+    )
+    problems = _record_problems(page)
+    log_in_existing(page)
+    page.goto("/review")
+    group = _card(page, "ACME WIDGETS PTY")
+    offer = group.get_by_label("Merchant or keyword to match")
+    dot = group.locator("[data-category-dot]")
+    expect(offer).to_be_hidden()
+    expect(dot).not_to_have_class(re.compile(r"\bcat-\d+\b"))
+
+    group.get_by_label("Category").select_option(label="Groceries")
+    expect(offer).to_be_visible()
+    expect(dot).to_have_class(re.compile(r"\bcat-\d+\b"))
+
+    group.get_by_label("Category").select_option(label="Keep current categories")
+    expect(offer).to_be_hidden()
+    expect(dot).not_to_have_class(re.compile(r"\bcat-\d+\b"))
+    assert problems == []
+
+
+def test_marking_a_group_reviewed_removes_it_shows_the_toast_and_updates_the_badge(
+    page: Page, live_app: FastAPI, tmp_path: Path
+) -> None:
+    _import(live_app, tmp_path, GROUP_ROWS)
+    problems = _record_problems(page)
+    log_in_existing(page)
+    page.goto("/review")
+    expect(page.get_by_role("article")).to_have_count(2)
+    expect(page.get_by_test_id("review-count").first).to_have_text("3")
+
+    _card(page, "ACME WIDGETS PTY").get_by_role("button", name="Mark reviewed").click()
+
+    expect(page.get_by_role("article")).to_have_count(1)
+    expect(page.get_by_test_id("to-review-count")).to_have_text("1")
+    expect(page.get_by_test_id("review-count").first).to_have_text("1")
+    toast = page.get_by_test_id("toast")
+    expect(toast).to_contain_text("ACME WIDGETS PTY, 2 transactions, $57.50")
+    expect(toast.get_by_role("button")).to_have_count(0)
+    assert problems == []
+
+
+def test_a_group_that_shrinks_to_one_is_replaced_in_place(
+    page: Page, live_app: FastAPI, tmp_path: Path
+) -> None:
+    site = _import(
+        live_app,
+        tmp_path,
+        [
+            ("2026-11-28", "ACME WIDGETS DEPOT", "45.00"),
+            ("2026-11-27", "ACME WIDGETS PTY", "12.50"),
+            ("2026-11-26", "ACME WIDGETS PTY", "8.20"),
+        ],
+    )
+    rows = [row for row in site.review_items() if row.description == "ACME WIDGETS PTY"]
+    _flag_again(live_app, [int(rows[0].id)])  # one of the pair has a second reason
+    problems = _record_problems(page)
+    log_in_existing(page)
+    page.goto("/review")
+    expect(page.get_by_test_id("review-group")).to_have_count(1)
+
+    card = _card(page, "ACME WIDGETS DEPOT")
+    card.get_by_label("Category").select_option(label="Shopping")
+    card.get_by_label("Merchant or keyword to match").fill("ACME")
+    card.get_by_role("button", name="Mark reviewed").click()
+
+    expect(page.get_by_test_id("review-group")).to_have_count(0)
+    expect(page.get_by_test_id("review-card")).to_have_count(1)
+    expect(page.get_by_test_id("review-card")).to_contain_text("ACME WIDGETS PTY")
+    assert problems == []
+
+
+def test_a_refused_group_save_shows_its_message(
+    page: Page, live_app: FastAPI, tmp_path: Path
+) -> None:
+    _import(live_app, tmp_path, GROUP_ROWS)
+    log_in_existing(page)
+    page.goto("/review")
+    group = _card(page, "ACME WIDGETS PTY")
+    group.get_by_label("Category").select_option(label="Shopping")
+    group.get_by_label("Merchant or keyword to match").evaluate(
+        "(input) => { input.removeAttribute('maxlength'); input.value = 'K'.repeat(256); }"
+    )
+
+    group.get_by_role("button", name="Mark reviewed").click()
+
+    expect(group.get_by_text("255 characters", exact=False)).to_be_visible()
+    expect(page.get_by_role("article")).to_have_count(2)
+
+
+def test_a_group_fits_a_phone_screen(page: Page, live_app: FastAPI, tmp_path: Path) -> None:
+    _import(live_app, tmp_path, GROUP_ROWS)
+    page.set_viewport_size({"width": 390, "height": 900})
+    problems = _record_problems(page)
+    log_in_existing(page)
+    page.goto("/review")
+
+    rows = page.get_by_test_id("review-group-row")
+    expect(rows).to_have_count(2)
+    expect(rows.first).to_be_visible()
+    expect(rows.last).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
     assert problems == []
 
 
