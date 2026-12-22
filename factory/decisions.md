@@ -636,3 +636,21 @@
 
 - Decomposition (RUN-2026-12-22-PROJECT-DECOMP): Increment 2 is one milestone M4 with two tasks, T035 (group cards, group save, paging, in-place updates) and T036 (group Undo and kept flags) — the change is small, and between the two tasks the group toast has no Undo while main stays green.
 - Decomposition (RUN-2026-12-22-PROJECT-DECOMP): The new acceptance tests match the bakery merchant name and rule by how they start (EXAMPLE BAKERY) — the current derivation keeps the suburb (EXAMPLE BAKERY HILLTON), although the PRD example writes EXAMPLE BAKERY, and the PRD puts changing the derivation out of scope.
+
+## T035 Plan (RUN-2026-12-22-T035-PLAN)
+
+- T035 (RUN-2026-12-22-T035-PLAN): Group form sends note_included=1 only when member notes matched at render time, empty otherwise — a blank note then never wipes notes the user saw as differing
+- T035 (RUN-2026-12-22-T035-PLAN): A group save acts on every submitted open id even if a rename has split their merchants; main card, rule merchant and toast name come from the newest acted member — ADR-009 scopes a save by id, and other cards are covered by the page comparison
+- T035 (RUN-2026-12-22-T035-PLAN): Group header merchant and pre-filled keyword use the newest member spelling — members can differ in case or spacing only, and one must be shown
+- T035 (RUN-2026-12-22-T035-PLAN): Group toast is its own partial and includes the note when all acted members share one — matches the single-card toast and leaves room for the T036 Undo
+- T035 (RUN-2026-12-22-T035-PLAN): Group form carries data-swap-errors and the single card is left unchanged — htmx drops 400 answers otherwise, and the task requires the refused group card to re-render while the single markup stays as is
+- T035 (RUN-2026-12-22-T035-PLAN): Unparseable parts of transaction_ids are ignored and no usable open id answers 404 — bad input never gives a server error
+- T035 (RUN-2026-12-22-T035-PLAN): Group total is green only when negative — green marks money coming back, as on refund amounts
+
+## T035 Build (RUN-2026-12-22-T035-BUILD)
+
+- T035 (RUN-2026-12-22-T035-BUILD): card_changes returns the category choices with the changed cards, so the review route renders every re-rendered card from one service call — the route may not query the database and the plan's CardChanges shape needs categories to render
+
+## T035 QA (RUN-2026-12-22-T035-QA)
+
+- T035 (RUN-2026-12-22-T035-QA): A group save from a stale page may reapply the shared category the page was showing over a member changed elsewhere since, and learn the merchant rule; accepted for T035, not sent back to Build — the plan records this risk, ADR-009 applies a submitted category that differs from any member, and the single card already behaves the same way. PRD 002 wording (Mark reviewed without choosing keeps categories) covers members that differ when the page is shown; comparing with the category shown at render time would be a follow-up
