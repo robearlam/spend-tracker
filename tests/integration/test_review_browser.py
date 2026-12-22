@@ -217,10 +217,12 @@ def test_a_group_of_mixed_categories_offers_a_rule_only_once_one_is_chosen(
     assert problems == []
 
 
-def test_marking_a_group_reviewed_removes_it_shows_the_toast_and_updates_the_badge(
-    page: Page, live_app: FastAPI, tmp_path: Path
+@pytest.mark.parametrize("width", [1280, 390])
+def test_marking_a_group_reviewed_removes_it_and_the_toast_undo_brings_it_back(
+    page: Page, live_app: FastAPI, tmp_path: Path, width: int
 ) -> None:
     _import(live_app, tmp_path, GROUP_ROWS)
+    page.set_viewport_size({"width": width, "height": 900})
     problems = _record_problems(page)
     log_in_existing(page)
     page.goto("/review")
@@ -234,7 +236,14 @@ def test_marking_a_group_reviewed_removes_it_shows_the_toast_and_updates_the_bad
     expect(page.get_by_test_id("review-count").first).to_have_text("1")
     toast = page.get_by_test_id("toast")
     expect(toast).to_contain_text("ACME WIDGETS PTY, 2 transactions, $57.50")
-    expect(toast.get_by_role("button")).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+
+    toast.get_by_role("button", name="Undo").click()
+
+    expect(page.get_by_role("article")).to_have_count(2)
+    expect(page.get_by_test_id("review-group")).to_have_count(1)
+    expect(page.get_by_test_id("to-review-count")).to_have_text("3")
+    expect(page.get_by_test_id("review-count").first).to_have_text("3")
     assert problems == []
 
 

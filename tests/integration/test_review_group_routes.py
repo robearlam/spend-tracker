@@ -25,6 +25,7 @@ from tests.support.site import Site
 
 HTMX = {"HX-Request": "true"}
 GROUP = "/review/group"
+UNDO = "/review/group/undo"
 
 PAIR: list[Row] = [
     ("2026-11-02", "ACME WIDGETS PTY", "45.00"),
@@ -104,16 +105,17 @@ def test_differing_categories_and_notes_start_on_keep_with_an_empty_note(
     assert [r.note for r in started.transactions()] == ["both", "both"]
 
 
-def test_a_success_over_htmx_removes_the_group_and_sends_the_toast_without_undo(
+def test_a_success_over_htmx_removes_the_group_and_sends_the_toast_with_undo(
     started: Site, builders: Builders
 ) -> None:
     builders.import_rows([*PAIR, BOLT])
+    saved = _ids(started, "ACME")
 
     response = _post(
         started,
         GROUP,
         {
-            "transaction_ids": _ids(started, "ACME"),
+            "transaction_ids": saved,
             "note_included": "1",
             "note": "gate hardware",
             "reviewed": "1",
@@ -126,7 +128,11 @@ def test_a_success_over_htmx_removes_the_group_and_sends_the_toast_without_undo(
     assert toast.child_text("toast-detail") == (
         'ACME WIDGETS PTY, 2 transactions, $57.50, note "gate hardware"'
     )
-    assert "<form" not in response.text
+    assert response.text.count("<form") == 1
+    undo = form_by_action(response.text, UNDO)
+    assert undo["transaction_ids"] == saved
+    assert undo["csrf_token"]
+    assert f'hx-post="{UNDO}"' in response.text
     assert elements_with_testids(response.text, "review-card", "review-group") == []
     assert 'id="review-list"' not in response.text
 
@@ -256,6 +262,61 @@ def test_the_logs_carry_counts_only(
     assert "2 transactions" in ours
     for secret in ("ACME", "45.00", "4500", "private"):
         assert secret not in ours
+
+
+def test_the_undo_carries_only_the_ids_the_save_acted_on(started: Site, builders: Builders) -> None:
+    builders.import_rows(PAIR)
+    first, second = _ids(started).split(".")
+    _post(started, f"/review/{first}", {"reviewed": "1"})
+
+    response = _post(started, GROUP, {"transaction_ids": f"{first}.{second}", "reviewed": "1"})
+
+    assert form_by_action(response.text, UNDO)["transaction_ids"] == second
+
+
+@pytest.mark.parametrize("htmx", [True, False])
+def test_undo_puts_the_group_back(started: Site, builders: Builders, htmx: bool) -> None:
+    builders.import_rows([*PAIR, BOLT])
+    saved = _ids(started, "ACME")
+    _post(started, GROUP, {"transaction_ids": saved, "reviewed": "1"})
+    assert started.review_count() == 1
+
+    response = _post(started, UNDO, {"transaction_ids": saved}, htmx=htmx)
+
+    if htmx:
+        assert (response.status_code, response.headers["HX-Redirect"]) == (200, "/review")
+    else:
+        assert (response.status_code, response.headers["location"]) == (303, "/review")
+    assert started.review_count() == 3
+    assert _ids(started, "ACME") == saved
+    # A second press finds nothing reviewed.
+    assert _post(started, UNDO, {"transaction_ids": saved}, htmx=htmx).status_code == 404
+
+
+@pytest.mark.parametrize("ids", ["", "abc", "-1", "9999", "unreviewed"])
+def test_undo_with_nothing_reviewed_is_not_found(
+    started: Site, builders: Builders, ids: str
+) -> None:
+    builders.import_rows(PAIR)
+    if ids == "unreviewed":
+        ids = _ids(started)
+
+    assert _post(started, UNDO, {"transaction_ids": ids}).status_code == 404
+
+
+def test_the_undo_route_needs_login(site: Site) -> None:
+    site.create_account()
+    token = form_value(site.client.get("/login").text, "csrf_token")
+
+    response = site.client.post(UNDO, data={"csrf_token": token}, follow_redirects=False)
+
+    assert (response.status_code, response.headers["location"]) == (303, "/login")
+
+
+def test_the_undo_route_needs_a_csrf_token(started: Site) -> None:
+    for htmx in (True, False):
+        response = _post(started, UNDO, {"transaction_ids": "1"}, htmx=htmx, token=False)
+        assert response.status_code == 403
 
 
 def _seed_flagged(site: Site, merchant: str, count: int) -> str:
