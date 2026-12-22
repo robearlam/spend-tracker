@@ -628,6 +628,10 @@
 - Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Remove or invert the docker login assertion in test_readme_upgrading_covers_published_and_local_images — the PRD explicitly removes that note, although it says the README checks change only for the port; it is a unit test, not an acceptance test
 - Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Keep CI's two jobs, validate and docker, and add the installer checks as steps inside them — an existing unit test fixes the job names and the PRD does not say that changes
 - Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Any author or source field in the Proxmox scripts holds only robearlam/spend-tracker — the project allows no other identifying string, and the PRD does not change that rule
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Increment 4 supersedes no acceptance test — the PRD adds Hide beside existing controls, and with nothing hidden every page shows what it does today
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Categories & Rules transaction and match counts keep counting hidden transactions — the PRD does not say they change, and its change and delete questions count hidden ones
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): The CSV export leaves hidden transactions out but keeps its button label and columns — the PRD states the exclusion and asks for no other change
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Edit, revert, delete and review-save addresses answer 404 for a hidden transaction — the PRD assumes hidden transactions cannot be edited until unhidden, so a stale page must not change one
 
 ## Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV)
 
