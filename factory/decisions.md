@@ -628,6 +628,10 @@
 - Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Remove or invert the docker login assertion in test_readme_upgrading_covers_published_and_local_images — the PRD explicitly removes that note, although it says the README checks change only for the port; it is a unit test, not an acceptance test
 - Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Keep CI's two jobs, validate and docker, and add the installer checks as steps inside them — an existing unit test fixes the job names and the PRD does not say that changes
 - Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Any author or source field in the Proxmox scripts holds only robearlam/spend-tracker — the project allows no other identifying string, and the PRD does not change that rule
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Increment 4 supersedes no acceptance test — the PRD adds Hide beside existing controls, and with nothing hidden every page shows what it does today
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Categories & Rules transaction and match counts keep counting hidden transactions — the PRD does not say they change, and its change and delete questions count hidden ones
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): The CSV export leaves hidden transactions out but keeps its button label and columns — the PRD states the exclusion and asks for no other change
+- Change Intake (RUN-2026-12-22-PROJECT-CINTAKE): Edit, revert, delete and review-save addresses answer 404 for a hidden transaction — the PRD assumes hidden transactions cannot be edited until unhidden, so a stale page must not change one
 
 ## Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV)
 
@@ -642,6 +646,8 @@
 - Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): Keep the PRD file names ct/spend-tracker.sh and install/spend-tracker-install.sh even if upstream would derive spendtracker — the published install command is the user-facing contract
 - Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): Update rebuilds the program folder at its original path after moving the old tree aside, restoring tree, version file and database from an exit trap — the old virtual environment only works at its original path and errexit must stay on
 - Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): Replaces the earlier entry about reading upstream: no curl permission and no new sandbox domain, because the factory never allows agents to fetch; the maintainer supplies copies of the community files in data/upstream, and the first installer task stops without them
+- Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): ADR-011: hidden state is a boolean column on transaction (revision 0011) with one shared VISIBLE predicate added explicitly to each counted query, proved by an equivalence test against deleted rows — an ORM global filter acts invisibly and misses session.get, and a separate table would split duplicate, rule and import-deletion reads
+- Architecture Review (RUN-2026-12-22-PROJECT-ARCHREV): ADR-009 amended: review cards get separate Hide forms posting to /review/hide, with the save forms unchanged — meets the PRD and leaves every earlier acceptance test unedited; no stack change
 
 ## Decomposition (RUN-2026-12-22-PROJECT-DECOMP)
 
@@ -649,6 +655,7 @@
 - Decomposition (RUN-2026-12-22-PROJECT-DECOMP): The new acceptance tests match the bakery merchant name and rule by how they start (EXAMPLE BAKERY) — the current derivation keeps the suburb (EXAMPLE BAKERY HILLTON), although the PRD example writes EXAMPLE BAKERY, and the PRD puts changing the derivation out of scope.
 - Decomposition (RUN-2026-12-22-PROJECT-DECOMP): Increment 3 is one milestone, M5, with three tasks (T037 port and docs, T038 Proxmox install, T039 update and README) — the port change is independent of the installer, which may stop for missing upstream copies, so it goes first; update depends on install
 - Decomposition (RUN-2026-12-22-PROJECT-DECOMP): Installer acceptance tests drive a stub container driver (tests/support/installer.py) whose container methods T038 and T039 implement, and Decomposition registers the installer pytest marker and its skip-unless SPEND_TRACKER_INSTALLER_TESTS=1 rule (ADR-010 gave the marker to the first test using it) — how to load the upstream shared functions is unverified, and pending tests need the marker to be collected
+- Decomposition (RUN-2026-12-22-PROJECT-DECOMP): Increment 4 is one milestone, M6, of three chained tasks (T040 hidden state, exclusion and drawer Hide; T041 Review Hide and Undo; T042 Show hidden and Unhide) — exclusion lands with the first Hide control, and drawer Hide can reach any transaction, so the not-counted tests need no other screen. No acceptance test is superseded.
 
 ## T035 Plan (RUN-2026-12-22-T035-PLAN)
 

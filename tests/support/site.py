@@ -74,6 +74,14 @@ class TxRow:
 
 
 @dataclass
+class HideToast:
+    """What Review shows after a Hide, and what its Undo would post."""
+
+    text: str
+    undo: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
 class ReviewCardView:
     """One card on the Review page: a single transaction, or a merchant's group (ADR-009)."""
 
@@ -857,6 +865,123 @@ class Site:
             data["reviewed"] = "1"
         posted: Response = self.client.post(action, data=data, follow_redirects=True)
         return visible_text(posted.text)
+
+    # -- hidden transactions (increment 4, ADR-011; pages delivered by T040 to T042) ---------
+
+    def hide_from_drawer(self, row: TxRow) -> str:
+        """Open the edit drawer and press Hide; returns the page text afterwards. Delivered by
+        T040."""
+        page = self.client.get(
+            f"/transactions/{row.id}/edit", params={"next": EDIT_RETURN}, follow_redirects=False
+        )
+        assert page.status_code == 200, f"No edit drawer for transaction {row.id}"
+        action = f"/transactions/{row.id}/hide"
+        response: Response = self.client.post(
+            action, data=form_by_action(page.text, action), follow_redirects=True
+        )
+        assert response.status_code == 200, f"Hiding answered {response.status_code}"
+        return visible_text(response.text)
+
+    def review_hide(self, row: TxRow) -> HideToast:
+        """Press Hide for this one transaction on Review (a single card, or a group card's row),
+        as the page's script sends it. Delivered by T041."""
+        return self._press_review_hide(row, whole_group=False)
+
+    def review_hide_all(self, row: TxRow) -> HideToast:
+        """Press Hide all on the group card holding ``row``. Delivered by T041."""
+        return self._press_review_hide(row, whole_group=True)
+
+    def _press_review_hide(self, row: TxRow, *, whole_group: bool) -> HideToast:
+        response = self.client.get("/review", follow_redirects=False)
+        while True:
+            assert response.status_code == 200, f"Review answered {response.status_code}"
+            for fields in forms_by_action(response.text, "/review/hide"):
+                ids = fields.get("transaction_ids", "").split(".")
+                wanted = len(ids) > 1 and row.id in ids if whole_group else ids == [row.id]
+                if wanted:
+                    posted: Response = self.client.post(
+                        "/review/hide",
+                        data=fields,
+                        headers={"HX-Request": "true"},
+                        follow_redirects=False,
+                    )
+                    assert posted.status_code == 200, f"Hiding answered {posted.status_code}"
+                    return HideToast(
+                        visible_text(posted.text),
+                        form_by_action(posted.text, "/review/hide/undo"),
+                    )
+            next_page = rel_href(response.text, "next")
+            assert next_page is not None, f"No Hide button for transaction {row.id}"
+            response = self.client.get(next_page, follow_redirects=False)
+
+    def review_hide_undo(self, toast: HideToast) -> str:
+        """Press Undo on a Hide toast; returns the review page text afterwards. Delivered by
+        T041."""
+        response: Response = self.client.post(
+            "/review/hide/undo", data=toast.undo, follow_redirects=True
+        )
+        assert response.status_code == 200, f"Undo answered {response.status_code}"
+        return visible_text(response.text)
+
+    def hidden_transactions(self) -> list[TxRow]:
+        """The "Show hidden" view, every page, in order (``hidden-row`` elements). Delivered by
+        T042."""
+        rows: list[TxRow] = []
+        response = self.client.get("/transactions/hidden", follow_redirects=False)
+        while True:
+            assert response.status_code == 200, f"Hidden view answered {response.status_code}"
+            for element in elements_with_testid(response.text, "hidden-row"):
+                iso_date, shown_date = element.times[0] if element.times else ("", "")
+                rows.append(
+                    TxRow(
+                        description=element.child_text("description"),
+                        amount=element.child_text("amount"),
+                        category=element.child_text("category"),
+                        iso_date=iso_date,
+                        date=shown_date,
+                        id=element.attrs.get("data-id", ""),
+                    )
+                )
+            next_page = rel_href(response.text, "next")
+            if next_page is None:
+                return rows
+            response = self.client.get(next_page, follow_redirects=False)
+
+    def unhide(self, row: TxRow) -> str:
+        """Press Unhide on a row of the "Show hidden" view; returns the page text afterwards.
+        Delivered by T042."""
+        action = f"/transactions/{row.id}/unhide"
+        response = self.client.get("/transactions/hidden", follow_redirects=False)
+        while f'action="{action}"' not in response.text:
+            next_page = rel_href(response.text, "next")
+            assert next_page is not None, f"No Unhide button for transaction {row.id}"
+            response = self.client.get(next_page, follow_redirects=False)
+        posted: Response = self.client.post(
+            action, data=form_by_action(response.text, action), follow_redirects=True
+        )
+        assert posted.status_code == 200, f"Unhiding answered {posted.status_code}"
+        return visible_text(posted.text)
+
+    def list_summary(self, month: str) -> str:
+        """The transactions list's "N transactions · spend $X" line for ``month``."""
+        response = self.client.get("/transactions", params={"month": month}, follow_redirects=False)
+        [summary] = elements_with_testid(response.text, "summary")
+        return summary.text
+
+    def export_csv(self) -> str:
+        """The file Settings' export button downloads."""
+        response = self.client.get("/settings/export.csv", follow_redirects=False)
+        assert response.status_code == 200, f"Export answered {response.status_code}"
+        return str(response.text)
+
+    def import_done_spend(self, record: ImportRecord) -> str:
+        """The "added to your spending" figure when an import's done page is opened again."""
+        response = self.client.get(f"/import/done/{record.id}", follow_redirects=False)
+        assert response.status_code == 200, f"Import done answered {response.status_code}"
+        [spend] = elements_with_testid(response.text, "spend-added")
+        return spend.text
+
+    # -- insights ---------------------------------------------------------------------------
 
     def insights(self, month: str | None = None) -> Insights:
         """The Insights page for ``month`` (``YYYY-MM``; None means the latest month with data).

@@ -906,3 +906,185 @@ enabled = true
 increment = 3
 milestone = "M5"
 task = "T039"
+
+# ---- Increment 4, Milestone 6: Hide transactions ---------------------------------------------
+
+[[test]]
+id = "AT-109"
+title = "F8: Hide in the edit drawer takes the transaction off the list"
+path = "tests/acceptance/test_f06_hidden_not_counted.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T040"
+
+[[test]]
+id = "AT-110"
+title = "F6: the list's rows, summary and the dashboard leave a hidden transaction out"
+path = "tests/acceptance/test_f06_hidden_not_counted.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T040"
+
+[[test]]
+id = "AT-111"
+title = "F6: importing again lists a hidden transaction as a duplicate"
+path = "tests/acceptance/test_f06_hidden_not_counted.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T040"
+
+[[test]]
+id = "AT-112"
+title = "F6: the dashboard opens on the latest month with a visible transaction"
+path = "tests/acceptance/test_f06_hidden_not_counted.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T040"
+
+[[test]]
+id = "AT-113"
+title = "F6: a hidden recurring payment leaves Insights"
+path = "tests/acceptance/test_f06_hidden_not_counted.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T040"
+
+[[test]]
+id = "AT-114"
+title = "F6: the CSV export leaves a hidden transaction out"
+path = "tests/acceptance/test_f06_hidden_not_counted.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T040"
+
+[[test]]
+id = "AT-115"
+title = "F6: a hidden transaction stays hidden after a restart"
+path = "tests/acceptance/test_f06_hidden_not_counted.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T040"
+
+[[test]]
+id = "AT-116"
+title = "F6: a hidden transaction stays part of its import"
+path = "tests/acceptance/test_f06_hidden_not_counted.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T040"
+
+[[test]]
+id = "AT-117"
+title = "F5: later checks ignore hidden transactions"
+path = "tests/acceptance/test_f06_hidden_not_counted.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T040"
+
+[[test]]
+id = "AT-118"
+title = "F7: budgets and Suggest budgets ignore hidden transactions"
+path = "tests/acceptance/test_f06_hidden_not_counted.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T040"
+
+[[test]]
+id = "AT-119"
+title = "F5: Hide on a single review card"
+path = "tests/acceptance/test_f05_hide_review.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T041"
+
+[[test]]
+id = "AT-120"
+title = "F5: Undo after Hide puts the card back"
+path = "tests/acceptance/test_f05_hide_review.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T041"
+
+[[test]]
+id = "AT-121"
+title = "F5: Hide on one row of a group leaves a single card"
+path = "tests/acceptance/test_f05_hide_review.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T041"
+
+[[test]]
+id = "AT-122"
+title = "F5: Hide all removes the group card"
+path = "tests/acceptance/test_f05_hide_review.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T041"
+
+[[test]]
+id = "AT-123"
+title = "F5: Undo unhides exactly what was just hidden"
+path = "tests/acceptance/test_f05_hide_review.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T041"
+
+[[test]]
+id = "AT-124"
+title = "F6: Show hidden lists it and Unhide brings it back"
+path = "tests/acceptance/test_f06_hidden_view.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T042"
+
+[[test]]
+id = "AT-125"
+title = "F6: an unhidden reviewed transaction stays off Review"
+path = "tests/acceptance/test_f06_hidden_view.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T042"
+
+[[test]]
+id = "AT-126"
+title = "F6: Show hidden lists every month newest first, even with all hidden"
+path = "tests/acceptance/test_f06_hidden_view.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T042"
+
+[[test]]
+id = "AT-127"
+title = "F6: Show hidden with none hidden"
+path = "tests/acceptance/test_f06_hidden_view.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T042"
+
+[[test]]
+id = "AT-128"
+title = "F6: category and merchant changes apply to hidden transactions"
+path = "tests/acceptance/test_f06_hidden_view.py"
+enabled = false
+increment = 4
+milestone = "M6"
+task = "T042"

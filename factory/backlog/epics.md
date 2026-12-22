@@ -210,3 +210,9 @@ Tasks: T037.
 Goal: one command installs Spend Tracker in a Proxmox LXC container, and updating it falls back to the previous version if anything fails (increment 3, ADR-010).
 
 Tasks: T038 (install), T039 (update with fallback, README).
+
+## E14 — Hide transactions
+
+Goal: a transaction can be hidden rather than deleted: counted nowhere, still a duplicate on re-import, and reversible (increment 4, ADR-011). AT-109 to AT-128; see `factory/increments/4/plan.md`.
+
+Tasks: T040 (hidden state, exclusion everywhere, Hide in the edit drawer), T041 (Hide, Hide all and Undo on Review), T042 (Show hidden and Unhide).

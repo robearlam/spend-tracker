@@ -81,6 +81,10 @@ Decision: ADR-003. Run everything through `factory/validate test` (and `screens`
 - `tests/support/browser.py`: `create_account`, `log_in_existing(page)`, `read_preview`; the `live_app` fixture is the app that `live_server` serves. `app_factory(secure_cookies=...)` is available.
 - `tests/support/site.py`: the `Site` driver; a task implements the driver methods its tests call and the stub's docstring names the owner.
 
+## Hidden transactions (ADR-011)
+
+- A new visible-only read of `transaction` is added to the equivalence test: the same data with rows hidden and with those rows deleted gives equal results.
+
 ## Hygiene
 
 - Tests are independent and order-free; no shared database between tests; no network.
