@@ -20,6 +20,8 @@ All notable changes to Spend Tracker are listed here. The format follows
 - Monthly budgets for categories.
 - Request hardening: size limits, safer account set-up and caching rules.
 - A version bump script and a manual release workflow.
+- A one-command Proxmox installer (LXC container) with `update` and automatic fallback to the
+  previous version.
 
 ### Changed
 

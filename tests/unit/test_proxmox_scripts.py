@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.markdown import section
+
 ROOT = Path(__file__).resolve().parents[2]
 CT = "ct/spend-tracker.sh"
 INSTALL = "install/spend-tracker-install.sh"
@@ -129,6 +131,54 @@ def test_settings_file_examples_are_real_settings() -> None:
     names = set(re.findall(r"^# (SPEND_TRACKER_[A-Z_]+)=", _text(INSTALL), re.MULTILINE))
     assert names == {"SPEND_TRACKER_SECURE_COOKIES"}
     assert "secure_cookies: bool" in _text("src/spend_tracker/config.py")
+
+
+def _build_lines(name: str) -> list[str]:
+    prefixes = ("$STD uv ", "export UV_", "SETUPTOOLS_SCM_PRETEND_VERSION=", "export SETUPTOOLS_")
+    return [line for line in _lines(name) if line.startswith(prefixes)]
+
+
+def _update_script() -> str:
+    return _code(CT).partition("function update_script() {")[2].partition("\n}\n")[0]
+
+
+def test_update_builds_as_the_install_does() -> None:
+    assert _build_lines(CT) == _build_lines(INSTALL)
+
+
+def test_an_interrupted_update_is_restored_before_the_release_check() -> None:
+    script = _update_script()
+    found = script.index("if [[ -d /opt/spend-tracker.previous ]]; then")
+    restored = script.index("if ! _st_restore; then")
+    assert found < restored < script.index("check_for_gh_release ")
+
+
+def test_the_restore_is_armed_while_the_program_is_being_replaced() -> None:
+    script = _update_script()
+    stopped = script.index("systemctl stop spend-tracker")
+    armed = script.index("trap _st_restore_on_exit EXIT")
+    moved = script.index("mv /opt/spend-tracker /opt/spend-tracker.previous")
+    healthy = script.index("if ! _st_wait_healthy; then")
+    disarmed = script.index("trap on_exit EXIT")
+    assert stopped < armed < moved < healthy < disarmed
+
+
+def test_update_checks_health_and_reports_both_failures() -> None:
+    script = _code(CT)
+    assert "http://127.0.0.1:7736/healthz" in script
+    assert "SECONDS + 60" in script
+    failure = "Update to v${_st_new} failed: v${_st_old}"
+    assert f"{failure} has been restored and is running" in script
+    assert f"{failure} could not be restarted" in script
+
+
+def test_update_leaves_the_settings_file_alone() -> None:
+    assert "/etc/spend-tracker.env" not in _text(CT)
+
+
+def test_readme_proxmox_section_has_no_docker_headings() -> None:
+    text = section(_text("README.md"), "Run on Proxmox")
+    assert not re.search(r"^#+ (Back up|Upgrading)", text, re.MULTILINE)
 
 
 @pytest.mark.parametrize("name", [CT, INSTALL])

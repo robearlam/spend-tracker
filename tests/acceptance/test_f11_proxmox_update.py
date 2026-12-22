@@ -20,7 +20,6 @@ from tests.support.installer import (
 )
 from tests.support.site import Site
 
-PENDING = "pending: F11 Proxmox update"
 ROWS: list[Row] = [
     ("2026-11-02", "EXAMPLE BAKERY HILLTON", "4.50"),
     ("2026-11-09", "EXAMPLE SUPERMARKET NORTHTOWN", "84.25"),
@@ -49,7 +48,6 @@ def _descriptions(site: Site) -> list[str]:
 
 
 @pytest.mark.installer
-@pytest.mark.skip(reason=PENDING)
 def test_f11_update_installs_the_newer_release_and_keeps_data(tmp_path: Path) -> None:
     """PRD 003: v1.2.0 with transactions, v1.3.0 published, `update` -> v1.3.0, all present."""
     with _installed_with_data(tmp_path) as (machine, site):
@@ -64,7 +62,6 @@ def test_f11_update_installs_the_newer_release_and_keeps_data(tmp_path: Path) ->
 
 
 @pytest.mark.installer
-@pytest.mark.skip(reason=PENDING)
 def test_f11_update_on_the_latest_release_changes_nothing(tmp_path: Path) -> None:
     """PRD 003: run `update` again -> already the latest; the service is not restarted."""
     with _installed_with_data(tmp_path) as (machine, _site):
@@ -78,7 +75,6 @@ def test_f11_update_on_the_latest_release_changes_nothing(tmp_path: Path) -> Non
 
 
 @pytest.mark.installer
-@pytest.mark.skip(reason=PENDING)
 def test_f11_only_the_most_recent_backup_is_kept(tmp_path: Path) -> None:
     """PRD 003: only the most recent database backup is kept."""
     with _installed_with_data(tmp_path) as (machine, _site):
@@ -91,7 +87,6 @@ def test_f11_only_the_most_recent_backup_is_kept(tmp_path: Path) -> None:
 
 
 @pytest.mark.installer
-@pytest.mark.skip(reason=PENDING)
 def test_f11_failed_build_leaves_the_old_version_running(tmp_path: Path) -> None:
     """PRD 003: the new release's build fails -> running on v1.2.0 with its data, error exit."""
     with _installed_with_data(tmp_path) as (machine, site):
@@ -103,7 +98,6 @@ def test_f11_failed_build_leaves_the_old_version_running(tmp_path: Path) -> None
 
 
 @pytest.mark.installer
-@pytest.mark.skip(reason=PENDING)
 def test_f11_release_that_fails_to_start_is_rolled_back(tmp_path: Path) -> None:
     """PRD 003: v1.3.0 migrates then fails to start -> v1.2.0 and its database are put back."""
     with _installed_with_data(tmp_path) as (machine, site):

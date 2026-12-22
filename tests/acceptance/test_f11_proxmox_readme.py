@@ -3,12 +3,9 @@
 import re
 from pathlib import Path
 
-import pytest
-
 from tests.support.markdown import section
 
 ROOT = Path(__file__).resolve().parents[2]
-PENDING = "pending: F11 Proxmox README"
 COMMAND = (
     'bash -c "$(curl -fsSL '
     'https://raw.githubusercontent.com/robearlam/spend-tracker/main/ct/spend-tracker.sh)"'
@@ -19,13 +16,11 @@ def _proxmox() -> str:
     return section((ROOT / "README.md").read_text(encoding="utf-8"), "Run on Proxmox")
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f11_readme_gives_the_install_command() -> None:
     """PRD 003: the section contains exactly the one install command."""
     assert COMMAND in [line.strip() for line in _proxmox().splitlines()]
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f11_readme_explains_how_to_run_it() -> None:
     """PRD 003: size, data folder, port, update, backup, password, HTTPS and statistics."""
     text = _proxmox()
