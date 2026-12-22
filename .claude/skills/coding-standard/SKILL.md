@@ -60,6 +60,33 @@ Decisions behind this: ADR-001 (stack), ADR-002 (layers), ADR-004 (data), ADR-00
 - Always run them with `uv run python scripts/<name>.py` (locally, in `factory/validate`, in CI workflows and in the Dockerfile), never as `./scripts/<name>.py`. Scripts are therefore plain, non-executable files: do not `chmod` them or use `git add --chmod`. The shebang is kept only as documentation.
 - Scripts never print statement contents, transaction descriptions or amounts from real data (`reader_report.py` prints counts and pass/fail only).
 
+## Conventions added in M1 (from the build records)
+
+- **Auth gate:** `PUBLIC_PATHS` in `web/dependencies.py` lists the unauthenticated routes. Every new route is protected unless it is added there.
+- **Cookies and CSRF:** session cookie `st_session` (HttpOnly, SameSite=Lax, 30-day Max-Age); CSRF cookie `st_csrf` (HttpOnly, SameSite=lax, Path=/, Secure when `secure_cookies`). Form field `csrf_token`, header `X-CSRF-Token`. The logged-in token is `HMAC(app secret, session.csrf_secret)`. Code lives in `web/csrf.py`, `web/dependencies.py` (`SessionDep`) and `services/session.py` (the web layer's session type).
+- **Numeric route ids** use the `{id:int}` path convertor (404 for non-numeric).
+- **Formatting:** templates format amounts, dates, months, percentages and UTC times only through the Jinja filters `money`, `date`, `month_label`, `percent`, `time_utc` (`web/formatting.py`).
+- **Shared form options:** `CURRENCY_OPTIONS` and `DATE_FORMAT_OPTIONS` live in `web/form_options.py`.
+- **Tables added:** `user_session`, `login_attempt`, `statement_layout` (`signature` unique, nullable `date_choice` and `has_balance_column`, repository `db/repositories/layouts.py`), `learned_rule`, `merchant_alias`, `starter_rule_setting`. `learned_rule.kind` is `merchant` or `keyword`; `transaction.categorised_by` is `starter`, `learned`, `user` or `none`.
+- **Data files:** shipped defaults sit in `domain/data/` (`starter_rules.toml`; the `.gitignore` has a negation for it).
+- **Reader constants** are in `domain/thresholds.py`: `PDF_PAGE_CAP`, `CARD_DIGITS_LENGTH`, `REPAYMENT_KEYWORD`, `MIN_HEADER_WORDS`; the list page size is `TRANSACTIONS_PAGE_SIZE`.
+- **Scripts that import `tests.support`** put the project root on `sys.path` first (`make_sample_statements.py`).
+- **Logging:** the `pdfminer` logger is pinned to WARNING in `pdf/extractor.py`. Fixed log lines: `Failed login attempt` (WARNING, no identifiers), `Login refused while locked`.
+- **Error messages in use:** `Current password is incorrect`, `No account exists yet. Open the app in a browser to create one.`, `That import doesn't exist` (`ImportNotFoundError`).
+- **CSV export:** the column list and the formula-escape rule (`=`, `+`, `-`, `@`) are in `domain/export.py` (ADR-004).
+
+## Conventions added in M2 (from the build records)
+
+- **Text matching:** repositories compare text through the SQLite function `func.st_key(column)` (registered in `db/engine.py` for `normalise_text`), never `upper()`, `lower()` or `ILIKE`.
+- **Redirects:** `web/redirects.py::same_site_path(value, section)` is the one validator for `next` fields.
+- **Rule keywords:** `RULE_VALUE_MAX_LENGTH` and `RuleValueTooLongError` ("Keyword must be 255 characters or fewer"). `categories/_error.html` is the HTMX error fragment for a refused change to Other.
+- **Review:** table `flag`; Jinja global `unreviewed_count()` (cached per request, so a route that changes flags and renders the frame in the same request clears `scope["state"]["review_count"]`); route `/review` (`?page=N`); HX-Trigger event `review-changed` with `{"count": N}`. The nav badge uses `text-white` on `bg-ui-warning`. A merchant with two or more open transactions is one card (ADR-009): routes `POST /review/group` and `/review/group/undo` (field `transaction_ids`, ids joined with `.`); flag code `uncategorised_kept` is shown as `uncategorised` and is never swept.
+- **Insights modules:** `domain/insights.py`, `services/insights.py`, `db/repositories/insights.py`, `web/routes/insights.py`, `web/templates/insights/`. Recommendation `data-kind` values include `subscriptions` and `price_rise`; recommendation keys are `audit`, `category:<id>`, `new:<merchant>` and the merchant name.
+- **Money wording in insights:** Jinja filters `compact_money(amount_minor, currency)` and `insight_text(text, amounts, currency)` (placeholders `{name}` and `{name:compact}`).
+- **Budgets:** routes `POST /budgets/{category_id}` and `POST /budgets`; partial `categories/_budget_cell.html`; a form with `data-swap-errors` makes `app.js` swap its HTMX 400 answers in. Dismissal routes: `/insights/dismiss`, `/insights/dismiss/undo`; constant `DASHBOARD_RECOMMENDATIONS_SHOWN`.
+- **Request limits:** thresholds `MAX_FORM_BODY_BYTES` and `MAX_PASSWORD_LENGTH`, error `PasswordTooLongError`; template global `min_password_length`. Every non-static, non-health response carries `Cache-Control: no-store` and `Vary: Cookie`.
+- **Corrections:** errors `CorrectionError`, `CorrectionNotApplicableError`, `EmptyRereadError` with the messages `That correction doesn't apply to this statement` and `That change would leave no transactions, so the previous reading was kept`; constant `MAX_TRAILING_WHOLE_AMOUNTS` in `domain/thresholds.py`; route `POST /import/layout/clear` (`preview_id`, `file_index`).
+
 ## Dependencies
 
 - Add with `uv add <pkg>` or `uv add --dev <pkg>`; commit `pyproject.toml` and `uv.lock` together.
