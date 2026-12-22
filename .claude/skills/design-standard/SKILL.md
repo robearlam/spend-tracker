@@ -107,7 +107,7 @@ States per screen are listed in `factory/design/design.md` ("State shown / other
 ## 4. CLI
 
 - One console script `spend-tracker` with subcommands:
-  - `serve [--host 127.0.0.1] [--port 8000]`: run migrations, start uvicorn.
+  - `serve [--host 127.0.0.1] [--port 7736]`: run migrations, start uvicorn.
   - `migrate`: run migrations only.
   - `reset-password [--username]`: prompt twice with `getpass` (not echoed), validate (PRD messages), set the hash, clear lockout, delete all sessions, print `Password reset. All sessions have been logged out.`; with `--username`, first print `Username: <name>`. Exit code 0 on success, 1 on validation error, 2 on usage error. No account: `No account exists yet. Open the app in a browser to create one.` exit 1.
 - Messages go to stdout, errors to stderr; never print transaction data.

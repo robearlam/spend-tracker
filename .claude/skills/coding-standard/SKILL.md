@@ -87,6 +87,13 @@ Decisions behind this: ADR-001 (stack), ADR-002 (layers), ADR-004 (data), ADR-00
 - **Request limits:** thresholds `MAX_FORM_BODY_BYTES` and `MAX_PASSWORD_LENGTH`, error `PasswordTooLongError`; template global `min_password_length`. Every non-static, non-health response carries `Cache-Control: no-store` and `Vary: Cookie`.
 - **Corrections:** errors `CorrectionError`, `CorrectionNotApplicableError`, `EmptyRereadError` with the messages `That correction doesn't apply to this statement` and `That change would leave no transactions, so the previous reading was kept`; constant `MAX_TRAILING_WHOLE_AMOUNTS` in `domain/thresholds.py`; route `POST /import/layout/clear` (`preview_id`, `file_index`).
 
+## Installer shell scripts (ADR-010)
+
+- Only `ct/spend-tracker.sh` and `install/spend-tracker-install.sh`, following the community repository's current templates and helper functions. Before changing either script, read the maintainer-supplied copies in `data/upstream/` (ADR-010); agents cannot download them, so stop and report if they are missing.
+- Both pass `shellcheck` (part of `lint`). A disable directive names its codes and says why.
+- Repository-specific code sits only in the marked override block. No test hooks, no statistics of our own, no identifying string but `robearlam/spend-tracker`.
+- Run with `bash`; no executable bit.
+
 ## Dependencies
 
 - Add with `uv add <pkg>` or `uv add --dev <pkg>`; commit `pyproject.toml` and `uv.lock` together.
