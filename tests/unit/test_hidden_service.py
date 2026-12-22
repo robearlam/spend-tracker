@@ -10,6 +10,7 @@ from spend_tracker.db.repositories import flags as flag_queries
 from spend_tracker.db.repositories import transactions as tx_queries
 from spend_tracker.domain.errors import TransactionNotFoundError
 from spend_tracker.domain.merchant import merchant_key
+from spend_tracker.domain.thresholds import TRANSACTIONS_PAGE_SIZE
 from spend_tracker.services import auth, categories, hidden, imports, merchants, review, rules
 from spend_tracker.services.session import Session
 from tests.fakes.clock import FakeClock
@@ -267,6 +268,57 @@ def test_the_flag_checks_leave_a_hidden_row_of_the_batch_out(
 
     assert flag_queries.uncategorised_ids(db_session, batch) == [kept.id]
     assert [row.id for row in flag_queries.batch_purchases(db_session, batch)] == [kept.id]
+
+
+# -- the "Show hidden" list ----------------------------------------------------------------------
+
+
+def test_list_hidden_holds_only_hidden_rows_newest_date_then_newest_id(
+    db_session: Session, batch: int
+) -> None:
+    early = _row(db_session, batch, 3)
+    tie_first = _row(db_session, batch, 9, merchant="Bolt Co", category="Groceries")
+    tie_second = _row(db_session, batch, 9)
+    _row(db_session, batch, 12)  # stays visible
+    hidden.hide(db_session, [early.id, tie_first.id, tie_second.id])
+
+    listing = hidden.list_hidden(db_session, 1)
+
+    assert [row.id for row in listing.rows] == [tie_second.id, tie_first.id, early.id]
+    assert listing.pagination.total == 3
+    bolt = listing.rows[1]
+    assert (bolt.date, bolt.description, bolt.amount_minor, bolt.type, bolt.category_name) == (
+        date(2026, 11, 9),
+        "BOLT CO",
+        4500,
+        "purchase",
+        "Groceries",
+    )
+
+
+@pytest.mark.parametrize(
+    ("asked", "page", "count"),
+    [(1, 1, TRANSACTIONS_PAGE_SIZE), (2, 2, 1), (0, 1, TRANSACTIONS_PAGE_SIZE), (99, 2, 1)],
+)
+def test_list_hidden_pages_and_clamps(
+    db_session: Session, batch: int, asked: int, page: int, count: int
+) -> None:
+    rows = [_row(db_session, batch, 5) for _ in range(TRANSACTIONS_PAGE_SIZE + 1)]
+    hidden.hide(db_session, [row.id for row in rows])
+
+    listing = hidden.list_hidden(db_session, asked)
+
+    assert (listing.pagination.page, listing.pagination.page_count) == (page, 2)
+    assert len(listing.rows) == count
+
+
+def test_list_hidden_with_nothing_hidden_is_empty(db_session: Session, batch: int) -> None:
+    _row(db_session, batch, 5)
+
+    listing = hidden.list_hidden(db_session, 3)
+
+    assert listing.rows == []
+    assert (listing.pagination.page, listing.pagination.total) == (1, 0)
 
 
 # -- hidden rows are still included --------------------------------------------------------------

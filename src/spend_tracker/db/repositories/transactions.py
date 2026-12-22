@@ -97,6 +97,22 @@ def list_page(
     session: Session, filters: TransactionFilters, limit: int, offset: int
 ) -> list[TransactionRecord]:
     """One page of the filtered transactions: newest date first, then newest id first."""
+    return _records(session, _conditions(filters), limit, offset)
+
+
+def hidden_page(session: Session, limit: int, offset: int) -> list[TransactionRecord]:
+    """One page of the hidden transactions of every month, newest date then newest id first."""
+    return _records(session, [HIDDEN], limit, offset)
+
+
+def count_hidden(session: Session) -> int:
+    """How many transactions are hidden."""
+    return int(session.scalar(select(func.count(Transaction.id)).where(HIDDEN)) or 0)
+
+
+def _records(
+    session: Session, conditions: list[ColumnElement[bool]], limit: int, offset: int
+) -> list[TransactionRecord]:
     rows = session.execute(
         select(
             Transaction.id,
@@ -114,7 +130,7 @@ def list_page(
             Transaction.original_type,
         )
         .join(Category, Category.id == Transaction.category_id)
-        .where(*_conditions(filters))
+        .where(*conditions)
         .order_by(Transaction.date.desc(), Transaction.id.desc())
         .limit(limit)
         .offset(offset)
