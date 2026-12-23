@@ -782,3 +782,9 @@
 ## T042 Build (RUN-2026-12-23-T042-BUILD)
 
 - T042 (RUN-2026-12-23-T042-BUILD): Added the two blank lines ruff format requires to the Python snippet in factory/work/T042/plan.md (whitespace only, no change to the plan's content) — lint checks Python blocks in Markdown and failed on it
+
+## Change Intake (RUN-2026-12-24-PROJECT-CINTAKE)
+
+- Change Intake (RUN-2026-12-24-PROJECT-CINTAKE): Increment 5 supersedes no acceptance test — the PRD changes five existing behaviours but none is asserted by an active test, and it says all must pass unedited
+- Change Intake (RUN-2026-12-24-PROJECT-CINTAKE): On Review, never skipping or repeating a card takes priority over the plain page-offset link: /review?page=N keeps its meaning and the scroll link may carry an extra position marker — an offset shifts once cards are reviewed, hidden or deleted
+- Change Intake (RUN-2026-12-24-PROJECT-CINTAKE): Menu links keep carrying the chosen month, which opens the Month view, and existing empty-list and reload messages are kept where they still apply — the PRD does not say these change
