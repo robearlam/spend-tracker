@@ -17,12 +17,14 @@ from pathlib import Path
 import pytest
 import uvicorn
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from playwright.sync_api import Browser, Page, Playwright, sync_playwright
 from playwright.sync_api import Error as PlaywrightError
 
 from spend_tracker.app import create_app
 from spend_tracker.config import Settings
-from tests.support.site import PASSWORD, USERNAME
+from tests.fakes.clock import FakeClock
+from tests.support.site import PASSWORD, USERNAME, AppFactory, Site
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPILED_CSS = ROOT / "src" / "spend_tracker" / "web" / "static" / "css" / "app.css"
@@ -70,6 +72,18 @@ def live_server(live_app: FastAPI) -> Iterator[str]:
         server.should_exit = True
         thread.join(timeout=10)
         sock.close()
+
+
+@pytest.fixture
+def live_site(
+    live_server: str,
+    live_app: FastAPI,
+    app_factory: AppFactory,
+    fake_clock: FakeClock,
+    tmp_path: Path,
+) -> Site:
+    """The HTTP driver on the app the browser is looking at, for seeding it and checking it."""
+    return Site(TestClient(live_app), app_factory, fake_clock, tmp_path / "data")
 
 
 def create_account(page: Page, *, password: str = PASSWORD) -> None:

@@ -1088,3 +1088,266 @@ enabled = true
 increment = 4
 milestone = "M6"
 task = "T042"
+
+# ---- Increment 5, Milestone 7: Faster reviewing and bulk changes -----------------------------
+
+[[test]]
+id = "AT-129"
+title = "F5: the first 50 Review cards are shown with a link to the rest"
+path = "tests/acceptance/test_f05_review_scroll.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T043"
+
+[[test]]
+id = "AT-130"
+title = "F5: reviewing before scrolling never skips or repeats a card"
+path = "tests/acceptance/test_f05_review_scroll.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T043"
+
+[[test]]
+id = "AT-131"
+title = "F5: scrolling to the end adds the next cards in place (browser)"
+path = "tests/acceptance/test_f05_review_scroll.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T043"
+
+[[test]]
+id = "AT-132"
+title = "F5: a failed load offers Try again (browser)"
+path = "tests/acceptance/test_f05_review_scroll.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T043"
+
+[[test]]
+id = "AT-133"
+title = "F5: Delete on a single review card"
+path = "tests/acceptance/test_f05_review_delete.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T044"
+
+[[test]]
+id = "AT-134"
+title = "F5: Delete asks first and Cancel changes nothing"
+path = "tests/acceptance/test_f05_review_delete.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T044"
+
+[[test]]
+id = "AT-135"
+title = "F5: Delete on one row of a group leaves a single card"
+path = "tests/acceptance/test_f05_review_delete.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T044"
+
+[[test]]
+id = "AT-136"
+title = "F5: Delete all removes the group card"
+path = "tests/acceptance/test_f05_review_delete.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T044"
+
+[[test]]
+id = "AT-137"
+title = "F5: importing again brings a deleted transaction back"
+path = "tests/acceptance/test_f05_review_delete.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T044"
+
+[[test]]
+id = "AT-138"
+title = "F5: deleting before scrolling never skips a card"
+path = "tests/acceptance/test_f05_review_delete.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T044"
+
+[[test]]
+id = "AT-139"
+title = "F5: the delete question is cancelled or confirmed in place (browser)"
+path = "tests/acceptance/test_f05_review_delete.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T044"
+
+[[test]]
+id = "AT-140"
+title = "F6: the latest month opens and the whole year can be chosen"
+path = "tests/acceptance/test_f06_timeframes.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T045"
+
+[[test]]
+id = "AT-141"
+title = "F6: weeks run Monday to Sunday and the arrows stop at the data"
+path = "tests/acceptance/test_f06_timeframes.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T045"
+
+[[test]]
+id = "AT-142"
+title = "F6: All time lists everything with no arrows"
+path = "tests/acceptance/test_f06_timeframes.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T045"
+
+[[test]]
+id = "AT-143"
+title = "F6: a custom range includes both days"
+path = "tests/acceptance/test_f06_timeframes.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T045"
+
+[[test]]
+id = "AT-144"
+title = "F6: a backwards range is refused and an empty one says so"
+path = "tests/acceptance/test_f06_timeframes.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T045"
+
+[[test]]
+id = "AT-145"
+title = "F6: filters stay on when the timeframe changes"
+path = "tests/acceptance/test_f06_timeframes.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T045"
+
+[[test]]
+id = "AT-146"
+title = "F8: delete from the row stays on the month"
+path = "tests/acceptance/test_f08_row_delete.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T047"
+
+[[test]]
+id = "AT-147"
+title = "F8: Cancel keeps the row"
+path = "tests/acceptance/test_f08_row_delete.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T047"
+
+[[test]]
+id = "AT-148"
+title = "F8: a row delete returns to the same timeframe, filters and page"
+path = "tests/acceptance/test_f08_row_delete.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T047"
+
+[[test]]
+id = "AT-149"
+title = "F8: a bulk category change teaches nothing"
+path = "tests/acceptance/test_f08_bulk_changes.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T046"
+
+[[test]]
+id = "AT-150"
+title = "F8: a bulk category change skips repayments and says so"
+path = "tests/acceptance/test_f08_bulk_changes.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T046"
+
+[[test]]
+id = "AT-151"
+title = "F8: a bulk change happens completely or not at all"
+path = "tests/acceptance/test_f08_bulk_changes.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T046"
+
+[[test]]
+id = "AT-152"
+title = "F8: deleting selected rows asks once"
+path = "tests/acceptance/test_f08_bulk_changes.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T047"
+
+[[test]]
+id = "AT-153"
+title = "F8: the header checkbox selects the page and Clear removes it (browser)"
+path = "tests/acceptance/test_f08_bulk_changes.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T046"
+
+[[test]]
+id = "AT-154"
+title = "F8: select all matching assigns a category across pages (browser)"
+path = "tests/acceptance/test_f08_bulk_changes.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T046"
+
+[[test]]
+id = "AT-155"
+title = "F8: select all matching deletes only what matches (browser)"
+path = "tests/acceptance/test_f08_bulk_changes.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T047"
+
+[[test]]
+id = "AT-156"
+title = "F1: every page has a favicon that needs no login"
+path = "tests/acceptance/test_f01_favicon.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T048"
+
+[[test]]
+id = "AT-157"
+title = "F6: no caption text over the Spend over time chart"
+path = "tests/acceptance/test_f06_dashboard_caption.py"
+enabled = false
+increment = 5
+milestone = "M7"
+task = "T048"

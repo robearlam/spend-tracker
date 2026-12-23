@@ -199,6 +199,60 @@ def forms_by_action(html: str, action: str) -> list[dict[str, str]]:
     return finder.forms
 
 
+class _HiddenFieldsFinder(HTMLParser):
+    """Every value of every hidden input of one form, found by its ``action`` or its ``id``."""
+
+    def __init__(self, attribute: str, value: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self._attribute = attribute
+        self._value = value
+        self._inside = False
+        self.found = False
+        self.fields: dict[str, list[str]] = {}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = {name: value or "" for name, value in attrs}
+        if tag == "form":
+            self._inside = not self.found and attributes.get(self._attribute) == self._value
+            self.found = self.found or self._inside
+        elif self._inside and tag == "input" and attributes.get("type") == "hidden":
+            self.fields.setdefault(attributes.get("name", ""), []).append(
+                attributes.get("value", "")
+            )
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "form":
+            self._inside = False
+
+
+def hidden_fields(html: str, *, action: str = "", form_id: str = "") -> dict[str, list[str]]:
+    """The hidden inputs of the form with this ``action`` or ``id``, keeping repeated names (a
+    bulk selection posts one ``ids`` per transaction)."""
+    attribute, value = ("id", form_id) if form_id else ("action", action)
+    finder = _HiddenFieldsFinder(attribute, value)
+    finder.feed(html)
+    if not finder.found:
+        raise AssertionError(f"No form {form_id or action!r} on the page")
+    return finder.fields
+
+
+class _LinkTagFinder(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.tags: list[dict[str, str]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "link":
+            self.tags.append({name: value or "" for name, value in attrs})
+
+
+def link_tags(html: str) -> list[dict[str, str]]:
+    """The attributes of every ``<link>`` on a page (stylesheets, icons)."""
+    finder = _LinkTagFinder()
+    finder.feed(html)
+    return finder.tags
+
+
 class _TextareaFinder(HTMLParser):
     def __init__(self, name: str) -> None:
         super().__init__(convert_charrefs=True)

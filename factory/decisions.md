@@ -796,3 +796,8 @@
 - Architecture Review (RUN-2026-12-24-PROJECT-ARCHREV): Timeframes add week, year and from/to parameters beside month, with list_transactions gaining keyword-only arguments (ADR-013) — existing addresses and tests keep their meaning
 - Architecture Review (RUN-2026-12-24-PROJECT-ARCHREV): Bulk changes post the ticked ids or the shown dates and filters, and do nothing if anything is stale or the matching count differs; new bulk routes, category by chunked update with no rule (ADR-013) — a delete must never cover rows the question did not count
 - Architecture Review (RUN-2026-12-24-PROJECT-ARCHREV): Favicon files are committed under web/static/icons, made by a hand-run script using the existing Playwright browser (ADR-005 amendment) — no new dependency or build step; the SVG holds literal accent colours
+
+## Decomposition (RUN-2026-12-24-PROJECT-DECOMP)
+
+- Decomposition (RUN-2026-12-24-PROJECT-DECOMP): Increment 5 is one milestone M7 with six tasks (T043 to T048): continuous list before Review delete, timeframes before bulk changes, both deletes together after the selection — the change is small enough to ship as one usable increment and this order puts the uncertain work first
+- Decomposition (RUN-2026-12-24-PROJECT-DECOMP): Test ids and markup the driver reads are fixed in tasks T044 to T047 (row-select on the checkbox input, Cancel as a link in every delete question, hidden inputs in bulk-form and in both delete confirm forms) — ADR-012 and ADR-013 leave these open and acceptance tests need one contract

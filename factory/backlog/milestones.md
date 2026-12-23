@@ -69,3 +69,13 @@ Taken from the PRD's Delivery Milestones, unchanged. Each milestone ends with a 
 **Exit criteria:** AT-109 to AT-128 enabled and passing, with AT-001 to AT-108 still passing unedited.
 
 **Size:** medium (3 tasks: T040 to T042).
+
+## M7 — Faster reviewing and bulk changes
+
+**Goal:** tidying transactions is quicker: Review is one continuous list with Delete on its cards, the Transactions page shows a week, month, year, all time or a custom range, and rows can be deleted directly or changed and deleted in bulk; the dashboard's stray caption is gone and the app has a favicon (increment 5, `factory/prds/005-change.md`).
+
+**PRD features:** 5 (Review page), 6 (transactions list and dashboard), 8 (row actions), as changed by increment 5, and its New Features 1 to 5.
+
+**Exit criteria:** AT-129 to AT-157 enabled and passing, with AT-001 to AT-128 still passing unedited.
+
+**Size:** large (6 tasks: T043 to T048).
