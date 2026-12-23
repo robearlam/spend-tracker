@@ -26,7 +26,8 @@ src/spend_tracker/
   domain/                pure logic; thresholds.py holds every tunable constant
   config.py              Settings from SPEND_TRACKER_* env vars
 frontend/                tokens.css (copy of design tokens), app.css (Tailwind entry)
-scripts/                 build_assets, bump_version, check_repo_hygiene, sample statements
+scripts/                 build_assets, bump_version, check_repo_hygiene, sample statements,
+                         make_icons (favicon files, run by hand; ADR-005)
 tests/unit  tests/integration  tests/acceptance  tests/screens
 tests/fakes/             one shared fake per port      tests/support/  builders, PDFs, browser
 ct/  install/            Proxmox LXC scripts: host + update, and in-container install (ADR-010)

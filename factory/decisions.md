@@ -788,3 +788,11 @@
 - Change Intake (RUN-2026-12-24-PROJECT-CINTAKE): Increment 5 supersedes no acceptance test — the PRD changes five existing behaviours but none is asserted by an active test, and it says all must pass unedited
 - Change Intake (RUN-2026-12-24-PROJECT-CINTAKE): On Review, never skipping or repeating a card takes priority over the plain page-offset link: /review?page=N keeps its meaning and the scroll link may carry an extra position marker — an offset shifts once cards are reviewed, hidden or deleted
 - Change Intake (RUN-2026-12-24-PROJECT-CINTAKE): Menu links keep carrying the chosen month, which opens the Month view, and existing empty-list and reload messages are kept where they still apply — the PRD does not say these change
+
+## Architecture Review (RUN-2026-12-24-PROJECT-ARCHREV)
+
+- Architecture Review (RUN-2026-12-24-PROJECT-ARCHREV): Review list loads by position cursor after=date.id on /review?page=N, with repeats dropped by card key in app.js; saves compare every open card (ADR-012) — offset pages would skip cards after a removal
+- Architecture Review (RUN-2026-12-24-PROJECT-ARCHREV): Review delete is two CSRF POSTs, ask then delete, reusing the hide card-change flow (ADR-012) — keeps large groups out of addresses and works without JavaScript
+- Architecture Review (RUN-2026-12-24-PROJECT-ARCHREV): Timeframes add week, year and from/to parameters beside month, with list_transactions gaining keyword-only arguments (ADR-013) — existing addresses and tests keep their meaning
+- Architecture Review (RUN-2026-12-24-PROJECT-ARCHREV): Bulk changes post the ticked ids or the shown dates and filters, and do nothing if anything is stale or the matching count differs; new bulk routes, category by chunked update with no rule (ADR-013) — a delete must never cover rows the question did not count
+- Architecture Review (RUN-2026-12-24-PROJECT-ARCHREV): Favicon files are committed under web/static/icons, made by a hand-run script using the existing Playwright browser (ADR-005 amendment) — no new dependency or build step; the SVG holds literal accent colours

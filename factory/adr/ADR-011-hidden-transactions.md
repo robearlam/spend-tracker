@@ -48,6 +48,8 @@ A new query on `transaction` must be one of the two kinds; a visible-only one is
 
 The `/review/hide` routes are declared before `/review/{transaction_id}`.
 
+**Added in increment 5** (ADR-012, ADR-013): selecting all matching transactions, finding the nearest transaction date, the bulk category update and the delete of several transactions are all visible-only and join the equivalence test.
+
 ## Consequences
 
 - A forgotten `VISIBLE` in a listed query fails the equivalence test. A wholly new query still relies on the rule being followed.
