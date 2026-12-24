@@ -2,13 +2,9 @@
 
 from pathlib import Path
 
-import pytest
-
 from tests.support import statements
 from tests.support.builders import CAFE_ROWS, NOT_CAFE_2026_ROWS, Builders
 from tests.support.site import ListView, Site, TxRow
-
-PENDING = "pending: F8 quick delete on a transaction row"
 
 CARAVAN = "EXAMPLE CARAVAN PARK BRIGHTVALE"
 
@@ -23,7 +19,6 @@ def _caravan(view: ListView) -> TxRow:
     return next(row for row in view.rows if row.description == CARAVAN)
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f08_delete_from_the_row_stays_on_the_month(site: Site, tmp_path: Path) -> None:
     """PRD 005: press delete on the $2.00 caravan park row and confirm -> the row is gone, the
     list shows 5 transactions and spend $91.35, still in November 2026."""
@@ -42,7 +37,6 @@ def test_f08_delete_from_the_row_stays_on_the_month(site: Site, tmp_path: Path) 
     assert CARAVAN not in [row.description for row in after.rows]
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f08_cancel_keeps_the_row(site: Site, tmp_path: Path) -> None:
     """PRD 005: press delete, then Cancel -> the row is still there."""
     view = _november(site, tmp_path)
@@ -54,7 +48,6 @@ def test_f08_cancel_keeps_the_row(site: Site, tmp_path: Path) -> None:
     assert [row.id for row in back.rows] == [row.id for row in view.rows]
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f08_delete_returns_to_the_same_timeframe_filters_and_page(
     site: Site, builders: Builders
 ) -> None:

@@ -1,0 +1,5 @@
+{#- The bulk delete confirmation, swapped into `<div id="dialog">`. -#}
+{% from "macros/confirm_dialog.html" import confirm_dialog %}
+{% call confirm_dialog(title, next_url) %}
+{% include "transactions/_bulk_delete_form.html" %}
+{% endcall %}

@@ -59,6 +59,71 @@ def test_unticking_after_select_all_matching_applies_to_the_ticked_rows_only(
     assert problems == []
 
 
+def test_after_a_bulk_delete_the_bar_is_gone_and_nothing_is_ticked(
+    page: Page, live_site: Site, tmp_path: Path
+) -> None:
+    _seed(live_site, tmp_path)
+    problems = _record_problems(page)
+    log_in_existing(page)
+    page.goto("/transactions?year=2026")
+    page.get_by_test_id("row-select").nth(0).check()
+    page.get_by_test_id("row-select").nth(1).check()
+    bar = page.get_by_test_id("bulk-bar")
+    delete = bar.get_by_role("button", name="Delete")
+
+    delete.click()
+    dialog = page.get_by_role("dialog", name="Delete 2 transactions?")
+    dialog.get_by_role("link", name="Cancel").click()
+
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(delete).to_be_focused()
+    expect(bar).to_be_visible()
+
+    delete.click()
+    dialog.get_by_role("button", name="Delete").click()
+
+    expect(page.get_by_test_id("toast")).to_have_text("2 transactions deleted.")
+    expect(bar).to_be_hidden()
+    expect(page.locator("input[name=ids]:checked")).to_have_count(0)
+    assert len(live_site.transactions()) == len(CAFE_ROWS) - 2
+    assert problems == []
+
+
+def test_the_phone_row_delete_button_opens_the_question_not_the_drawer(
+    page: Page, live_site: Site, tmp_path: Path
+) -> None:
+    _seed(live_site, tmp_path)
+    problems = _record_problems(page)
+    page.set_viewport_size({"width": PHONE_WIDTH, "height": 900})
+    log_in_existing(page)
+    page.goto("/transactions?year=2026")
+    row = page.get_by_test_id("tx-row").first
+    button = row.get_by_test_id("row-delete")
+
+    box = button.bounding_box()
+    edit = row.get_by_role("link", name="Edit transaction").bounding_box()
+    assert box is not None
+    assert edit is not None
+    assert box["width"] >= MIN_TOUCH_TARGET
+    assert box["height"] >= MIN_TOUCH_TARGET
+    assert (
+        box["x"] + box["width"] <= edit["x"]
+        or edit["x"] + edit["width"] <= box["x"]
+        or box["y"] + box["height"] <= edit["y"]
+        or edit["y"] + edit["height"] <= box["y"]
+    )
+    button.click()
+
+    dialog = page.get_by_role("dialog", name="Delete this transaction?")
+    expect(dialog).to_be_visible()
+    expect(page.get_by_role("dialog")).to_have_count(1)
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(button).to_be_focused()
+    assert page.evaluate("document.documentElement.scrollWidth") <= PHONE_WIDTH
+    assert problems == []
+
+
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_the_phone_ticks_rows_without_opening_the_drawer(
     page: Page, live_site: Site, tmp_path: Path, scheme: Literal["light", "dark"]

@@ -1,0 +1,23 @@
+{#- The bulk delete question's form. Shared by the dialog and the full page. From the route:
+    `selection` (a BulkSelection, repeated as posted), `next_url` and `in_dialog`. In the dialog it
+    posts with HTMX and disables its button, so a double click cannot ask twice. -#}
+<form method="post" action="/transactions/bulk-delete"{% if in_dialog %} hx-post="/transactions/bulk-delete" hx-disabled-elt="find button[type=submit]"{% endif %} class="px-6 pb-6 pt-4">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="next" value="{{ next_url }}">
+  {% if selection.all_matching %}
+  <input type="hidden" name="all_matching" value="1">
+  {% else %}
+  {% for id in selection.ids %}<input type="hidden" name="ids" value="{{ id }}">{% endfor %}
+  {% endif %}
+  <input type="hidden" name="date_from" value="{{ selection.date_from }}">
+  <input type="hidden" name="date_to" value="{{ selection.date_to }}">
+  <input type="hidden" name="q" value="{{ selection.search }}">
+  <input type="hidden" name="category" value="{{ selection.category }}">
+  <input type="hidden" name="type" value="{{ selection.kind }}">
+  <input type="hidden" name="total" value="{{ selection.total }}">
+  <p class="text-sm">This can't be undone. Importing their statements again brings them back.</p>
+  <div class="mt-6 flex items-center justify-end gap-3">
+    <a href="{{ next_url }}" data-dialog-close class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10">Cancel</a>
+    <button type="submit" class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold text-ui-danger md:h-10 md:min-h-10">Delete</button>
+  </div>
+</form>

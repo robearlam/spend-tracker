@@ -1,6 +1,7 @@
-"""The bulk category change (``services/bulk.py``): what it covers, changes and refuses."""
+"""The bulk changes (``services/bulk.py``): what they cover, change and refuse."""
 
 import datetime as dt
+from collections.abc import Callable
 from dataclasses import replace
 
 import pytest
@@ -185,27 +186,107 @@ def test_all_matching_over_all_time(db_session: Session) -> None:
     assert result.moved == 2
 
 
+REFUSED: list[dict[str, object]] = [
+    {"ids": ("1", "999")},
+    {"ids": ("1", "2")},  # 2 is hidden
+    {"ids": ("1", "x")},
+    {"ids": ("1", "-1")},
+    {"ids": ("1", "1" * 19)},
+    {"ids": ("1", "")},
+    {"ids": ("1",), "date_from": "2026-13-01", "date_to": "2026-11-30"},
+    {"ids": ("1",), "date_from": "2026-11-01"},
+    {"ids": ("1",), "date_from": "2026-11-30", "date_to": "2026-11-01"},
+    {"ids": ("1",), "category": "999"},
+    {"ids": ("1",), "category": "x"},
+    {"ids": ("1",), "kind": "transfer"},
+    {"all_matching": True, "total": "2"},
+    {"all_matching": True, "total": ""},
+    {"all_matching": True, "total": "one"},
+    {"all_matching": True, "total": "1", "kind": "transfer"},
+]
+
+
+@pytest.mark.parametrize("function", [bulk.count_selected, bulk.delete_selected])
+@pytest.mark.parametrize("changes", REFUSED)
+def test_counting_and_deleting_refuse_the_same_selections(
+    db_session: Session,
+    changes: dict[str, object],
+    function: Callable[[Session, bulk.BulkSelection], int],
+) -> None:
+    _add(db_session)
+    _add(db_session, hidden=True)
+    before = _state(db_session)
+
+    with pytest.raises(BulkStaleError):
+        function(db_session, replace(NOTHING, **changes))  # type: ignore[arg-type]  # table of fields
+
+    assert _state(db_session) == before
+
+
 @pytest.mark.parametrize(
-    "changes",
-    [
-        {"ids": ("1", "999")},
-        {"ids": ("1", "2")},  # 2 is hidden
-        {"ids": ("1", "x")},
-        {"ids": ("1", "-1")},
-        {"ids": ("1", "1" * 19)},
-        {"ids": ("1", "")},
-        {"ids": ("1",), "date_from": "2026-13-01", "date_to": "2026-11-30"},
-        {"ids": ("1",), "date_from": "2026-11-01"},
-        {"ids": ("1",), "date_from": "2026-11-30", "date_to": "2026-11-01"},
-        {"ids": ("1",), "category": "999"},
-        {"ids": ("1",), "category": "x"},
-        {"ids": ("1",), "kind": "transfer"},
-        {"all_matching": True, "total": "2"},
-        {"all_matching": True, "total": ""},
-        {"all_matching": True, "total": "one"},
-        {"all_matching": True, "total": "1", "kind": "transfer"},
-    ],
+    "selection",
+    [NOTHING, replace(NOTHING, all_matching=True, search="nothing like it", total="0")],
 )
+def test_deleting_nothing_selected_does_nothing(
+    db_session: Session, selection: bulk.BulkSelection
+) -> None:
+    _add(db_session)
+    before = _state(db_session)
+
+    assert bulk.count_selected(db_session, selection) == 0
+    assert bulk.delete_selected(db_session, selection) == 0
+    assert _state(db_session) == before
+
+
+def test_ticked_rows_are_deleted_with_their_flags_repayments_included(
+    db_session: Session,
+) -> None:
+    flagged = _add(db_session, flags=("uncategorised", "new_merchant"))
+    repayment = _add(db_session, "PAYMENT - THANK YOU", kind="repayment")
+    kept = _add(db_session, flags=("uncategorised",))
+    before = _state(db_session)
+
+    assert bulk.count_selected(db_session, _ticked(flagged, repayment)) == 2
+    assert _state(db_session) == before
+    assert bulk.delete_selected(db_session, _ticked(flagged, repayment)) == 2
+
+    db_session.rollback()  # it was committed
+    assert [row[0] for row in _state(db_session)] == [kept]
+    assert _flags(db_session) == {(kept, "uncategorised")}
+
+
+def test_deleting_all_matching_covers_every_page_and_only_what_matches(
+    db_session: Session,
+) -> None:
+    other = _category(db_session, "Other")
+    for _ in range(60):
+        _add(db_session, flags=("uncategorised",))
+    outside = [
+        _add(db_session, day=dt.date(2026, 10, 31)),
+        _add(db_session, day=dt.date(2026, 12, 1)),
+        _add(db_session, "EXAMPLE HARDWARE"),
+        _add(db_session, category="Shopping"),
+        _add(db_session, kind="refund"),
+        _add(db_session, hidden=True),
+    ]
+    selection = replace(
+        NOTHING,
+        all_matching=True,
+        date_from="2026-11-01",
+        date_to="2026-11-30",
+        search=" cafe ",
+        category=str(other),
+        kind="purchase",
+        total="60",
+    )
+
+    assert bulk.delete_selected(db_session, selection) == 60
+
+    assert [row[0] for row in _state(db_session)] == outside
+    assert _flags(db_session) == set()
+
+
+@pytest.mark.parametrize("changes", REFUSED)
 def test_a_selection_that_no_longer_fits_is_refused(
     db_session: Session, changes: dict[str, object]
 ) -> None:

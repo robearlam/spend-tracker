@@ -1,5 +1,7 @@
-"""The Transactions list's bulk form and ``POST /transactions/bulk-category`` (ADR-013)."""
+"""The Transactions list's bulk form, ``POST /transactions/bulk-category`` and the two bulk delete
+routes (ADR-013)."""
 
+import logging
 import time
 from datetime import date
 from urllib.parse import parse_qs, urlsplit
@@ -12,6 +14,7 @@ from tests.support.html import (
     elements_with_testid,
     form_value,
     hidden_fields,
+    link_href,
     select_options,
     visible_text,
 )
@@ -212,7 +215,9 @@ def test_a_refused_change_says_nothing_was_changed(seeded: Site, path: str) -> N
 @pytest.mark.parametrize(
     "query",
     [
-        "bulk=deleted&n=1",
+        "bulk=deleted",
+        "bulk=deleted&n=x",
+        "bulk=deleted&n=-1",
         "bulk=moved",
         "bulk=moved&n=1&skipped=0",
         "bulk=moved&n=-1&skipped=0&to=1",
@@ -279,6 +284,219 @@ def test_a_logged_out_visitor_is_sent_to_login(site: Site) -> None:
 
     assert response.status_code == 303
     assert response.headers["location"].startswith("/login")
+
+
+ASK = "/transactions/bulk-delete/ask"
+DELETE = "/transactions/bulk-delete"
+MONTH = "/transactions?month=2026-11"
+CANT_UNDO = "This can't be undone. Importing their statements again brings them back."
+HTMX = {"HX-Request": "true"}
+
+
+def _selection(site: Site, path: str, ids: list[str] | None = None) -> dict[str, object]:
+    """What the list's form posts with these rows (all of the page's by default) ticked."""
+    html = _page(site, path)
+    return {**hidden_fields(html, form_id="bulk-form"), "ids": _ids(html) if ids is None else ids}
+
+
+def _post(site: Site, action: str, data: dict[str, object], *, htmx: bool = False) -> Response:
+    response: Response = site.client.post(
+        action, data=data, headers=HTMX if htmx else {}, follow_redirects=False
+    )
+    return response
+
+
+def _destination(response: Response, *, htmx: bool) -> str:
+    assert response.status_code == (200 if htmx else 303)
+    return str(response.headers["hx-redirect" if htmx else "location"])
+
+
+@pytest.mark.parametrize("htmx", [True, False], ids=["dialog", "page"])
+def test_asking_shows_the_question_and_deletes_nothing(seeded: Site, htmx: bool) -> None:
+    selection = _selection(seeded, MONTH)
+
+    response = _post(seeded, ASK, selection, htmx=htmx)
+
+    assert response.status_code == 200
+    html = response.text
+    assert ("<dialog data-modal" in html) is htmx
+    assert ("<html" in html) is not htmx
+    text = visible_text(html)
+    assert "Delete 4 transactions?" in text
+    assert CANT_UNDO in text
+    assert link_href(html, "Cancel") == MONTH
+    assert ('hx-post="/transactions/bulk-delete"' in html) is htmx
+    fields = hidden_fields(html, action=DELETE)
+    assert fields.pop("csrf_token") != [""]
+    assert fields == {
+        "next": [MONTH],
+        "ids": selection["ids"],
+        "date_from": ["2026-11-01"],
+        "date_to": ["2026-11-30"],
+        "q": [""],
+        "category": [""],
+        "type": [""],
+        "total": ["4"],
+    }
+    assert len(seeded.transactions()) == len(ROWS)
+
+
+def test_asking_about_all_matching_passes_no_ids(seeded: Site) -> None:
+    data = {**_selection(seeded, f"{MONTH}&q=example&type=purchase"), "all_matching": "1"}
+
+    html = _post(seeded, ASK, data).text
+
+    fields = hidden_fields(html, action=DELETE)
+    assert "ids" not in fields
+    assert (fields["all_matching"], fields["total"]) == (["1"], ["2"])
+    assert (fields["q"], fields["type"]) == (["example"], ["purchase"])
+
+
+def test_one_transaction_is_asked_about_and_reported_in_the_singular(seeded: Site) -> None:
+    ids = _ids(_page(seeded, MONTH))[:1]
+    selection = _selection(seeded, MONTH, ids)
+
+    question = _post(seeded, ASK, selection)
+    deleted = _post(seeded, DELETE, selection)
+
+    assert "Delete 1 transaction?" in visible_text(question.text)
+    location = _destination(deleted, htmx=False)
+    assert location == f"{MONTH}&bulk=deleted&n=1"
+    [toast] = elements_with_testid(_page(seeded, location), "toast")
+    assert toast.text == "1 transaction deleted."
+
+
+@pytest.mark.parametrize(
+    "path",
+    [MONTH, "/transactions?from=2026-11-01&to=2026-11-04&q=example"],
+)
+@pytest.mark.parametrize("htmx", [True, False], ids=["htmx", "plain"])
+def test_deleting_keeps_the_timeframe_and_leaves_the_message_out_of_links(
+    seeded: Site, path: str, htmx: bool
+) -> None:
+    ids = _ids(_page(seeded, path))[:2]
+
+    response = _post(seeded, DELETE, _selection(seeded, path, ids), htmx=htmx)
+
+    location = _destination(response, htmx=htmx)
+    assert location == f"{path}&bulk=deleted&n=2"
+    landing = _page(seeded, location)
+    [toast] = elements_with_testid(landing, "toast")
+    assert toast.text == "2 transactions deleted."
+    assert not set(ids) & set(_ids(landing))
+    assert len(seeded.transactions()) == len(ROWS) - 2
+    fields = hidden_fields(landing, form_id="bulk-form")
+    assert fields["next"] == [path]
+    for address in [*_addresses(landing), fields["next"][0]]:
+        query = parse_qs(urlsplit(address).query)
+        assert not MESSAGE_PARAMETERS & query.keys(), address
+
+
+def test_deleting_all_of_the_last_page_shows_the_new_last_page(site: Site) -> None:
+    site.start()
+    insert_rows(site, [(date(2026, 11, 2), "EXAMPLE CAFE", 550, "purchase", "Other")] * 60)
+
+    location = _destination(_post(site, DELETE, _selection(site, f"{MONTH}&page=2")), htmx=False)
+
+    assert location == f"{MONTH}&page=2&bulk=deleted&n=10"
+    landing = _page(site, location)
+    assert len(_ids(landing)) == 50
+    assert hidden_fields(landing, form_id="bulk-form")["next"] == [MONTH]
+
+
+@pytest.mark.parametrize("htmx", [True, False], ids=["htmx", "plain"])
+@pytest.mark.parametrize("action", [ASK, DELETE])
+def test_a_row_added_since_the_list_was_shown_refuses_all_matching(
+    seeded: Site, builders: Builders, action: str, htmx: bool
+) -> None:
+    data = {**_selection(seeded, MONTH), "all_matching": "1"}
+    builders.import_rows([("2026-11-07", "EXAMPLE BOOKS", "12.00")])
+
+    location = _destination(_post(seeded, action, data, htmx=htmx), htmx=htmx)
+
+    assert location == f"{MONTH}&bulk=stale"
+    [toast] = elements_with_testid(_page(seeded, location), "toast")
+    assert toast.text == STALE
+    assert len(seeded.transactions()) == len(ROWS) + 1
+
+
+@pytest.mark.parametrize("htmx", [True, False], ids=["htmx", "plain"])
+@pytest.mark.parametrize("action", [ASK, DELETE])
+def test_a_ticked_row_deleted_meanwhile_refuses_the_selection(
+    seeded: Site, action: str, htmx: bool
+) -> None:
+    data = _selection(seeded, MONTH)
+    ids = _ids(_page(seeded, MONTH))
+    assert _post(seeded, DELETE, {**data, "ids": ids[:1]}).status_code == 303
+
+    location = _destination(_post(seeded, action, data, htmx=htmx), htmx=htmx)
+
+    assert location == f"{MONTH}&bulk=stale"
+    assert len(seeded.transactions()) == len(ROWS) - 1
+
+
+@pytest.mark.parametrize("action", [ASK, DELETE])
+def test_nothing_ticked_goes_back_without_a_message(seeded: Site, action: str) -> None:
+    response = _post(seeded, action, _selection(seeded, MONTH, []))
+
+    assert _destination(response, htmx=False) == MONTH
+    assert len(seeded.transactions()) == len(ROWS)
+
+
+@pytest.mark.parametrize("asked", ["https://example.com/", "//example.com/", "/dashboard", ""])
+def test_an_unsafe_next_from_a_bulk_delete_goes_to_the_list(seeded: Site, asked: str) -> None:
+    data = {**_selection(seeded, MONTH), "next": asked}
+
+    assert link_href(_post(seeded, ASK, data).text, "Cancel") == "/transactions"
+    location = _destination(_post(seeded, DELETE, data), htmx=False)
+
+    assert location == "/transactions?bulk=deleted&n=4"
+
+
+@pytest.mark.parametrize("action", [ASK, DELETE])
+def test_a_bulk_delete_without_a_token_is_forbidden(seeded: Site, action: str) -> None:
+    data = {**_selection(seeded, MONTH), "csrf_token": ""}
+
+    response = _post(seeded, action, data)
+
+    assert response.status_code == 403
+    assert len(seeded.transactions()) == len(ROWS)
+
+
+@pytest.mark.parametrize("action", [ASK, DELETE])
+def test_a_logged_out_bulk_delete_is_sent_to_login(site: Site, action: str) -> None:
+    site.create_account()
+    token = form_value(site.client.get("/login").text, "csrf_token")
+
+    response = _post(site, action, {"csrf_token": token, "ids": "1"})
+
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/login")
+
+
+def test_a_bulk_delete_logs_the_count_only(seeded: Site, caplog: pytest.LogCaptureFixture) -> None:
+    selection = _selection(seeded, MONTH)
+
+    with caplog.at_level(logging.INFO):
+        _post(seeded, DELETE, selection)
+
+    assert "Bulk delete: 4 deleted" in caplog.messages
+    for private in ("EXAMPLE", "PAYMENT", "38.00", "3800"):
+        assert private not in caplog.text
+
+
+def test_twenty_thousand_matching_rows_are_deleted_in_one_quick_request(site: Site) -> None:
+    site.start()
+    insert_rows(site, [(date(2026, 11, 2), "EXAMPLE CAFE", 550, "purchase", "Other")] * 20_000)
+    data = {**_selection(site, "/transactions?month=all", []), "all_matching": "1"}
+    assert "Delete 20,000 transactions?" in visible_text(_post(site, ASK, data).text)
+
+    started = time.perf_counter()
+    response = _post(site, DELETE, data)
+    elapsed = time.perf_counter() - started
+
+    assert "bulk=deleted&n=20000" in response.headers["location"]
+    assert elapsed < BUDGET_SECONDS
 
 
 def test_an_empty_list_has_no_bulk_bar(seeded: Site) -> None:
