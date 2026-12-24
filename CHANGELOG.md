@@ -12,6 +12,8 @@ All notable changes to Spend Tracker are listed here. The format follows
 
 ### Added
 
+- Delete a transaction from its row on the transactions list, or delete ticked or matching
+  transactions all at once, after a confirmation.
 - Delete a transaction, or a merchant's whole group, from Review after a confirmation.
 - A favicon on every page, and a home-screen icon for phones.
 - Tick transactions on the list, or every one matching the timeframe and filters, and give them

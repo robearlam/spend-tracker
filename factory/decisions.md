@@ -856,3 +856,20 @@
 - T044 (RUN-2026-12-24-T044-PLAN): On Review cards and group rows the Delete form comes just before the Hide form, in the page and on screen — the existing Hide integration test requires the Hide form to stay last and the task requires earlier review tests to pass unedited
 - T044 (RUN-2026-12-24-T044-PLAN): The question for several transactions has the title Delete all N transactions from the merchant and adds the line This can't be undone. Importing their statements again brings them back. — the PRD gives only the question and both delete dialogs should warn that it is permanent
 - T044 (RUN-2026-12-24-T044-PLAN): The delete dialog also closes when the answer is 404 — otherwise the existing no-longer-exists toast would sit behind the modal backdrop
+
+## T047 Plan (RUN-2026-12-24-T047-PLAN)
+
+- T047 (RUN-2026-12-24-T047-PLAN): The question and the result message use the singular for one: Delete 1 transaction? ... Importing its statement again brings it back, and 1 transaction deleted. Otherwise N transactions deleted. — the documents word only the plural question and ask only that the message gives the number
+- T047 (RUN-2026-12-24-T047-PLAN): The bulk question carries the posted selection on unchanged, including the total from the list, and leaves out the ticked ids when all matching is set — recounting the total at the question would hide a change made since the list was shown, and the ids are not read in that case
+- T047 (RUN-2026-12-24-T047-PLAN): A stale selection is refused already at the question, with the existing Nothing was changed message on the list; an empty one goes back to the list with no message — same outcomes as Apply, and a count that cannot be honoured should not be shown
+- T047 (RUN-2026-12-24-T047-PLAN): All matching is guarded by the count only, as ADR-013 says, with no fingerprint of the rows — one row leaving and another arriving between the list and the confirmation would pass, which needs a second tab in a single-user app; recorded as a risk
+- T047 (RUN-2026-12-24-T047-PLAN): In the dialog the bulk Delete form posts with HTMX, disables its button while sending and is answered with HX-Redirect; on the plain page it is an ordinary form answered 303 — a double click would otherwise send a second request and end on Nothing was changed after a successful delete
+- T047 (RUN-2026-12-24-T047-PLAN): On phones the row delete button sits in the card's second line under the amount, left of the edit chevron; on desktop it is its own column after the pencil — beside the chevron on one line, two 44 px targets would squeeze the description
+- T047 (RUN-2026-12-24-T047-PLAN): The row delete button is labelled Delete followed by the description, and a row delete shows no message — labels stay distinguishable to screen readers, and the task leaves the existing delete route unchanged
+- T047 (RUN-2026-12-24-T047-PLAN): The bulk=deleted&n=1 case of test_unusable_message_parameters_are_ignored in test_bulk_routes.py is replaced by unusable deleted addresses — ADR-013 names bulk=deleted as a valid message and this task delivers it; it is an integration test, not an acceptance test
+
+## T047 QA (RUN-2026-12-24-T047-QA)
+
+- T047 (RUN-2026-12-24-T047-QA): Deleting every row of the newest or oldest week, month or year keeps the existing fallback to a period with data, with the message still shown — ADR-013 and the plan accept it, although it reads against the same-timeframe criterion; keeping the emptied period shown is left as a follow-up
+- T047 (RUN-2026-12-24-T047-QA): Delete all matching stays guarded by the count only, so a row swapped for another between the list and the confirmation would be deleted — ADR-013 fixes the count check, although the criterion says a delete never covers other rows than were counted; it needs a second tab or an import in between
+- T047 (RUN-2026-12-24-T047-QA): The bulk question for one transaction keeps the plural second line, Importing their statements again brings them back, as built — the PRD, ADR-013 and the plan criterion give that line literally, and this supersedes the singular second line written in the Plan stage decision

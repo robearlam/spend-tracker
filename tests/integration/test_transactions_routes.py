@@ -14,6 +14,7 @@ from tests.support.html import (
     elements_with_testid,
     form_value,
     forms_by_action,
+    hidden_fields,
     link_href,
     rel_href,
     select_options,
@@ -152,6 +153,51 @@ def test_each_editable_row_links_to_its_edit_drawer(november: Site) -> None:
     assert '<div id="drawer"></div>' in html
     assert 'hx-target="#drawer"' in html
     assert "/edit?next=/transactions" in html
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/transactions?month=2026-11",
+        "/transactions?from=2026-11-01&to=2026-11-30",
+        "/transactions?month=2026-11&q=shop&type=purchase&page=2",
+    ],
+)
+def test_every_row_links_to_its_delete_question_and_back(
+    site: Site, builders: Builders, path: str
+) -> None:
+    site.start()
+    _import_many(builders, 60)
+    if "page=2" not in path:
+        builders.import_rows([("2026-11-10", "PAYMENT - THANK YOU", "-500.00")])
+    response = site.client.get(path, follow_redirects=False)
+
+    rows = elements_with_testid(response.text, "tx-row")
+
+    assert rows
+    if "page=2" not in path:
+        assert "repayment" in {row.attrs["data-kind"] for row in rows}
+    for row in rows:
+        [button] = [child for child in row.nested if child.testid == "row-delete"]
+        address = f"/transactions/{row.attrs['data-id']}/delete?next={quote(path)}"
+        assert button.attrs["href"] == button.attrs["hx-get"] == address
+        assert "data-dialog-open" in button.attrs
+        assert button.attrs["aria-label"].startswith("Delete ")
+
+
+def test_deleting_the_only_row_of_the_last_page_lands_on_the_first(
+    site: Site, builders: Builders
+) -> None:
+    site.start()
+    _import_many(builders, 51)
+    second = site.list_view("/transactions?month=2026-11&page=2")
+    [row] = second.rows
+
+    after = site.confirm_delete(site.ask_row_delete(second, row))
+
+    assert len(after.rows) == 50
+    fields = hidden_fields(after.html, form_id="bulk-form")
+    assert fields["next"] == ["/transactions?month=2026-11"]
 
 
 def test_the_header_counts_and_sums_spend_without_repayments(november: Site) -> None:

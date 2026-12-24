@@ -102,6 +102,24 @@ def _resolve(session: Session, selection: BulkSelection) -> list[tuple[int, str,
     return rows
 
 
+def count_selected(session: Session, selection: BulkSelection) -> int:
+    """How many transactions the selection covers, repayments included. Only reads.
+    ``BulkStaleError`` as ``_resolve``."""
+    return len(_resolve(session, selection))
+
+
+def delete_selected(session: Session, selection: BulkSelection) -> int:
+    """Delete every selected transaction; how many. One commit. 0 means nothing was selected.
+    ``BulkStaleError`` means refused, and nothing has been written."""
+    rows = _resolve(session, selection)
+    if not rows:
+        return 0
+    deleted = queries.delete_visible(session, [row_id for row_id, _, _ in rows])
+    session.commit()
+    logger.info("Bulk delete: %d deleted", deleted)
+    return deleted
+
+
 def assign_category(session: Session, selection: BulkSelection, category: str) -> BulkResult | None:
     """Give every selected transaction that is not a repayment the chosen category, as the
     user's own choice. No rule or alias is made and ``reviewed`` is left alone. One commit.

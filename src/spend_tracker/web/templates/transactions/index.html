@@ -122,6 +122,7 @@
     {{ category_select("bulk_category", "New category", listing.bulk_choices, none, field_id="bulk-category") }}
   </div>
   <button type="submit" class="btn btn-primary h-11 min-h-11 px-5 font-semibold md:h-10 md:min-h-10">Apply</button>
+  <button type="submit" formaction="/transactions/bulk-delete/ask" hx-post="/transactions/bulk-delete/ask" hx-target="#dialog" hx-swap="innerHTML" hx-disabled-elt="this" data-dialog-open class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold text-ui-danger md:h-10 md:min-h-10">Delete</button>
   <button type="button" data-bulk-clear hidden class="btn btn-ghost h-11 min-h-11 px-4 font-semibold md:h-10 md:min-h-10">Clear</button>
   {% if pager.total > listing.rows | length %}
   <button type="button" data-select-matching data-testid="bulk-select-matching" hidden class="btn btn-ghost h-auto min-h-11 px-2 font-semibold text-ui-accent-text underline md:min-h-10">Select all {{ "{:,}".format(pager.total) }} matching transactions</button>
@@ -160,11 +161,12 @@
         <th class="w-72 px-2 pb-3 pt-4 font-semibold max-md:hidden">Category</th>
         <th class="w-32 px-2 pb-3 pt-4 text-right font-semibold max-md:hidden">Amount</th>
         <th class="w-10 px-2 pb-3 pt-4 max-md:hidden"><span class="sr-only">Edit</span></th>
+        <th class="w-10 px-2 pb-3 pt-4 max-md:hidden"><span class="sr-only">Delete</span></th>
       </tr>
     </thead>
     <tbody class="max-md:block">
       {% for day, day_rows in listing.days %}
-      <tr class="md:hidden max-md:block"><th colspan="6"class="block px-1 pb-2 pt-5 text-left text-xs font-semibold uppercase tracking-[.04em] text-ui-muted">{{ day | day_heading }}</th></tr>
+      <tr class="md:hidden max-md:block"><th colspan="7" class="block px-1 pb-2 pt-5 text-left text-xs font-semibold uppercase tracking-[.04em] text-ui-muted">{{ day | day_heading }}</th></tr>
       {% for row in day_rows %}
       {% set is_repayment = row.type == "repayment" %}
       {% set is_refund = row.type == "refund" %}
@@ -203,6 +205,14 @@
           <a href="{{ edit_url }}" hx-get="{{ edit_url }}" hx-target="#drawer" hx-swap="innerHTML" data-drawer-open aria-label="Edit transaction"
              class="grid size-8 place-items-center rounded-md text-ui-muted hover:bg-ui-surface-muted hover:text-ui-text max-md:size-11 max-md:after:absolute max-md:after:inset-0">
             <span class="max-md:hidden">{{ icon("pencil", 14) }}</span><span class="md:hidden">{{ icon("chevron-right", 16) }}</span>
+          </a>
+        </td>
+        {#- Above the pencil's tap area too: on the phone it sits under the amount. -#}
+        <td class="w-10 px-2 py-3 text-right max-md:col-start-3 max-md:row-start-2 max-md:justify-self-end max-md:p-0">
+          {% set delete_url = "/transactions/" ~ row.id ~ "/delete?next=" ~ (current_url | urlencode) %}
+          <a href="{{ delete_url }}" hx-get="{{ delete_url }}" hx-target="#dialog" hx-swap="innerHTML" data-dialog-open data-testid="row-delete" aria-label="Delete {{ row.description }}"
+             class="grid size-8 place-items-center rounded-md text-ui-muted hover:bg-ui-surface-muted hover:text-ui-text focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)] max-md:relative max-md:z-10 max-md:size-11">
+            <span class="max-md:hidden">{{ icon("trash", 14) }}</span><span class="md:hidden">{{ icon("trash", 16) }}</span>
           </a>
         </td>
       </tr>

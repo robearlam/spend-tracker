@@ -1,11 +1,12 @@
 """The transactions list (one timeframe at a time, with search, filters and paging) and the edit,
-revert, hide, delete and bulk category routes, and the "Show hidden" view with Unhide."""
+revert, hide, delete, bulk category and bulk delete routes, and the "Show hidden" view with
+Unhide."""
 
 from dataclasses import dataclass, field, replace
 from typing import Annotated
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Form, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from spend_tracker.domain.errors import (
@@ -82,7 +83,7 @@ def _count(text: str | None) -> int | None:
 
 @dataclass(frozen=True, slots=True)
 class BulkNotice:
-    """What the list says after a bulk change: ``stale`` (refused) or ``moved``."""
+    """What the list says after a bulk change: ``stale`` (refused), ``moved`` or ``deleted``."""
 
     kind: str
     count: int = 0
@@ -94,6 +95,8 @@ class BulkNotice:
         if self.kind == "stale":
             return BulkStaleError().message
         noun = "transaction" if self.count == 1 else "transactions"
+        if self.kind == "deleted":
+            return f"{self.count} {noun} deleted."
         text = f"{self.count} {noun} moved to {self.category}."
         if self.skipped:
             noun = "repayment" if self.skipped == 1 else "repayments"
@@ -111,6 +114,9 @@ def _bulk_notice(
     """The notice the address asks for, or None when any part of it is not usable."""
     if bulk_kind == "stale":
         return BulkNotice("stale")
+    if bulk_kind == "deleted":
+        gone = _count(count)
+        return None if gone is None else BulkNotice("deleted", gone)
     moved, left = _count(count), _count(skipped)
     name = next((c.name for c in listing.categories if str(c.id) == category), None)
     if bulk_kind != "moved" or moved is None or left is None or name is None:
@@ -435,9 +441,7 @@ def unhide_save(
 # -- bulk changes -------------------------------------------------------------------------------
 
 
-@router.post("/transactions/bulk-category", response_model=None)
-def bulk_category_save(
-    session: SessionDep,
+def _posted_selection(
     ids: Annotated[list[str] | None, Form()] = None,
     all_matching: Annotated[str, Form()] = "",
     date_from: Annotated[str, Form()] = "",
@@ -446,11 +450,9 @@ def bulk_category_save(
     category: Annotated[str, Form()] = "",
     kind: Annotated[str, Form(alias="type")] = "",
     total: Annotated[str, Form()] = "",
-    next_url: Annotated[str, Form(alias="next")] = "",
-    bulk_category: Annotated[str, Form()] = "",
-) -> Response:
-    destination = _safe_next(next_url)
-    selection = bulk.BulkSelection(
+) -> bulk.BulkSelection:
+    """Which rows a bulk route was sent: the same fields for all of them."""
+    return bulk.BulkSelection(
         ids=tuple(ids or ()),
         all_matching=bool(all_matching),
         date_from=date_from,
@@ -460,6 +462,25 @@ def bulk_category_save(
         kind=kind,
         total=total,
     )
+
+
+Selection = Annotated[bulk.BulkSelection, Depends(_posted_selection)]
+
+
+def _with_outcome(destination: str, outcome: dict[str, str]) -> str:
+    """``destination`` with the parameters that make the list say what happened."""
+    joiner = "&" if "?" in destination else "?"
+    return f"{destination}{joiner}{urlencode(outcome)}"
+
+
+@router.post("/transactions/bulk-category", response_model=None)
+def bulk_category_save(
+    session: SessionDep,
+    selection: Selection,
+    next_url: Annotated[str, Form(alias="next")] = "",
+    bulk_category: Annotated[str, Form()] = "",
+) -> Response:
+    destination = _safe_next(next_url)
     try:
         result = bulk.assign_category(session, selection, bulk_category)
     except BulkStaleError:
@@ -473,8 +494,54 @@ def bulk_category_save(
             "skipped": str(result.skipped),
             "to": str(result.category_id),
         }
-    joiner = "&" if "?" in destination else "?"
-    return RedirectResponse(f"{destination}{joiner}{urlencode(outcome)}", status_code=303)
+    return RedirectResponse(_with_outcome(destination, outcome), status_code=303)
+
+
+@router.post("/transactions/bulk-delete/ask", response_model=None)
+def bulk_delete_ask(
+    request: Request,
+    session: SessionDep,
+    selection: Selection,
+    next_url: Annotated[str, Form(alias="next")] = "",
+) -> Response:
+    """The one question before a bulk delete. Changes nothing."""
+    destination = _safe_next(next_url)
+    try:
+        count = bulk.count_selected(session, selection)
+    except BulkStaleError:
+        return _leave(request, _with_outcome(destination, {"bulk": "stale"}))
+    if not count:
+        return _leave(request, destination)
+    in_dialog = _is_htmx(request)
+    return templates.TemplateResponse(
+        request,
+        "transactions/_bulk_delete_dialog.html" if in_dialog else "transactions/bulk_delete.html",
+        {
+            "active": "transactions",
+            "title": f"Delete {count:,} transaction{'' if count == 1 else 's'}?",
+            # Passed on as posted: a recount would hide a change made since the list was shown.
+            "selection": selection,
+            "next_url": destination,
+            "in_dialog": in_dialog,
+        },
+    )
+
+
+@router.post("/transactions/bulk-delete", response_model=None)
+def bulk_delete_save(
+    request: Request,
+    session: SessionDep,
+    selection: Selection,
+    next_url: Annotated[str, Form(alias="next")] = "",
+) -> Response:
+    destination = _safe_next(next_url)
+    try:
+        deleted = bulk.delete_selected(session, selection)
+    except BulkStaleError:
+        return _leave(request, _with_outcome(destination, {"bulk": "stale"}))
+    if not deleted:
+        return _leave(request, destination)
+    return _leave(request, _with_outcome(destination, {"bulk": "deleted", "n": str(deleted)}))
 
 
 # -- delete -------------------------------------------------------------------------------------

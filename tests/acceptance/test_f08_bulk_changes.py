@@ -10,9 +10,6 @@ from tests.support.browser import log_in_existing
 from tests.support.builders import CAFE, CAFE_ROWS, NOT_CAFE_2026_ROWS, Builders
 from tests.support.site import ListView, Site, TxRow
 
-PENDING_CATEGORY = "pending: F8 bulk category changes"
-PENDING_DELETE = "pending: F8 bulk delete"
-
 EATING_OUT = "Eating Out & Takeaway"
 CAFE_YEAR = "/transactions?year=2026&q=EXAMPLE+CAFE"
 CANT_UNDO = "This can't be undone. Importing their statements again brings them back."
@@ -86,7 +83,6 @@ def test_f08_a_bulk_change_happens_completely_or_not_at_all(site: Site, tmp_path
     assert still.category == kept.category
 
 
-@pytest.mark.skip(reason=PENDING_DELETE)
 def test_f08_deleting_selected_rows_asks_once(site: Site, tmp_path: Path) -> None:
     """PRD 005: select the $13.00 and $38.00 rows, press Delete and confirm -> both are gone and
     November 2026 spend is $42.35. Until confirmed nothing is deleted."""
@@ -162,7 +158,6 @@ def test_f08_select_all_matching_assigns_a_category_across_pages(
 
 
 @pytest.mark.browser
-@pytest.mark.skip(reason=PENDING_DELETE)
 def test_f08_select_all_matching_deletes_only_what_matches(
     page: Page, live_site: Site, tmp_path: Path
 ) -> None:
