@@ -34,6 +34,7 @@ from tests.support.html import (
     form_value,
     form_with_field,
     forms_by_action,
+    hidden_fields,
     link_href,
     rel_href,
     select_options,
@@ -79,6 +80,39 @@ class HideToast:
 
     text: str
     undo: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
+class ReviewLoad:
+    """One load of the Review list: the cards it brought and the link to the next one."""
+
+    cards: list["ReviewCardView"]
+    next_url: str | None
+    html: str
+    text: str
+    to_review: str  # the "To review" count
+
+
+@dataclass
+class DeleteQuestion:
+    """A "delete?" question as shown, with what its Delete button would post."""
+
+    text: str
+    action: str
+    fields: dict[str, list[str]]
+    cancel_url: str | None = None
+
+
+@dataclass
+class ListView:
+    """The Transactions page at one address: one page of its rows."""
+
+    path: str  # the address, with its query
+    html: str
+    text: str
+    label: str  # the timeframe's label ("November 2026"); empty when there is none
+    summary: str  # "6 transactions · spend $93.35"
+    rows: list[TxRow] = field(default_factory=list)
 
 
 @dataclass
@@ -980,6 +1014,163 @@ class Site:
         assert response.status_code == 200, f"Import done answered {response.status_code}"
         [spend] = elements_with_testid(response.text, "spend-added")
         return spend.text
+
+    # -- continuous Review and delete (increment 5, ADR-012; delivered by T043 and T044) -----
+
+    def review_load(self, path: str = "/review") -> ReviewLoad:
+        """One load of the Review list, as opened or as its "next" link gives it."""
+        response = self.client.get(path, follow_redirects=False)
+        assert response.status_code == 200, f"Review answered {response.status_code}"
+        counts = elements_with_testid(response.text, "to-review-count")
+        return ReviewLoad(
+            cards=_review_cards(response.text),
+            next_url=rel_href(response.text, "next"),
+            html=response.text,
+            text=visible_text(response.text),
+            to_review=counts[0].text if counts else "",
+        )
+
+    def review_ask_delete(self, row: TxRow) -> DeleteQuestion:
+        """Press Delete for this one transaction (a single card, or a group card's row). Nothing
+        is deleted until ``review_confirm_delete``."""
+        return self._ask_review_delete(row, whole_group=False)
+
+    def review_ask_delete_all(self, row: TxRow) -> DeleteQuestion:
+        """Press Delete all on the group card holding ``row``."""
+        return self._ask_review_delete(row, whole_group=True)
+
+    def _ask_review_delete(self, row: TxRow, *, whole_group: bool) -> DeleteQuestion:
+        response = self.client.get("/review", follow_redirects=False)
+        while True:
+            assert response.status_code == 200, f"Review answered {response.status_code}"
+            for fields in forms_by_action(response.text, "/review/delete/ask"):
+                ids = fields.get("transaction_ids", "").split(".")
+                wanted = len(ids) > 1 and row.id in ids if whole_group else ids == [row.id]
+                if wanted:
+                    asked: Response = self.client.post(
+                        "/review/delete/ask", data=fields, follow_redirects=False
+                    )
+                    assert asked.status_code == 200, f"Asking answered {asked.status_code}"
+                    return DeleteQuestion(
+                        text=visible_text(asked.text),
+                        action="/review/delete",
+                        fields=hidden_fields(asked.text, action="/review/delete"),
+                        cancel_url=link_href(asked.text, "Cancel"),
+                    )
+            next_page = rel_href(response.text, "next")
+            assert next_page is not None, f"No Delete button for transaction {row.id}"
+            response = self.client.get(next_page, follow_redirects=False)
+
+    def review_confirm_delete(self, question: DeleteQuestion) -> str:
+        """Press Delete in the question, as the page's script sends it; returns the text of the
+        answer (the toast and the cards that changed)."""
+        response: Response = self.client.post(
+            question.action,
+            data=question.fields,
+            headers={"HX-Request": "true"},
+            follow_redirects=False,
+        )
+        assert response.status_code == 200, f"Deleting answered {response.status_code}"
+        return visible_text(response.text)
+
+    # -- timeframes, row delete and bulk changes (increment 5, ADR-013; T045 to T047) --------
+
+    def list_view(self, path: str = "/transactions") -> ListView:
+        """The Transactions page at ``path`` (``/transactions`` is what the menu opens)."""
+        response = self.client.get(path, follow_redirects=True)
+        assert response.status_code == 200, f"Transactions answered {response.status_code}"
+        return self._list_view(response)
+
+    def _list_view(self, response: Response) -> ListView:
+        html = response.text
+        query = response.url.query.decode()
+        labels = elements_with_testid(html, "month-label")
+        summaries = elements_with_testid(html, "summary")
+        return ListView(
+            path=response.url.path + (f"?{query}" if query else ""),
+            html=html,
+            text=visible_text(html),
+            label=labels[0].text if labels else "",
+            summary=summaries[0].text if summaries else "",
+            rows=_listed_rows(html),
+        )
+
+    def choose_timeframe(self, view: ListView, name: str) -> ListView:
+        """Press Week, Month, Year, All time or Custom range in the timeframe picker."""
+        [picker] = elements_with_testid(view.html, "timeframe-picker")
+        href = link_href(view.html, name)
+        assert href is not None, f"No {name!r} choice in the picker: {picker.text}"
+        return self.list_view(href)
+
+    def timeframe_arrow(self, view: ListView, direction: str) -> str | None:
+        """Where the ``prev`` or ``next`` arrow leads, or None when it is disabled or absent."""
+        arrows = elements_with_testid(view.html, f"month-{direction}")
+        return arrows[0].attrs.get("href") if arrows else None
+
+    def custom_range(self, view: ListView, start: str, end: str) -> ListView:
+        """Type From and To (ISO dates, as a date input sends them) and submit the form."""
+        [fields] = [f for f in forms_by_action(view.html, "/transactions") if "from" in f]
+        response: Response = self.client.get(
+            "/transactions", params={**fields, "from": start, "to": end}, follow_redirects=True
+        )
+        assert response.status_code == 200, f"Transactions answered {response.status_code}"
+        return self._list_view(response)
+
+    def ask_row_delete(self, view: ListView, row: TxRow) -> DeleteQuestion:
+        """Press the delete button on a row of the list."""
+        [element] = [
+            e for e in elements_with_testid(view.html, "tx-row") if e.attrs.get("data-id") == row.id
+        ]
+        [button] = [child for child in element.nested if child.testid == "row-delete"]
+        page = self.client.get(button.attrs["href"], follow_redirects=False)
+        assert page.status_code == 200, f"No delete question for transaction {row.id}"
+        action = f"/transactions/{row.id}/delete"
+        return DeleteQuestion(
+            text=visible_text(page.text),
+            action=action,
+            fields=hidden_fields(page.text, action=action),
+            cancel_url=link_href(page.text, "Cancel"),
+        )
+
+    def confirm_delete(self, question: DeleteQuestion) -> ListView:
+        """Press Delete in a row's or a selection's question; returns the list it lands on."""
+        response: Response = self.client.post(
+            question.action, data=question.fields, follow_redirects=True
+        )
+        assert response.status_code == 200, f"Deleting answered {response.status_code}"
+        return self._list_view(response)
+
+    def _selection(self, view: ListView, rows: list[TxRow]) -> dict[str, list[str]]:
+        """What the list's bulk form posts with these rows ticked."""
+        fields = hidden_fields(view.html, form_id="bulk-form")
+        return {**fields, "ids": [row.id for row in rows]}
+
+    def bulk_apply(self, view: ListView, rows: list[TxRow], category: str) -> ListView:
+        """Tick ``rows``, choose ``category`` in the bulk bar and press Apply."""
+        options = {label: value for value, label, _ in select_options(view.html, "bulk_category")}
+        response: Response = self.client.post(
+            "/transactions/bulk-category",
+            data={**self._selection(view, rows), "bulk_category": options[category]},
+            follow_redirects=True,
+        )
+        assert response.status_code == 200, f"Apply answered {response.status_code}"
+        return self._list_view(response)
+
+    def bulk_ask_delete(self, view: ListView, rows: list[TxRow]) -> DeleteQuestion:
+        """Tick ``rows`` and press Delete in the bulk bar."""
+        asked: Response = self.client.post(
+            "/transactions/bulk-delete/ask",
+            data=self._selection(view, rows),
+            follow_redirects=False,
+        )
+        assert asked.status_code == 200, f"Asking answered {asked.status_code}"
+        action = "/transactions/bulk-delete"
+        return DeleteQuestion(
+            text=visible_text(asked.text),
+            action=action,
+            fields=hidden_fields(asked.text, action=action),
+            cancel_url=link_href(asked.text, "Cancel"),
+        )
 
     # -- insights ---------------------------------------------------------------------------
 

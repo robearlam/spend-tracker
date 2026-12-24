@@ -216,3 +216,21 @@ Tasks: T038 (install), T039 (update with fallback, README).
 Goal: a transaction can be hidden rather than deleted: counted nowhere, still a duplicate on re-import, and reversible (increment 4, ADR-011). AT-109 to AT-128; see `factory/increments/4/plan.md`.
 
 Tasks: T040 (hidden state, exclusion everywhere, Hide in the edit drawer), T041 (Hide, Hide all and Undo on Review), T042 (Show hidden and Unhide).
+
+## E15 — Continuous reviewing
+
+Goal: Review is one list that loads as the user scrolls, and its cards can delete (increment 5, ADR-012). AT-129 to AT-139; see `factory/increments/5/plan.md`.
+
+Tasks: T043 (continuous list), T044 (Delete on the cards).
+
+## E16 — Timeframes and bulk changes
+
+Goal: the Transactions page shows any timeframe, and rows are deleted directly or changed in bulk (increment 5, ADR-013). AT-140 to AT-155.
+
+Tasks: T045 (timeframes), T046 (selection and bulk category), T047 (row delete and bulk delete).
+
+## E17 — Small fixes
+
+Goal: a favicon on every page and no stray caption on the dashboard (increment 5, ADR-005). AT-156 and AT-157.
+
+Tasks: T048.

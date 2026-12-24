@@ -143,3 +143,12 @@ States per screen are listed in `factory/design/design.md` ("State shown / other
 - **Dashboard:** `dashboard-recommendation`, `dashboard-recommendation-saving`, `dashboard-recommendations-empty`.
 - **Budgets:** `budget-input`, `budget-row`, `budget-name`, `budget-over`, `budget-left`, `budgets-summary`, `budgets-empty`, `category-budget`, `transaction-count`, `suggest-budgets`, `suggest-form`, `budget-suggestion`, `budget-suggestion-category`, `budget-suggestion-amount`, `budget-suggestions-empty`.
 - **Import preview:** `correction-notice`.
+
+## 7. Increment 5 (ADR-012, ADR-013; these override earlier sections)
+
+- **Review** has no pages: `review-more` (id `#review-more`, the only `rel="next"` on the page, test id `review-pager` and its range are gone), `data-card-key` on every card, `review-delete` and `review-delete-all` buttons, a hidden `reload-note`. Loading shows a spinner; failure shows `Couldn't load more` and **Try again**.
+- **Timeframe picker** (Transactions only): test id `timeframe-picker`, a segmented row of links Week, Month, Year, All time, Custom range that wraps or scrolls on phones, the current one marked `aria-current`. Week, Month and Year keep the `‹ label ›` control with test ids `month-picker`, `month-label`, `month-prev`, `month-next`; its arrow labels name the unit. All time shows the label only; Custom range shows From and To date inputs and a button.
+- **Rows:** `row-select`, `row-delete` (next to the pencil, at least 44 x 44 px on phones, above the card's tap area), `select-all`, `bulk-bar`, `bulk-count`, `bulk-select-matching`. The bar is a surface card above the table: count, category select, Apply (primary), Delete (secondary, danger text), Clear (ghost).
+- **Hooks in `app.js`:** `[data-bulk-form]`, `[data-select-all]`, `[data-select-row]`, `[data-bulk-bar]`.
+- **Favicon:** `static/icons/` (ADR-005 amendment) holds literal accent and white values.
+- These controls have no mockup: use the existing buttons, inputs, checkboxes and cards, in light and dark.

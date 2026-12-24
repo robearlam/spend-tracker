@@ -30,6 +30,14 @@ The PRD names Tailwind CSS with daisyUI, Chart.js and HTMX, and points to `facto
 - The asset build needs the npm registry once per lockfile change; CI and Docker cache `node_modules`.
 - Chart colours and category colours are guaranteed identical because both come from `--chart-N`.
 
+## Amendment (increment 5, favicon)
+
+Added by RUN-2026-12-24-PROJECT-ARCHREV.
+
+- Committed files in `web/static/icons/`: `favicon.svg` (the brand mark: the white `brand` symbol of `macros/icons.html` on the accent rounded square), `favicon.ico` (16 and 32 px) and `apple-touch-icon.png` (180 px). `base.html` links all three, so every templated page has them; `/static` needs no login and no account.
+- An SVG file cannot read the tokens, so it holds the light accent and white as literal values: the one exception to "colours only from tokens", with the amber badge.
+- `scripts/make_icons.py` makes the ICO and PNG from the SVG with the Playwright browser already used by the screens check (the ICO wraps PNG images, written with the standard library). It is run by hand when the mark changes, not by `build`; its outputs are committed, so Docker and the Proxmox install need no extra step. No new dependency.
+
 ## Alternatives Considered
 
 - **Tailwind Play CDN / `@tailwindcss/browser`:** runtime script, CDN, breaks the CSP. Rejected.

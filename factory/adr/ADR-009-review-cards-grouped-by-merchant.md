@@ -68,3 +68,7 @@ Added by RUN-2026-12-22-PROJECT-ARCHREV; see ADR-011 for hidden rows and the hid
 - A hidden transaction is not open. An HTMX hide answers like a reviewing save: page snapshot first, then `card_changes` keyed by the hidden rows' merchant, so a group left with one transaction becomes a single card. Without HTMX it redirects to the page.
 - The toast reads `Hidden · <description>, <amount>`; for Hide all, `Hidden · <merchant>, N transactions, <total>`. Its Undo posts the hidden ids to `/review/hide/undo` and reloads the list.
 - Integration tests that count one form in a group card are updated.
+
+## Amendment (increment 5, continuous list)
+
+Added by RUN-2026-12-24-PROJECT-ARCHREV; see ADR-012. It replaces the paged list in the browser, "`review_items` keeps its signature" (a keyword-only `after` is added), the comparison of one page's cards after a save (now every open card), and "the empty and reload states count cards left on the page". Cards gain `data-card-key` and Delete forms. Grouping, ordering and the save and undo routes stand.

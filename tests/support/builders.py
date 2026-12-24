@@ -73,6 +73,20 @@ DESIGN_NEXT: dict[str, tuple[str, list[DesignLine]]] = {
 DESIGN_UNREADABLE_LINE = "18/11/2026  17/11/2026  0000  OVERSEAS TXN FEE   amount unclear"
 
 
+CAFE = "EXAMPLE CAFE"
+# Sixty purchases of $5.50 spread over 2026, more than one page of the transactions list.
+CAFE_ROWS: list[Row] = [
+    (f"2026-{month:02d}-{day:02d}", CAFE, "5.50") for month in range(1, 11) for day in range(1, 7)
+]
+# Rows a search for the cafe in 2026 must not reach: other merchants, and a cafe visit in 2025.
+NOT_CAFE_2026_ROWS: list[Row] = [
+    ("2025-12-20", CAFE, "5.50"),
+    ("2026-03-15", "EXAMPLE HARDWARE STORE", "42.00"),
+    ("2026-07-15", "EXAMPLE FUEL NORTHTOWN", "72.10"),
+    ("2026-11-15", "EXAMPLE SUPERMARKET NORTHTOWN", "84.25"),
+]
+
+
 @dataclass(frozen=True)
 class DesignStatements:
     """The statements the design mockups show being imported, not yet imported."""
