@@ -79,10 +79,19 @@ class ReviewItem:
     def element_id(self) -> str:
         return f"review-card-{self.id}"
 
+    @property
+    def card_key(self) -> str:
+        return _card_key(merchant_key(self.merchant))
+
+
+def _card_key(key: str) -> str:
+    """One merchant's card, single or group: the browser drops a card sent twice (ADR-012)."""
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
+
 
 def _group_element_id(key: str) -> str:
     """Stable while the merchant has a group, whichever members it holds."""
-    return f"review-group-{hashlib.sha256(key.encode()).hexdigest()[:16]}"
+    return f"review-group-{_card_key(key)}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +114,10 @@ class ReviewGroup:
         return _group_element_id(self.key)
 
     @property
+    def card_key(self) -> str:
+        return _card_key(self.key)
+
+    @property
     def transaction_ids(self) -> tuple[int, ...]:
         return tuple(item.id for item in self.items)
 
@@ -113,11 +126,21 @@ Card = ReviewItem | ReviewGroup
 
 
 @dataclass(frozen=True, slots=True)
+class LoadPosition:
+    """Where a load of the list ended: the newest open member of its last card (ADR-012)."""
+
+    date: dt.date
+    transaction_id: int
+
+
+@dataclass(frozen=True, slots=True)
 class ReviewPage:
     items: tuple[Card, ...]
     pagination: Pagination  # counts cards
     total: int  # counts transactions
     categories: list[CategoryChoice]
+    page: int  # the number the card forms post back
+    next_after: LoadPosition | None  # None when no card follows
 
 
 @dataclass(frozen=True, slots=True)
@@ -301,32 +324,54 @@ def unreviewed_count(session: Session) -> int:
     return queries.unreviewed_count(session)
 
 
-def _page_keys(session: Session, page: int) -> tuple[Pagination, list[str]]:
-    """The pager over cards (``page`` is clamped) and the merchant keys on that page."""
+def _pager(session: Session, page: int) -> Pagination:
+    """The pager over cards; ``page`` is clamped."""
     count = queries.open_card_count(session)
     page_count = max(1, math.ceil(count / REVIEW_PAGE_SIZE))
-    pagination = build_pagination(page, page_count, count, REVIEW_PAGE_SIZE)
-    offset = (pagination.page - 1) * REVIEW_PAGE_SIZE
-    return pagination, queries.open_card_keys(session, REVIEW_PAGE_SIZE, offset)
+    return build_pagination(page, page_count, count, REVIEW_PAGE_SIZE)
 
 
-def review_items(session: Session, currency: str, page: int) -> ReviewPage:
-    """One page of review cards, newest first. ``page`` is clamped."""
+def _offset(pagination: Pagination) -> int:
+    return (pagination.page - 1) * REVIEW_PAGE_SIZE
+
+
+def review_items(
+    session: Session, currency: str, page: int, *, after: LoadPosition | None = None
+) -> ReviewPage:
+    """One load of review cards, newest first.
+
+    Without ``after``, the cards of page ``page`` (clamped). With it, the next cards strictly
+    below that position, and ``page`` is only the label the card forms post back."""
     money = get_currency(currency)
-    pagination, keys = _page_keys(session, page)
-    records = queries.open_members(session, keys)
+    pagination = _pager(session, page)
+    if after is None:
+        label, offset, before = pagination.page, _offset(pagination), None
+    else:
+        label, offset, before = max(page, 1), 0, (after.date, after.transaction_id)
+    # One more than a load holds, to know whether another load follows.
+    keys = queries.open_card_keys(session, REVIEW_PAGE_SIZE + 1, offset, before)
+    more = len(keys) > REVIEW_PAGE_SIZE
+    keys = keys[:REVIEW_PAGE_SIZE]
+    cards = tuple(_cards(session, money, queries.open_members(session, keys), keys))
+    next_after = None
+    if more and cards:
+        last = cards[-1]
+        newest = last.items[-1] if isinstance(last, ReviewGroup) else last
+        next_after = LoadPosition(newest.date, newest.id)
     return ReviewPage(
-        items=tuple(_cards(session, money, records, keys)),
+        items=cards,
         pagination=pagination,
         total=queries.unreviewed_count(session),
         categories=category_choices(session),
+        page=label,
+        next_after=next_after,
     )
 
 
-def _by_key(
-    records: list[queries.FlaggedTransaction],
-) -> dict[str, list[queries.FlaggedTransaction]]:
-    members: dict[str, list[queries.FlaggedTransaction]] = {}
+def _by_key[Row: (queries.FlaggedTransaction, queries.OpenRow)](
+    records: list[Row],
+) -> dict[str, list[Row]]:
+    members: dict[str, list[Row]] = {}
     for record in records:
         members.setdefault(merchant_key(record.merchant), []).append(record)
     return members
@@ -426,14 +471,14 @@ class CardSnapshot:
 
 @dataclass(frozen=True, slots=True)
 class PageSnapshot:
-    """The cards on one page of the list, by merchant key, in page order."""
+    """The cards of the list (or of one page of it), by merchant key, in list order."""
 
     cards: dict[str, CardSnapshot]
 
 
 @dataclass(frozen=True, slots=True)
 class CardChanges:
-    """What a save did to the cards of the page it was made on."""
+    """What a save did to the cards of the snapshot."""
 
     saved: Card | None  # what the saved merchant now has open
     removed: tuple[str, ...]  # element ids of other cards that are gone
@@ -441,17 +486,25 @@ class CardChanges:
     categories: list[CategoryChoice]
 
 
-def _card_snapshot(key: str, records: list[queries.FlaggedTransaction]) -> CardSnapshot:
+def _card_snapshot(key: str, records: list[queries.OpenRow]) -> CardSnapshot:
     members = tuple((record.id, record.category_id) for record in records)
     single = len(records) == 1
     element_id = f"review-card-{records[0].id}" if single else _group_element_id(key)
     return CardSnapshot(element_id, members)
 
 
-def page_snapshot(session: Session, page: int) -> PageSnapshot:
-    """The cards on ``page`` (clamped like ``review_items``) and what each one holds."""
-    _, keys = _page_keys(session, page)
-    members = _by_key(queries.open_members(session, keys))
+def page_snapshot(session: Session, page: int | None = None) -> PageSnapshot:
+    """Every open card and what each one holds, or only those on ``page`` (clamped like
+    ``review_items``)."""
+    if page is None:
+        members = _by_key(queries.open_rows(session))
+        keys = sorted(
+            members, key=lambda key: (members[key][-1].date, members[key][-1].id), reverse=True
+        )
+    else:
+        offset = _offset(_pager(session, page))
+        keys = queries.open_card_keys(session, REVIEW_PAGE_SIZE, offset)
+        members = _by_key(queries.open_rows(session, keys))
     return PageSnapshot({key: _card_snapshot(key, members[key]) for key in keys if key in members})
 
 
@@ -461,8 +514,8 @@ def card_changes(
     """Compare the snapshot's cards with the database now. The saved merchant's card is returned
     as ``saved``, never as removed or changed. Reads only."""
     others = [key for key in snapshot.cards if key != saved_key]
-    records = queries.open_members(session, [saved_key, *others])
-    members = _by_key(records)
+    # Light rows of every open card: the list on screen can hold several loads.
+    members = _by_key(queries.open_rows(session))
     removed = tuple(snapshot.cards[key].element_id for key in others if key not in members)
     changed = [
         key
@@ -470,11 +523,10 @@ def card_changes(
         if key in members and _card_snapshot(key, members[key]) != snapshot.cards[key]
     ]
     wanted = [saved_key, *changed]
-    shown = [record for key in wanted for record in members.get(key, [])]
-    shown.sort(key=lambda record: (record.date, record.id))
+    records = queries.open_members(session, wanted)
     cards = {
         merchant_key(card.merchant): card
-        for card in _cards(session, get_currency(currency), shown, wanted)
+        for card in _cards(session, get_currency(currency), records, wanted)
     }
     return CardChanges(
         saved=cards.get(saved_key),

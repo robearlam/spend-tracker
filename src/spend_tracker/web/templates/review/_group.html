@@ -16,7 +16,7 @@
 {% set remember = typed.remember if typed else true %}
 {% set error = typed.error if typed else "" %}
 {% set keep_label = "Keep current categories" if item.category_id is none else "" %}
-<article id="{{ item.element_id }}" data-testid="review-group"{% if oob is defined and oob %} hx-swap-oob="{{ oob }}"{% endif %} class="flex flex-col gap-3 rounded-lg border border-ui-border bg-ui-surface px-6 py-5 shadow-sm focus-within:border-ui-accent max-md:px-4 max-md:py-4">
+<article id="{{ item.element_id }}" data-testid="review-group" data-card-key="{{ item.card_key }}"{% if oob is defined and oob %} hx-swap-oob="{{ oob }}"{% endif %} class="flex flex-col gap-3 rounded-lg border border-ui-border bg-ui-surface px-6 py-5 shadow-sm focus-within:border-ui-accent max-md:px-4 max-md:py-4">
   <div class="flex items-start justify-between gap-4">
     <div class="min-w-0">
       <div data-testid="merchant" class="break-words font-mono text-base font-semibold">{{ item.merchant }}</div>

@@ -271,8 +271,11 @@ def open_card_count(session: Session) -> int:
     return session.scalar(select(func.count(func.distinct(key))).where(*_is_open())) or 0
 
 
-def open_card_keys(session: Session, limit: int, offset: int) -> list[str]:
-    """One page of merchant keys, ordered by each merchant's newest open ``(date, id)``."""
+def open_card_keys(
+    session: Session, limit: int, offset: int, before: tuple[dt.date, int] | None = None
+) -> list[str]:
+    """One page of merchant keys, ordered by each merchant's newest open ``(date, id)``. With
+    ``before``, only the merchants whose newest open ``(date, id)`` is strictly below it."""
     key = func.st_key(Transaction.merchant)
     ranked = (
         select(
@@ -286,15 +289,40 @@ def open_card_keys(session: Session, limit: int, offset: int) -> list[str]:
         .where(*_is_open())
         .subquery()
     )
+    newest = select(ranked.c.key).where(ranked.c.position == 1)
+    if before is not None:
+        day, transaction_id = before
+        newest = newest.where(
+            (ranked.c.date < day) | ((ranked.c.date == day) & (ranked.c.id < transaction_id))
+        )
     return list(
         session.scalars(
-            select(ranked.c.key)
-            .where(ranked.c.position == 1)
-            .order_by(ranked.c.date.desc(), ranked.c.id.desc())
-            .limit(limit)
-            .offset(offset)
+            newest.order_by(ranked.c.date.desc(), ranked.c.id.desc()).limit(limit).offset(offset)
         )
     )
+
+
+@dataclass(frozen=True, slots=True)
+class OpenRow:
+    """What comparing cards needs of one open transaction."""
+
+    id: int
+    merchant: str
+    category_id: int
+    date: dt.date
+
+
+def open_rows(session: Session, keys: list[str] | None = None) -> list[OpenRow]:
+    """Every open transaction (of these merchant keys, when given), oldest first by
+    ``(date, id)``."""
+    statement = (
+        select(Transaction.id, Transaction.merchant, Transaction.category_id, Transaction.date)
+        .where(*_is_open())
+        .order_by(Transaction.date, Transaction.id)
+    )
+    if keys is not None:
+        statement = statement.where(func.st_key(Transaction.merchant).in_(keys))
+    return [OpenRow(*row) for row in session.execute(statement)]
 
 
 def open_members(session: Session, keys: list[str]) -> list[FlaggedTransaction]:

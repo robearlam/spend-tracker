@@ -6,6 +6,7 @@ visible-only read of ``transaction`` is added to ``_snapshot``.
 """
 
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -190,6 +191,9 @@ def _snapshot(session: Session) -> dict[str, Any]:
     for month in MONTHS:
         found[f"suggest {month}"] = budgets.suggest_budgets(session, month)
     found["review"] = review.review_items(session, "AUD", 1)
+    position = review.LoadPosition(date(2026, 11, 22), 10**9)
+    found["review after"] = review.review_items(session, "AUD", 2, after=position)
+    found["review snapshot"] = review.page_snapshot(session)
     found["unreviewed"] = review.unreviewed_count(session)
     found["settings"] = settings.get_settings(session)
     for batch_id in session.scalars(select(ImportBatch.id).order_by(ImportBatch.id)):

@@ -1,0 +1,29 @@
+{#- One load of the Review list (ADR-012): the cards and, when more follow, #review-more with the
+    link to them. The page includes it inside the cards' section; a next load over HTMX gets it alone
+    and it takes #review-more's place. `listing`, `next_url`, `currency` and `date_format` come from
+    the route. Without JavaScript the link opens the next cards as a page. app.js fires `near-end`
+    as the link comes near and shows the failure state. -#}
+{% set categories = listing.categories %}
+{% set page_number = listing.page %}
+{% for item in listing.items %}
+{% set card_form = card_forms.get(item.element_id) if card_forms is defined else none %}
+{% include "review/_group.html" if item.grouped else "review/_card.html" %}
+{% endfor %}
+{% if next_url %}
+{% set step = "btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-9 md:min-h-9" %}
+<div id="review-more" data-testid="review-more" class="flex flex-col items-center gap-3">
+  <a href="{{ next_url }}" rel="next" data-load-link class="{{ step }}"
+     hx-get="{{ next_url }}" hx-trigger="near-end, click" hx-target="#review-more" hx-swap="outerHTML"
+     hx-indicator="#review-more-spinner" hx-request='{"timeout": 30000}'>Load more payments</a>
+  <span id="review-more-spinner" role="status" class="hidden items-center gap-2 text-sm text-ui-muted [&.htmx-request]:flex">
+    <span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
+    Loading more payments…
+  </span>
+  <div data-load-error hidden role="alert" class="flex flex-col items-center gap-2">
+    <p class="text-sm font-semibold text-ui-danger">Couldn't load more</p>
+    <button type="button" class="{{ step }}"
+            hx-get="{{ next_url }}" hx-target="#review-more" hx-swap="outerHTML" hx-disabled-elt="this"
+            hx-indicator="#review-more-spinner" hx-request='{"timeout": 30000}'>Try again</button>
+  </div>
+</div>
+{% endif %}

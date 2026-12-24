@@ -5,6 +5,11 @@ All notable changes to Spend Tracker are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Review is one list that loads 50 more cards as you near the end, in place of numbered pages.
+  Reviewing or hiding cards first never skips or repeats one.
+
 ### Added
 
 - A favicon on every page, and a home-screen icon for phones.

@@ -16,7 +16,6 @@ from tests.support.html import (
     elements_with_testids,
     form_by_action,
     form_value,
-    link_href,
     select_options,
     visible_text,
 )
@@ -501,9 +500,7 @@ def test_the_last_group_swaps_in_the_empty_state(started: Site, builders: Builde
     assert json.loads(response.headers["HX-Trigger"]) == {"review-changed": {"count": 0}}
 
 
-def test_the_last_group_of_a_page_points_at_the_other_pages(
-    started: Site, builders: Builders
-) -> None:
+def test_the_last_group_of_a_load_leaves_the_list_alone(started: Site, builders: Builders) -> None:
     letters = "ABCDEFGHIJKLMNOPQRSTUVWXY"
     newer: list[Row] = [
         ("2026-11-20", f"EXAMPLE SHOP {first}{second}", "9.00")
@@ -516,5 +513,6 @@ def test_the_last_group_of_a_page_points_at_the_other_pages(
 
     response = _post(started, GROUP, {"transaction_ids": ids, "reviewed": "1", "page": "2"})
 
-    assert link_href(response.text, "Reload") == "/review?page=2"
+    assert 'id="review-list"' not in response.text
+    assert "Reload the page" not in response.text
     assert json.loads(response.headers["HX-Trigger"]) == {"review-changed": {"count": 50}}

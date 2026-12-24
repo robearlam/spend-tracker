@@ -551,6 +551,109 @@ def test_deleting_removes_kept_flags(db_session: Session, batch: int, whole_impo
     assert list(db_session.scalars(select(Flag.code))) == []
 
 
+# -- the load position (ADR-012) -----------------------------------------------------------------
+
+
+def _after(session: Session, position: review.LoadPosition, page: int = 2) -> review.ReviewPage:
+    return review.review_items(session, "AUD", page, after=position)
+
+
+def _fill(session: Session, batch: int, count: int, day: int) -> list[Transaction]:
+    return [_add(session, batch, f"SHOP {index}", day) for index in range(count)]
+
+
+def test_a_load_that_holds_everything_has_no_next_position(db_session: Session, batch: int) -> None:
+    _fill(db_session, batch, REVIEW_PAGE_SIZE, 20)
+
+    assert review.review_items(db_session, "AUD", 1).next_after is None
+
+
+def test_the_next_position_is_the_newest_member_of_the_last_card(
+    db_session: Session, batch: int
+) -> None:
+    _fill(db_session, batch, REVIEW_PAGE_SIZE - 1, 20)
+    _add(db_session, batch, "ALPHA", 8)
+    newest = _add(db_session, batch, "ALPHA", 9)
+    _add(db_session, batch, "BRAVO", 1)
+
+    position = review.review_items(db_session, "AUD", 1).next_after
+
+    assert position == review.LoadPosition(date(2026, 11, 9), newest.id)
+
+
+def test_after_returns_the_cards_strictly_below_and_breaks_a_date_tie_by_id(
+    db_session: Session, batch: int
+) -> None:
+    lower = _add(db_session, batch, "ALPHA", 5)
+    at = _add(db_session, batch, "BRAVO", 5)
+    _add(db_session, batch, "CHARLIE", 5)
+    older = _add(db_session, batch, "DELTA", 4)
+
+    listing = _after(db_session, review.LoadPosition(date(2026, 11, 5), at.id), page=7)
+
+    assert [card.element_id for card in listing.items] == [
+        f"review-card-{lower.id}",
+        f"review-card-{older.id}",
+    ]
+    assert listing.page == 7  # a label, not clamped
+    assert review.review_items(db_session, "AUD", 7).page == 1
+
+
+def test_reviewing_cards_above_the_position_skips_nothing(db_session: Session, batch: int) -> None:
+    rows = _fill(db_session, batch, REVIEW_PAGE_SIZE, 20)
+    left = _add(db_session, batch, "ZULU", 1)
+    position = review.review_items(db_session, "AUD", 1).next_after
+    assert position is not None
+
+    for row in rows[:3]:
+        row.reviewed = True
+    db_session.commit()
+
+    assert [card.element_id for card in _after(db_session, position).items] == [
+        f"review-card-{left.id}"
+    ]
+
+
+def test_a_group_losing_its_newest_member_comes_back_below_with_the_same_key(
+    db_session: Session, batch: int
+) -> None:
+    _fill(db_session, batch, REVIEW_PAGE_SIZE - 1, 20)
+    _add(db_session, batch, "ALPHA", 2)
+    newest = _add(db_session, batch, "ALPHA", 10)
+    _add(db_session, batch, "BRAVO", 5)
+    first = review.review_items(db_session, "AUD", 1)
+    assert first.next_after is not None
+    key = first.items[-1].card_key
+
+    newest.reviewed = True
+    db_session.commit()
+
+    again = _after(db_session, first.next_after).items
+    assert [card.merchant for card in again] == ["BRAVO", "ALPHA"]
+    assert again[-1].card_key == key
+
+
+def test_the_whole_list_snapshot_reports_changes_beyond_the_first_load(
+    db_session: Session, batch: int
+) -> None:
+    _fill(db_session, batch, REVIEW_PAGE_SIZE, 20)
+    gone = _add(db_session, batch, "YANKEE", 2)
+    first_of_pair = _add(db_session, batch, "ZULU", 1)
+    second_of_pair = _add(db_session, batch, "ZULU", 1)
+    snapshot = review.page_snapshot(db_session)
+    assert len(snapshot.cards) == REVIEW_PAGE_SIZE + 2
+    old_id = snapshot.cards["ZULU"].element_id
+
+    gone.reviewed = True
+    second_of_pair.reviewed = True
+    db_session.commit()
+    changes = review.card_changes(db_session, "AUD", snapshot, "SHOP 0")
+
+    assert changes.removed == (f"review-card-{gone.id}",)
+    [(was, card)] = changes.changed
+    assert (was, card.element_id) == (old_id, f"review-card-{first_of_pair.id}")
+
+
 # -- card changes --------------------------------------------------------------------------------
 
 

@@ -27,7 +27,6 @@ def _merchants(cards: list[ReviewCardView]) -> list[str]:
     return [card.merchant for card in cards]
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f05_the_first_50_cards_are_shown_with_a_link_to_the_rest(
     site: Site, builders: Builders
 ) -> None:
@@ -53,7 +52,6 @@ def test_f05_the_first_50_cards_are_shown_with_a_link_to_the_rest(
     assert _merchants(site.review_load("/review?page=2").cards) == [STALL]
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f05_reviewing_before_scrolling_never_skips_or_repeats_a_card(
     site: Site, builders: Builders
 ) -> None:
@@ -75,7 +73,6 @@ def test_f05_reviewing_before_scrolling_never_skips_or_repeats_a_card(
 
 
 @pytest.mark.browser
-@pytest.mark.skip(reason=PENDING)
 def test_f05_scrolling_to_the_end_adds_the_next_cards_in_place(
     page: Page, live_site: Site, tmp_path: Path
 ) -> None:
@@ -103,7 +100,6 @@ def test_f05_scrolling_to_the_end_adds_the_next_cards_in_place(
 
 
 @pytest.mark.browser
-@pytest.mark.skip(reason=PENDING)
 def test_f05_a_failed_load_offers_try_again(page: Page, live_site: Site, tmp_path: Path) -> None:
     """PRD 005: if loading fails, the list says `Couldn't load more` with a **Try again**
     button."""

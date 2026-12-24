@@ -1,6 +1,8 @@
 """The Review page: flagged payments that have not been reviewed yet, and what a card can do."""
 
 import json
+import re
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Form, HTTPException, Query, Request
@@ -15,6 +17,8 @@ from spend_tracker.web.templating import templates
 router = APIRouter()
 
 REVIEW_PATH = "/review"
+MORE_TARGET = "review-more"  # the element a next load replaces
+_AFTER = re.compile(r"(\d{4}-\d{2}-\d{2})\.(\d{1,18})", re.ASCII)
 
 
 def _number(text: str | None) -> int:
@@ -41,30 +45,54 @@ def _id_or_none(text: str | None) -> int | None:
         return None
 
 
+def _position(text: str | None) -> review.LoadPosition | None:
+    """``after`` as ``YYYY-MM-DD.id``; anything else means "no position"."""
+    match = _AFTER.fullmatch(text or "")
+    if match is None:
+        return None
+    try:
+        day = date.fromisoformat(match[1])
+    except ValueError:
+        return None
+    return review.LoadPosition(day, int(match[2]))
+
+
+def _next_url(listing: review.ReviewPage) -> str | None:
+    """Where the next load is, or None at the end of the list."""
+    position = listing.next_after
+    if position is None:
+        return None
+    after = f"{position.date.isoformat()}.{position.transaction_id}"
+    return f"{REVIEW_PATH}?page={listing.page + 1}&after={after}"
+
+
+def _list_context(
+    listing: review.ReviewPage, settings: imports.DisplaySettings
+) -> dict[str, object]:
+    return {
+        "active": "review",
+        "listing": listing,
+        "next_url": _next_url(listing),
+        "currency": settings.currency,
+        "date_format": settings.date_format,
+    }
+
+
 @router.get(REVIEW_PATH, response_class=HTMLResponse)
 def review_page(
-    request: Request, session: SessionDep, page: Annotated[str | None, Query()] = None
+    request: Request,
+    session: SessionDep,
+    page: Annotated[str | None, Query()] = None,
+    after: Annotated[str | None, Query()] = None,
 ) -> HTMLResponse:
     settings = imports.display_settings(session)
-    listing = review.review_items(session, settings.currency, _number(page))
+    listing = review.review_items(session, settings.currency, _number(page), after=_position(after))
+    next_load = _is_htmx(request) and request.headers.get("hx-target") == MORE_TARGET
     return templates.TemplateResponse(
         request,
-        "review/index.html",
-        {
-            "active": "review",
-            "listing": listing,
-            "page_url": _page_url,
-            "currency": settings.currency,
-            "date_format": settings.date_format,
-        },
+        "review/_more.html" if next_load else "review/index.html",
+        _list_context(listing, settings),
     )
-
-
-def _list_state(left_on_page: int, remaining: int) -> str:
-    """What the list needs once cards have left: nothing, the empty state, or a pointer onward."""
-    if left_on_page > 0:
-        return ""
-    return "empty" if remaining == 0 else "reload"
 
 
 def _ids(text: str) -> list[int]:
@@ -113,7 +141,7 @@ def review_group_save(
     ids = _ids(transaction_ids)
     note = (note or "") if note_included is not None else note  # as for a single card
     chosen = _id_or_none(category_id)
-    snapshot = review.page_snapshot(session, page_number)
+    snapshot = review.page_snapshot(session)
     try:
         result = review.update_group(
             session,
@@ -174,7 +202,7 @@ def review_hide(
     # Declared before the single card's routes, like the group routes.
     settings = imports.display_settings(session)
     page_number = _number(page)
-    snapshot = review.page_snapshot(session, page_number)  # before the rows leave
+    snapshot = review.page_snapshot(session)  # before the rows leave
     try:
         result = hidden.hide_rows(session, _ids(transaction_ids))
     except TransactionNotFoundError as error:
@@ -224,7 +252,7 @@ def review_save(
     # (``note_included``): then an empty note means "clear it", and no field at all "keep it".
     note = (note or "") if note_included is not None else note
     chosen = _id_or_none(category_id)
-    snapshot = review.page_snapshot(session, page_number)
+    snapshot = review.page_snapshot(session)
     try:
         result = review.update_card(
             session,
@@ -273,10 +301,8 @@ def _render_reviewed(
     toast_template: str,
     toast: dict[str, object],
 ) -> HTMLResponse:
-    """The HTMX answer to a reviewing save: the toast and every card of the page that changed."""
+    """The HTMX answer to a reviewing save: the toast and every card that changed."""
     changes = review.card_changes(session, settings.currency, snapshot, key)
-    others = len(snapshot.cards) - (1 if key in snapshot.cards else 0)
-    left_on_page = others - len(changes.removed) + (1 if changes.saved else 0)
     response = templates.TemplateResponse(
         request,
         "review/_reviewed.html",
@@ -290,8 +316,7 @@ def _render_reviewed(
             "currency": settings.currency,
             "date_format": settings.date_format,
             "page_number": page_number,
-            "reload_url": _page_url(page_number),
-            "list_state": _list_state(left_on_page, remaining),
+            "all_done": remaining == 0,
         },
     )
     response.headers["HX-Trigger"] = json.dumps({"review-changed": {"count": remaining}})
@@ -327,14 +352,8 @@ def _render_card(
     return templates.TemplateResponse(
         request,
         "review/index.html",
-        {
-            "active": "review",
-            "listing": listing,
-            "page_url": _page_url,
-            "currency": settings.currency,
-            "date_format": settings.date_format,
-            "card_forms": {card.item.element_id: typed} if typed is not None else {},
-        },
+        _list_context(listing, settings)
+        | {"card_forms": {card.item.element_id: typed} if typed is not None else {}},
         status_code=status_code,
     )
 
