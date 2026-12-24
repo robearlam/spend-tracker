@@ -2,9 +2,9 @@
     (swapped as outerHTML): `saved`, what its merchant still has open, or nothing, so the card is
     removed. Everything else is out of band: the toast (`toast_template`), the other cards the save
     resolved (`removed_ids`, deleted) or changed (`changed`, pairs of old element id and card,
-    re-rendered over the old element), and, when no card is left on the page, the list's empty state
-    or a pointer to the page (`reload_url`) with the pager blanked. `list_state` is "empty" (nothing
-    left anywhere), "reload" (more on other pages) or "" (cards remain). -#}
+    re-rendered over the old element), and, when nothing is left to review (`all_done`), the list's
+    empty state. The server does not know which cards are on screen: app.js drops the swaps of
+    those that are not. -#}
 {% include toast_template %}
 {% if saved %}
 {% set item = saved %}
@@ -18,14 +18,8 @@
 {% set oob = "true" if item.element_id == old_id else "outerHTML:#" ~ old_id %}
 {% include "review/_group.html" if item.grouped else "review/_card.html" %}
 {% endfor %}
-{% if list_state == "empty" %}
+{% if all_done %}
 <div id="review-list" hx-swap-oob="true" class="flex flex-col gap-4">
   {% include "review/_empty.html" %}
 </div>
-<div id="review-pager" data-testid="review-pager" hx-swap-oob="true"></div>
-{% elif list_state == "reload" %}
-<div id="review-list" hx-swap-oob="true" class="flex flex-col gap-4">
-  <p data-testid="reload-note" class="rounded-lg border border-ui-border bg-ui-surface px-6 py-5 text-ui-muted shadow-sm">Reload the page for the next payments. <a href="{{ reload_url }}" hx-boost="false" class="font-semibold text-ui-accent-text underline">Reload</a></p>
-</div>
-<div id="review-pager" data-testid="review-pager" hx-swap-oob="true"></div>
 {% endif %}

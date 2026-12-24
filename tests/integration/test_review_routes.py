@@ -36,6 +36,8 @@ CATEGORISED = ("2026-11-02", f"{GROCER_KEYWORD} 1234 SYDNEY", "15.10")
 
 # Letter suffixes that keep merchants apart (a number would be cut off, merging them into one card).
 SUFFIXES = [f"{first}{letter}" for first in "QZ" for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"]
+# Enough for three loads: 101 distinct suffixes.
+MANY = [f"{first}{letter}" for first in "JQXZ" for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"][:101]
 
 
 @pytest.fixture
@@ -176,22 +178,159 @@ def test_deleting_one_transaction_removes_its_card(started: Site, builders: Buil
     assert started.review_count() == 2
 
 
-def test_the_list_pages_at_fifty_with_prev_and_next_links(
+def test_the_list_loads_fifty_and_links_to_the_cards_below_the_last(
     started: Site, builders: Builders
 ) -> None:
     builders.import_rows(_fifty_one())
 
     first = started.client.get("/review")
-    assert len(elements_with_testid(first.text, "review-card")) == 50
+    cards = elements_with_testid(first.text, "review-card")
+    assert len(cards) == 50
     assert rel_href(first.text, "prev") is None
     next_url = rel_href(first.text, "next")
-    assert next_url == "/review?page=2"
+    last_day = cards[-1].times[0][0]
+    assert next_url == f"/review?page=2&after={last_day}.{cards[-1].attrs['data-id']}"
 
     second = started.client.get(next_url)
     assert len(elements_with_testid(second.text, "review-card")) == 1
-    assert rel_href(second.text, "prev") == "/review"
     assert rel_href(second.text, "next") is None
     assert len(started.review_items()) == 51
+
+
+def _next_load(site: Site, url: str) -> Response:
+    """A next load as htmx asks for it."""
+    response: Response = site.client.get(
+        url, headers={**HTMX, "HX-Target": "review-more"}, follow_redirects=False
+    )
+    return response
+
+
+def test_a_next_load_over_htmx_is_only_the_cards_and_the_link_onward(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows(
+        [(f"2026-11-{1 + i % 28:02d}", f"UNKNOWN SHOP {s}", "5.00") for i, s in enumerate(MANY)]
+    )
+    first_url = rel_href(started.client.get("/review").text, "next")
+    assert first_url is not None
+
+    middle = _next_load(started, first_url)
+    second_url = rel_href(middle.text, "next")
+    assert second_url is not None
+    last = _next_load(started, second_url)
+
+    assert "<html" not in middle.text
+    assert "<section" not in middle.text
+    assert len(elements_with_testid(middle.text, "review-card")) == 50
+    assert second_url.startswith("/review?page=3&after=")
+    assert len(elements_with_testid(last.text, "review-card")) == 1
+    assert elements_with_testid(last.text, "review-more") == []
+    assert form_value(middle.text, "page") == "2"
+
+
+def test_a_next_load_when_logged_out_redirects_the_whole_page(site: Site) -> None:
+    site.create_account()
+
+    response = _next_load(site, "/review?page=2&after=2026-11-01.5")
+
+    assert response.headers["HX-Redirect"] == "/login"
+
+
+@pytest.mark.parametrize(
+    "after",
+    ["abc", "2026-13-01.5", "2026-11-01", "2026-11-01.", "2026-11-01." + "9" * 19],
+)
+def test_an_unusable_position_is_ignored(started: Site, builders: Builders, after: str) -> None:
+    builders.import_rows(_fifty_one())
+
+    response = started.client.get(f"/review?page=2&after={after}")
+
+    assert response.status_code == 200
+    assert len(elements_with_testid(response.text, "review-card")) == 1
+
+
+def test_the_link_is_the_last_thing_in_the_list_and_every_card_has_a_key(
+    started: Site, builders: Builders
+) -> None:
+    pair = [  # newer than every shop, so its group is the first card
+        ("2026-11-29", "ACME WIDGETS PTY", "45.00"),
+        ("2026-11-29", "ACME WIDGETS PTY", "12.50"),
+    ]
+    builders.import_rows([*pair, *_fifty_one()])
+
+    html = started.client.get("/review").text
+
+    section = html.split('aria-label="Payments to review">')[1].split("</section>")[0]
+    assert section[section.rindex("</article>") :].count(' id="review-more"') == 1
+    assert section.rstrip().endswith("</div>\n</div>")
+    assert html.count('rel="next"') == 1
+    keys = re.findall(r'data-card-key="([0-9a-f]{16})"', html)
+    assert len(keys) == len(set(keys)) == 50
+    assert f'id="review-group-{keys[0]}"' in html
+    assert "review-pager" not in html
+    assert elements_with_testid(html, "range") == []
+    assert "style=" not in html
+    assert html.count("<script") == html.count("<script src=")
+
+
+def test_an_address_with_nothing_below_it_offers_a_reload(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows(UNKNOWN)
+
+    empty = started.client.get("/review?page=2&after=2000-01-01.1").text
+
+    [note] = elements_with_testid(empty, "reload-note")
+    assert "hidden" not in note.attrs
+    assert link_href(empty, "Reload") == "/review"
+    assert "All caught up" not in visible_text(empty)
+    [hidden_note] = elements_with_testid(started.client.get("/review").text, "reload-note")
+    assert "hidden" in hidden_note.attrs
+
+
+def test_a_group_that_loses_its_newest_member_is_sent_again_with_the_same_key(
+    started: Site, builders: Builders
+) -> None:
+    newer = [("2026-11-28", f"UNKNOWN SHOP {suffix}", "5.00") for suffix in SUFFIXES[:49]]
+    pair = [
+        ("2026-11-20", "ACME WIDGETS PTY", "45.00"),
+        ("2026-11-02", "ACME WIDGETS PTY", "12.50"),
+    ]
+    builders.import_rows([*newer, *pair, ("2026-11-10", "BOLT AND NUT CO", "8.20")])
+    first = started.client.get("/review").text
+    [group] = elements_with_testid(first, "review-group")
+    next_url = rel_href(first, "next")
+    assert next_url is not None
+    newest = next(i for i in started.review_items() if i.amount == "$45.00")
+
+    _post(started, f"/review/{newest.id}", {"reviewed": "1"}, htmx=True)
+    second = _next_load(started, next_url).text
+
+    again = elements_with_testid(second, "review-card")
+    assert [card.child_text("description") for card in again] == [
+        "BOLT AND NUT CO",
+        "ACME WIDGETS PTY",
+    ]
+    assert again[1].attrs["data-card-key"] == group.attrs["data-card-key"]
+
+
+def test_a_keyword_rule_answers_for_the_cards_of_every_load(
+    started: Site, builders: Builders
+) -> None:
+    builders.import_rows(
+        [
+            *[("2026-11-20", f"ACME WIDGETS {suffix}", "5.00") for suffix in SUFFIXES[:50]],
+            ("2026-10-02", "ACME WIDGETS DEPOT", "45.00"),
+            ("2026-10-01", "BOLT AND NUT CO", "8.20"),
+        ]
+    )
+    first = started.review_items()[0]
+
+    response = _teach(started, first, rule_keyword="ACME")
+
+    assert response.text.count('hx-swap-oob="delete"') == 50  # 49 on the first load, 1 beyond
+    assert json.loads(response.headers["HX-Trigger"]) == {"review-changed": {"count": 1}}
+    assert 'id="review-list"' not in response.text
 
 
 def test_a_bad_page_number_shows_the_first_page(started: Site, builders: Builders) -> None:
@@ -383,16 +522,15 @@ def test_the_last_card_swaps_in_the_empty_state(started: Site, builders: Builder
     assert json.loads(response.headers["HX-Trigger"]) == {"review-changed": {"count": 0}}
 
 
-def test_the_last_card_of_a_page_points_at_the_other_pages(
-    started: Site, builders: Builders
-) -> None:
+def test_the_last_card_of_a_load_leaves_the_list_alone(started: Site, builders: Builders) -> None:
     builders.import_rows(_fifty_one())
     last = started.client.get("/review?page=2").text
     target_id = elements_with_testid(last, "review-card")[0].attrs["data-id"]
 
     response = _post(started, f"/review/{target_id}", {"reviewed": "1", "page": "2"}, htmx=True)
 
-    assert "Reload the page for the next payments." in visible_text(response.text)
+    assert 'id="review-list"' not in response.text
+    assert "Reload the page" not in response.text
     assert json.loads(response.headers["HX-Trigger"]) == {"review-changed": {"count": 50}}
 
 
@@ -675,9 +813,7 @@ def test_a_sibling_with_another_flag_is_re_rendered_with_its_new_category(
     assert started.review_count() == 2
 
 
-def test_the_twin_going_too_empties_the_list_and_the_pager(
-    started: Site, builders: Builders
-) -> None:
+def test_the_twin_going_too_empties_the_list(started: Site, builders: Builders) -> None:
     builders.import_rows(TWINS[:2])
     saved, _ = started.review_items()
 
@@ -685,8 +821,6 @@ def test_the_twin_going_too_empties_the_list_and_the_pager(
 
     assert 'id="review-list" hx-swap-oob="true"' in response.text
     assert "All caught up" in visible_text(response.text)
-    assert 'id="review-pager"' in response.text
-    assert 'data-testid="review-pager" hx-swap-oob="true"></div>' in response.text
 
 
 def _fifty_one() -> list[tuple[str, str, str]]:
@@ -696,23 +830,10 @@ def _fifty_one() -> list[tuple[str, str, str]]:
     ]
 
 
-def test_the_reload_note_on_page_two_points_at_page_two_and_blanks_the_pager(
+def test_clearing_every_card_of_a_load_answers_only_with_the_deletes(
     started: Site, builders: Builders
 ) -> None:
-    builders.import_rows(_fifty_one())
-    last = started.client.get("/review?page=2").text
-    target_id = elements_with_testid(last, "review-card")[0].attrs["data-id"]
-
-    response = _post(started, f"/review/{target_id}", {"reviewed": "1", "page": "2"}, htmx=True)
-
-    assert link_href(response.text, "Reload") == "/review?page=2"
-    assert 'id="review-pager" data-testid="review-pager" hx-swap-oob="true"></div>' in (
-        response.text
-    )
-
-
-def test_the_reload_note_on_page_one_points_at_page_one(started: Site, builders: Builders) -> None:
-    # Fifty cards one keyword rule covers fill page 1; one older card is left for page 2.
+    # Fifty cards one keyword rule covers fill the first load; one older card follows.
     rows = [
         (f"2026-11-{1 + index % 28:02d}", f"ACME WIDGETS {suffix}", "5.00")
         for index, suffix in enumerate(SUFFIXES[:50])
@@ -723,24 +844,20 @@ def test_the_reload_note_on_page_one_points_at_page_one(started: Site, builders:
 
     response = _teach(started, first, page="1", rule_keyword="ACME")
 
-    assert link_href(response.text, "Reload") == "/review"
     assert response.text.count('hx-swap-oob="delete"') == 49
-    assert 'id="review-pager" data-testid="review-pager" hx-swap-oob="true"></div>' in (
-        response.text
-    )
+    assert 'id="review-list"' not in response.text
+    assert json.loads(response.headers["HX-Trigger"]) == {"review-changed": {"count": 1}}
     assert started.review_count() == 1
 
 
-def test_a_normal_get_still_shows_the_pager_and_a_plain_post_still_redirects(
+def test_a_normal_get_still_links_onward_and_a_plain_post_still_redirects(
     started: Site, builders: Builders
 ) -> None:
     builders.import_rows(_fifty_one())
 
     html = started.client.get("/review").text
 
-    [pager] = elements_with_testid(html, "review-pager")
-    assert "Next" in pager.text
-    assert elements_with_testid(html, "range")
+    assert len(elements_with_testid(html, "review-more")) == 1
     target = _card(started, f"UNKNOWN SHOP {SUFFIXES[0]}")
     plain = _post(started, f"/review/{target.id}", {"reviewed": "1"})
     assert (plain.status_code, plain.headers["location"]) == (303, "/review")

@@ -635,6 +635,105 @@ document.body.addEventListener("review-changed", (event) => {
   });
 });
 
+// Review: one list that loads more cards as the end comes near (ADR-012). All of it does nothing
+// without [data-review].
+//   #review-more        the next load        [data-load-link]    its "next" link (and near-end)
+//   [data-load-error]   "Couldn't load more" with Try again, shown when a load fails
+//   [data-card-key]     one merchant's card  [data-reload-note]  "Reload the page for the next..."
+const reviewRoot = document.querySelector("[data-review]");
+if (reviewRoot) {
+  // Each link asks once, when it first comes within 600 px below the screen: htmx has no such
+  // margin of its own. A failed load is retried only by the Try again button.
+  const watched = new WeakSet();
+  const nearEnd = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          nearEnd.unobserve(entry.target);
+          window.htmx.trigger(entry.target, "near-end");
+        }
+      });
+    },
+    { rootMargin: "0px 0px 600px 0px" },
+  );
+  document.addEventListener("htmx:load", () => {
+    reviewRoot.querySelectorAll("#review-more [data-load-link]").forEach((link) => {
+      if (!watched.has(link)) {
+        watched.add(link);
+        nearEnd.observe(link);
+      }
+    });
+  });
+
+  const showLoadError = (event, failed) => {
+    const source = event.detail?.elt;
+    const more = source instanceof Element ? source.closest("#review-more") : null;
+    const error = more?.querySelector("[data-load-error]");
+    const link = more?.querySelector("[data-load-link]");
+    if (error instanceof HTMLElement && link instanceof HTMLElement) {
+      error.hidden = !failed;
+      // The failure takes the link's place; while Try again loads, only the spinner shows.
+      if (failed) {
+        link.hidden = true;
+      }
+    }
+  };
+  ["htmx:sendError", "htmx:responseError", "htmx:timeout"].forEach((name) => {
+    document.addEventListener(name, (event) => showLoadError(event, true));
+  });
+  document.addEventListener("htmx:beforeRequest", (event) => showLoadError(event, false));
+
+  // After any change to the list: drop a card sent a second time (the one already on screen, with
+  // what was typed, stays) and show the reload note only when nothing else would bring the rest.
+  const tidyReview = () => {
+    const seen = new Set();
+    reviewRoot.querySelectorAll("[data-card-key]").forEach((card) => {
+      const key = card.getAttribute("data-card-key");
+      if (seen.has(key)) {
+        card.remove();
+      } else {
+        seen.add(key);
+      }
+    });
+    const note = reviewRoot.querySelector("[data-reload-note]");
+    if (note instanceof HTMLElement) {
+      const count = reviewRoot.querySelector("[data-testid=to-review-count]");
+      const hidden = !(
+        seen.size === 0 &&
+        !reviewRoot.querySelector("#review-more") &&
+        Number(count?.textContent) > 0
+      );
+      if (note.hidden !== hidden) {
+        note.hidden = hidden;
+      }
+    }
+  };
+  new MutationObserver(tidyReview).observe(reviewRoot, { childList: true, subtree: true });
+
+  // A save answers for every card it changed, loaded or not. htmx reports an out-of-band swap
+  // with no target as a console error, so those for cards not on screen are dropped first.
+  document.addEventListener("htmx:beforeSwap", (event) => {
+    const response = event.detail?.serverResponse;
+    if (typeof response !== "string" || !response.includes("hx-swap-oob")) {
+      return;
+    }
+    const template = document.createElement("template");
+    template.innerHTML = response;
+    Array.from(template.content.children).forEach((element) => {
+      if (!element.hasAttribute("hx-swap-oob") || !/^review-(card|group)-/.test(element.id)) {
+        return;
+      }
+      const swap = element.getAttribute("hx-swap-oob") ?? "";
+      const colon = swap.indexOf(":");
+      const target = colon === -1 ? `#${element.id}` : swap.slice(colon + 1);
+      if (!document.querySelector(target)) {
+        element.remove();
+      }
+    });
+    event.detail.serverResponse = template.innerHTML;
+  });
+}
+
 // Dashboard bars: [data-percent="53"] gets that width. A style attribute would break the CSP, but
 // setting the width through the DOM is allowed. Done on load and after HTMX swaps content in.
 function applyPercentWidths(root) {

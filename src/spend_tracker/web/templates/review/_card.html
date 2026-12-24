@@ -13,7 +13,7 @@
 {% set keyword = typed.keyword if typed else item.merchant %}
 {% set remember = typed.remember if typed else true %}
 {% set error = typed.error if typed else "" %}
-<article id="review-card-{{ item.id }}" data-testid="review-card" data-id="{{ item.id }}"{% if oob is defined and oob %} hx-swap-oob="{{ oob }}"{% endif %} class="flex flex-col gap-3 rounded-lg border border-ui-border bg-ui-surface px-6 py-5 shadow-sm focus-within:border-ui-accent max-md:px-4 max-md:py-4">
+<article id="review-card-{{ item.id }}" data-testid="review-card" data-id="{{ item.id }}" data-card-key="{{ item.card_key }}"{% if oob is defined and oob %} hx-swap-oob="{{ oob }}"{% endif %} class="flex flex-col gap-3 rounded-lg border border-ui-border bg-ui-surface px-6 py-5 shadow-sm focus-within:border-ui-accent max-md:px-4 max-md:py-4">
   <div class="flex items-start justify-between gap-4">
     <div class="min-w-0">
       <div data-testid="description" class="break-words font-mono text-base font-semibold">{{ item.description }}</div>

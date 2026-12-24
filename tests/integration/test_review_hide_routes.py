@@ -17,7 +17,6 @@ from tests.support.html import (
     form_by_action,
     form_value,
     forms_by_action,
-    link_href,
     visible_text,
 )
 from tests.support.site import Site
@@ -199,7 +198,7 @@ def test_hiding_the_last_card_shows_the_empty_state(started: Site, builders: Bui
     assert json.loads(response.headers["HX-Trigger"]) == {"review-changed": {"count": 0}}
 
 
-def test_hiding_the_last_card_of_a_page_points_at_the_other_pages(
+def test_hiding_the_last_card_of_a_load_leaves_the_list_alone(
     started: Site, builders: Builders
 ) -> None:
     builders.import_rows([*_many(), *PAIR])
@@ -208,7 +207,8 @@ def test_hiding_the_last_card_of_a_page_points_at_the_other_pages(
 
     response = _post(started, HIDE, {"transaction_ids": ids, "page": "2"})
 
-    assert link_href(response.text, "Reload") == "/review?page=2"
+    assert 'id="review-list"' not in response.text
+    assert "Reload the page" not in response.text
 
 
 @pytest.mark.parametrize(("page", "location"), [("", "/review"), ("2", "/review?page=2")])
