@@ -841,3 +841,12 @@
 
 - T046 (RUN-2026-12-24-T046-QA): Apply with no category, or Enter on a row box with none chosen, changes nothing and shows no message, as planned; the lost ticks are a usability follow-up that can be fixed in the browser (require the choice) without changing that server behaviour — ADR-013 says nothing changes and the plan says no message
 - T046 (RUN-2026-12-24-T046-QA): The bulk message staying in the address, so it shows again on reload, is accepted for T046 — ADR-013 words the message from parameters added to next; nothing is changed twice
+
+## T043 Plan (RUN-2026-12-24-T043-PLAN)
+
+- T043 (RUN-2026-12-24-T043-PLAN): Review next load is triggered by a near-end event from an IntersectionObserver in app.js with a 600px bottom margin (hx-trigger is near-end, click) — htmx 2.0.11 rejects rootMargin as a syntax error, so the ADR-012 trigger string cannot work
+- T043 (RUN-2026-12-24-T043-PLAN): app.js drops out-of-band card swaps whose target is not on screen before htmx swaps them — htmx otherwise logs htmx:oobErrorNoTarget with console.error
+- T043 (RUN-2026-12-24-T043-PLAN): A Review load times out after 30 seconds and shows the failure state — htmx has no default timeout and ADR-012 names timeouts
+- T043 (RUN-2026-12-24-T043-PLAN): Loading wording is Load more payments for the link and Loading more payments… for the spinner — neither the PRD nor the design gives it
+- T043 (RUN-2026-12-24-T043-PLAN): The reload note keeps its wording, sits outside the review list and links to /review — a continuous list is only sensibly reloaded from the top
+- T043 (RUN-2026-12-24-T043-PLAN): Integration tests that expect the server reload note or the pager on Review are updated — the PRD names those files and ADR-012 removes the behaviour
