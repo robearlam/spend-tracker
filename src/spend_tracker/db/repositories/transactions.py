@@ -238,6 +238,42 @@ def set_categories(session: Session, ids: list[int], category_id: int) -> None:
         )
 
 
+def matching_rows(session: Session, filters: TransactionFilters) -> list[tuple[int, str, int]]:
+    """``(id, type, category_id)`` of every transaction the list would show for ``filters``."""
+    rows = session.execute(
+        select(Transaction.id, Transaction.type, Transaction.category_id).where(
+            *_conditions(filters)
+        )
+    )
+    return [(int(row[0]), str(row[1]), int(row[2])) for row in rows]
+
+
+def visible_rows(session: Session, ids: list[int]) -> list[tuple[int, str, int]]:
+    """``(id, type, category_id)`` of those of these transactions that are visible."""
+    found: list[tuple[int, str, int]] = []
+    for start in range(0, len(ids), _UPDATE_CHUNK):
+        chunk = ids[start : start + _UPDATE_CHUNK]
+        rows = session.execute(
+            select(Transaction.id, Transaction.type, Transaction.category_id).where(
+                Transaction.id.in_(chunk), VISIBLE
+            )
+        )
+        found.extend((int(row[0]), str(row[1]), int(row[2])) for row in rows)
+    return found
+
+
+def set_categories_by_user(session: Session, ids: list[int], category_id: int) -> None:
+    """Put these visible transactions into ``category_id``, marked as the user's own choice.
+    Does not commit."""
+    for start in range(0, len(ids), _UPDATE_CHUNK):
+        chunk = ids[start : start + _UPDATE_CHUNK]
+        session.execute(
+            update(Transaction)
+            .where(Transaction.id.in_(chunk), VISIBLE)
+            .values(category_id=category_id, categorised_by="user")
+        )
+
+
 def move_category(session: Session, from_id: int, to_id: int) -> int:
     """Put every transaction of one category (repayments too) into another; how many moved.
 

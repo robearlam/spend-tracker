@@ -122,6 +122,16 @@ class TransactionNotFoundError(SpendTrackerError):
         super().__init__("That transaction doesn't exist")
 
 
+class BulkStaleError(SpendTrackerError):
+    """A bulk change that was refused: what was posted no longer matches what is stored."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Nothing was changed. The list may have changed since you selected those rows. "
+            "Select them again."
+        )
+
+
 class ImportNotFoundError(SpendTrackerError):
     """No import with that id."""
 

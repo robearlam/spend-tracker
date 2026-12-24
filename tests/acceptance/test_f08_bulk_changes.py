@@ -41,7 +41,6 @@ def _others(site: Site) -> dict[str, tuple[str, str, str]]:
     }
 
 
-@pytest.mark.skip(reason=PENDING_CATEGORY)
 def test_f08_assigning_a_category_to_selected_rows_teaches_nothing(
     site: Site, tmp_path: Path
 ) -> None:
@@ -57,7 +56,6 @@ def test_f08_assigning_a_category_to_selected_rows_teaches_nothing(
     assert not [item for item in site.review_items() if "PROVIDORE" in item.description]
 
 
-@pytest.mark.skip(reason=PENDING_CATEGORY)
 def test_f08_repayments_are_skipped_and_the_message_says_so(site: Site, tmp_path: Path) -> None:
     """PRD 005: the $15.00 refund, the $2.00 purchase and the $1,000.00 repayment to Shopping ->
     `2 transactions moved to Shopping. 1 repayment skipped.`"""
@@ -76,7 +74,6 @@ def test_f08_repayments_are_skipped_and_the_message_says_so(site: Site, tmp_path
         assert categories[row.id] == expected
 
 
-@pytest.mark.skip(reason=PENDING_CATEGORY)
 def test_f08_a_bulk_change_happens_completely_or_not_at_all(site: Site, tmp_path: Path) -> None:
     """PRD 005: a selection holding a transaction that has since gone changes nothing."""
     view = _november(site, tmp_path)
@@ -110,7 +107,6 @@ def test_f08_deleting_selected_rows_asks_once(site: Site, tmp_path: Path) -> Non
 
 
 @pytest.mark.browser
-@pytest.mark.skip(reason=PENDING_CATEGORY)
 def test_f08_the_header_checkbox_selects_the_page_and_clear_removes_it(
     page: Page, live_site: Site, tmp_path: Path
 ) -> None:
@@ -144,7 +140,6 @@ def _select_all_sixty(page: Page) -> None:
 
 
 @pytest.mark.browser
-@pytest.mark.skip(reason=PENDING_CATEGORY)
 def test_f08_select_all_matching_assigns_a_category_across_pages(
     page: Page, live_site: Site, tmp_path: Path
 ) -> None:

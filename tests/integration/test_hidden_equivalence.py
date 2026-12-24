@@ -18,6 +18,7 @@ from spend_tracker.config import Settings
 from spend_tracker.db.models import Category, Flag, ImportBatch, Transaction
 from spend_tracker.services import (
     budgets,
+    bulk,
     export,
     hidden,
     imports,
@@ -251,3 +252,28 @@ def test_hidden_rows_read_like_deleted_rows(
         # Otherwise the further statement proves nothing about the checks.
         assert {"new_merchant", "price_change", "unusual_amount"} <= codes
         _assert_same(_snapshot(first), _snapshot(second))
+
+    # Selecting all matching covers what is visible: the same rows in both databases.
+    with _sessions(site) as first, _sessions(other) as second:
+        assert _bulk_assign(first) == _bulk_assign(second)
+        _assert_same(_headline(first), _headline(second))
+        _assert_same(_snapshot(first), _snapshot(second))
+
+
+def _bulk_assign(session: Session) -> bulk.BulkResult | None:
+    """Put everything listed under All time into Shopping."""
+    shopping = session.scalars(select(Category.id).where(Category.name == "Shopping")).one()
+    listed = transactions.list_transactions(
+        session, month="all", search="", category_id=None, kind=None, page=1
+    )
+    selection = bulk.BulkSelection(
+        ids=(),
+        all_matching=True,
+        date_from="",
+        date_to="",
+        search="",
+        category="",
+        kind="",
+        total=str(listed.pagination.total),
+    )
+    return bulk.assign_category(session, selection, str(shopping))
