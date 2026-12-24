@@ -7,6 +7,7 @@ All notable changes to Spend Tracker are listed here. The format follows
 
 ### Added
 
+- A favicon on every page, and a home-screen icon for phones.
 - Milestone 1: create your account and sign in.
 - Import statement PDFs, with a preview and handling of duplicate transactions.
 - Categories and rules that sort transactions and learn from your corrections.
@@ -32,3 +33,7 @@ All notable changes to Spend Tracker are listed here. The format follows
   release pushes only its tag, so it works with a protected `main`.
 - The default port is now 7736 instead of 8000, for `spend-tracker serve` and Docker. Docker
   installs need the new `docker-compose.yml`.
+
+### Fixed
+
+- The stray text over the dashboard's Spend over time chart is gone.

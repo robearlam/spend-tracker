@@ -1,11 +1,7 @@
 """PRD 005: every page has a favicon, served without a login (ADR-005)."""
 
-import pytest
-
 from tests.support.html import link_tags
 from tests.support.site import Site
-
-PENDING = "pending: favicon"
 
 
 def _icons(site: Site, path: str) -> list[dict[str, str]]:
@@ -14,7 +10,6 @@ def _icons(site: Site, path: str) -> list[dict[str, str]]:
     return [tag for tag in link_tags(page.text) if tag.get("rel") in ("icon", "apple-touch-icon")]
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f01_every_page_names_a_favicon_that_needs_no_login(site: Site) -> None:
     """PRD 005: open `/login` while logged out -> the page names a favicon, and requesting its
     address returns an image, not a redirect. There is an SVG, a PNG or ICO fallback and a
