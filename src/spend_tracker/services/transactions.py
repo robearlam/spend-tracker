@@ -132,6 +132,7 @@ class TransactionList:
     category_id: int | None
     kind: str | None
     categories: list[CategoryOption]
+    bulk_choices: list[CategoryChoice]  # the bulk bar's picker, with colours
     pagination: Pagination
     spend_minor: int
     has_any_transactions: bool
@@ -267,12 +268,8 @@ def list_transactions(
     Unusable input falls back instead of failing: an unknown month, week or year shows the latest
     one with data, an unknown category or type is ignored, and a page out of range is clamped.
     """
-    categories = [
-        CategoryOption(row.id, row.name)
-        for row in session.execute(
-            select(Category.id, Category.name).order_by(Category.sort_order, Category.id)
-        )
-    ]
+    choices = category_choices(session)
+    categories = [CategoryOption(choice.id, choice.name) for choice in choices]
     resolved_category = category_id if category_id in {option.id for option in categories} else None
     resolved_kind = kind if kind in {str(t) for t in TransactionType} else None
     term = search.strip()
@@ -289,6 +286,7 @@ def list_transactions(
             category_id=resolved_category,
             kind=resolved_kind,
             categories=categories,
+            bulk_choices=choices,
             pagination=empty_pagination(),
             spend_minor=0,
             has_any_transactions=False,
@@ -357,6 +355,7 @@ def list_transactions(
         category_id=resolved_category,
         kind=resolved_kind,
         categories=categories,
+        bulk_choices=choices,
         pagination=pagination,
         spend_minor=spend_minor,
         has_any_transactions=True,

@@ -554,6 +554,7 @@ function watchToast(toast) {
 
 const toastRegion = document.getElementById("toasts");
 if (toastRegion) {
+  toastRegion.querySelectorAll("[data-toast]").forEach(watchToast); // the server rendered these
   new MutationObserver((records) => {
     records.forEach((record) => record.addedNodes.forEach(watchToast));
   }).observe(toastRegion, { childList: true });
@@ -669,7 +670,107 @@ document.addEventListener("click", (event) => {
   label.textContent = (expanded ? button.dataset.less : button.dataset.more) ?? "";
 });
 
-// Password hint: "At least 12 characters" turns into "16 characters (at least 12)" with a tick
+// Bulk selection on the Transactions list (ADR-013). The form posts the ticked rows without
+// JavaScript; with it the bar shows only while something is ticked, the header box ticks the page,
+// and "Select all N matching" adds a hidden all_matching field.
+//   [data-bulk-form]    the form              [data-select-row]       one row's checkbox
+//   [data-select-all]   the header checkbox   [data-select-all-label] its label
+//   [data-bulk-bar]     the bar (data-total)  [data-bulk-count]       "3 selected"
+//   [data-bulk-clear]   Clear                 [data-select-matching]  Select all N matching
+function syncBulk(form) {
+  const rows = Array.from(form.querySelectorAll("[data-select-row]"));
+  const ticked = rows.filter((box) => box.checked).length;
+  const all = rows.length > 0 && ticked === rows.length;
+  const matching = form.querySelector("input[name=all_matching]") !== null;
+  const header = form.querySelector("[data-select-all]");
+  if (header instanceof HTMLInputElement) {
+    header.checked = all;
+    header.indeterminate = ticked > 0 && !all;
+  }
+  const bar = form.querySelector("[data-bulk-bar]");
+  if (!(bar instanceof HTMLElement)) {
+    return;
+  }
+  bar.hidden = ticked === 0;
+  const count = bar.querySelector("[data-bulk-count]");
+  if (count) {
+    const selected = matching ? Number(bar.dataset.total) : ticked;
+    count.textContent = `${selected.toLocaleString("en-US")} selected`;
+  }
+  const selectMatching = bar.querySelector("[data-select-matching]");
+  if (selectMatching instanceof HTMLElement) {
+    selectMatching.hidden = !all || matching;
+  }
+}
+
+function dropAllMatching(form) {
+  form.querySelector("input[name=all_matching]")?.remove();
+}
+
+function tickAll(form, checked) {
+  form.querySelectorAll("[data-select-row]").forEach((box) => {
+    box.checked = checked;
+  });
+  dropAllMatching(form);
+  syncBulk(form);
+}
+
+document.addEventListener("change", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement)) {
+    return;
+  }
+  const form = target.closest("[data-bulk-form]");
+  if (!form) {
+    return;
+  }
+  if (target.matches("[data-select-all]")) {
+    tickAll(form, target.checked);
+  } else if (target.matches("[data-select-row]")) {
+    dropAllMatching(form);
+    syncBulk(form);
+  }
+});
+
+document.addEventListener("click", (event) => {
+  const target = event.target;
+  const button = target instanceof Element ? target.closest("button") : null;
+  const form = button?.closest("[data-bulk-form]");
+  if (!button || !form) {
+    return;
+  }
+  if (button.matches("[data-select-matching]")) {
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = "all_matching";
+    input.value = "1";
+    form.append(input);
+    syncBulk(form);
+  } else if (button.matches("[data-bulk-clear]")) {
+    tickAll(form, false);
+    form.querySelector("[data-select-all]")?.focus();
+  }
+});
+
+function initBulk() {
+  document.querySelectorAll("[data-bulk-form]").forEach((form) => {
+    form
+      .querySelectorAll(
+        "[data-select-all-label], [data-select-all], [data-bulk-count], [data-bulk-clear]",
+      )
+      .forEach((element) => {
+        element.hidden = false;
+      });
+    syncBulk(form);
+  });
+}
+
+initBulk();
+
+// Back and forward can restore the ticks after this script has run.
+window.addEventListener("pageshow", initBulk);
+
+// Password hint:"At least 12 characters" turns into "16 characters (at least 12)" with a tick
 // while the password is long enough. [data-password-input] is the field and carries the minimum in
 // data-min-length (the server's value); [data-password-hint] is the hint, holding [data-hint-icon]
 // and [data-hint-text] and the data-default-text to restore. Characters are counted as code points,

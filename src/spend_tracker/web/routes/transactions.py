@@ -1,5 +1,5 @@
 """The transactions list (one timeframe at a time, with search, filters and paging) and the edit,
-revert, hide and delete routes, and the "Show hidden" view with Unhide."""
+revert, hide, delete and bulk category routes, and the "Show hidden" view with Unhide."""
 
 from dataclasses import dataclass, field, replace
 from typing import Annotated
@@ -9,12 +9,13 @@ from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from spend_tracker.domain.errors import (
+    BulkStaleError,
     InvalidTransactionError,
     SpendTrackerError,
     TransactionNotFoundError,
 )
 from spend_tracker.domain.periods import PeriodParams
-from spend_tracker.services import hidden, imports, transactions
+from spend_tracker.services import bulk, hidden, imports, transactions
 from spend_tracker.services.session import Session
 from spend_tracker.web.dependencies import SessionDep
 from spend_tracker.web.redirects import same_site_path
@@ -72,6 +73,51 @@ class Links:
 LIST_PATH = "/transactions"
 
 
+def _count(text: str | None) -> int | None:
+    """``text`` as a count from the address: up to nine ASCII digits, else None."""
+    if text is not None and len(text) <= 9 and text.isascii() and text.isdigit():
+        return int(text)
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class BulkNotice:
+    """What the list says after a bulk change: ``stale`` (refused) or ``moved``."""
+
+    kind: str
+    count: int = 0
+    skipped: int = 0
+    category: str = ""
+
+    @property
+    def message(self) -> str:
+        if self.kind == "stale":
+            return BulkStaleError().message
+        noun = "transaction" if self.count == 1 else "transactions"
+        text = f"{self.count} {noun} moved to {self.category}."
+        if self.skipped:
+            noun = "repayment" if self.skipped == 1 else "repayments"
+            text += f" {self.skipped} {noun} skipped."
+        return text
+
+
+def _bulk_notice(
+    listing: transactions.TransactionList,
+    bulk_kind: str | None,
+    count: str | None,
+    skipped: str | None,
+    category: str | None,
+) -> BulkNotice | None:
+    """The notice the address asks for, or None when any part of it is not usable."""
+    if bulk_kind == "stale":
+        return BulkNotice("stale")
+    moved, left = _count(count), _count(skipped)
+    name = next((c.name for c in listing.categories if str(c.id) == category), None)
+    if bulk_kind != "moved" or moved is None or left is None or name is None:
+        return None
+    return BulkNotice("moved", moved, left, name)
+
+
 @router.get("/transactions", response_class=HTMLResponse)
 def transactions_page(
     request: Request,
@@ -84,10 +130,17 @@ def transactions_page(
     week: Annotated[str | None, Query()] = None,
     year: Annotated[str | None, Query()] = None,
     date_from: Annotated[str | None, Query(alias="from")] = None,
-    date_to: Annotated[str | None, Query(alias="to")] = None,
     shown_from: Annotated[str | None, Query()] = None,
     shown_to: Annotated[str | None, Query()] = None,
+    bulk_kind: Annotated[str | None, Query(alias="bulk")] = None,
+    n: Annotated[str | None, Query()] = None,
+    skipped: Annotated[str | None, Query()] = None,
 ) -> HTMLResponse:
+    # ``to`` is both a custom range's last day and, after a bulk change, the category moved to
+    # (ADR-013). The redirect appends the category, so it is the last ``to`` in the address.
+    ends = request.query_params.getlist("to")
+    moved_to = ends.pop() if bulk_kind == "moved" and ends else None
+    date_to = ends[-1] if ends else None
     listing = transactions.list_transactions(
         session,
         month=month,
@@ -112,6 +165,7 @@ def transactions_page(
             "selected_month": listing.month or "",
             "listing": listing,
             "links": links,
+            "notice": _bulk_notice(listing, bulk_kind, n, skipped, moved_to),
             # Where the edit drawer returns to: the canonical address of the listed page.
             "current_url": links.page(listing.pagination.page) if listing.timeframe else LIST_PATH,
             "currency": settings.currency,
@@ -376,6 +430,51 @@ def unhide_save(
     except TransactionNotFoundError as error:
         raise HTTPException(status_code=404) from error
     return RedirectResponse(_hidden_url(_number(page, 1) or 1), status_code=303)
+
+
+# -- bulk changes -------------------------------------------------------------------------------
+
+
+@router.post("/transactions/bulk-category", response_model=None)
+def bulk_category_save(
+    session: SessionDep,
+    ids: Annotated[list[str] | None, Form()] = None,
+    all_matching: Annotated[str, Form()] = "",
+    date_from: Annotated[str, Form()] = "",
+    date_to: Annotated[str, Form()] = "",
+    q: Annotated[str, Form()] = "",
+    category: Annotated[str, Form()] = "",
+    kind: Annotated[str, Form(alias="type")] = "",
+    total: Annotated[str, Form()] = "",
+    next_url: Annotated[str, Form(alias="next")] = "",
+    bulk_category: Annotated[str, Form()] = "",
+) -> Response:
+    destination = _safe_next(next_url)
+    selection = bulk.BulkSelection(
+        ids=tuple(ids or ()),
+        all_matching=bool(all_matching),
+        date_from=date_from,
+        date_to=date_to,
+        search=q,
+        category=category,
+        kind=kind,
+        total=total,
+    )
+    try:
+        result = bulk.assign_category(session, selection, bulk_category)
+    except BulkStaleError:
+        outcome = {"bulk": "stale"}
+    else:
+        if result is None:
+            return RedirectResponse(destination, status_code=303)
+        outcome = {
+            "bulk": "moved",
+            "n": str(result.moved),
+            "skipped": str(result.skipped),
+            "to": str(result.category_id),
+        }
+    joiner = "&" if "?" in destination else "?"
+    return RedirectResponse(f"{destination}{joiner}{urlencode(outcome)}", status_code=303)
 
 
 # -- delete -------------------------------------------------------------------------------------

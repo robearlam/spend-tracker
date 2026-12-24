@@ -5,7 +5,17 @@
 {% from "macros/month_picker.html" import month_picker %}
 {% from "macros/empty_state.html" import empty_state %}
 {% from "macros/pagination.html" import page_nav %}
+{% from "macros/category_select.html" import category_select %}
 {% block title %}Transactions{% endblock %}
+
+{#- The outcome of a bulk change. Nothing, not even space, is written without one: the region is
+    hidden while it is empty. -#}
+{% block toasts %}{%- if notice -%}
+<div data-toast data-testid="toast" class="flex items-center gap-3 rounded-lg px-4 py-3 text-sm {{ 'bg-ui-danger-soft text-ui-danger' if notice.kind == 'stale' else 'bg-ui-positive-soft text-ui-text' }}">
+  {% if notice.kind != "stale" %}<span class="shrink-0 text-ui-positive">{{ icon("check", 18) }}</span>{% endif %}
+  <p class="min-w-0 flex-1 break-words font-semibold">{{ notice.message }}</p>
+</div>
+{%- endif -%}{% endblock %}
 
 {#- `listing` (a TransactionList), `links` (the page's URLs), `currency` and `date_format` come
     from the route. The same markup is the desktop table and the phone's list of cards. -#}
@@ -94,6 +104,31 @@
 <input type="hidden" name="{{ name }}" value="{{ value }}" form="list-filters">
 {% endfor %}
 
+{#- The list and its bulk bar are one plain form (ADR-013). The hidden inputs say what is
+    listed; app.js adds `all_matching` when "Select all N matching" is pressed. -#}
+<form id="bulk-form" method="post" action="/transactions/bulk-category" data-bulk-form class="flex flex-col gap-4 md:gap-6">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="date_from" value="{{ timeframe.period.start.isoformat() if timeframe.period else '' }}">
+<input type="hidden" name="date_to" value="{{ timeframe.period.last.isoformat() if timeframe.period else '' }}">
+<input type="hidden" name="q" value="{{ listing.search }}">
+<input type="hidden" name="category" value="{{ listing.category_id if listing.category_id is not none else '' }}">
+<input type="hidden" name="type" value="{{ listing.kind or '' }}">
+<input type="hidden" name="total" value="{{ pager.total }}">
+<input type="hidden" name="next" value="{{ current_url }}">
+{% if listing.rows %}
+<div data-bulk-bar data-testid="bulk-bar" data-total="{{ pager.total }}" class="flex flex-wrap items-end gap-3 rounded-lg border border-ui-border bg-ui-surface p-4 shadow-sm">
+  <span data-testid="bulk-count" data-bulk-count hidden class="inline-flex min-h-11 items-center text-sm font-semibold tabular-nums md:min-h-10"></span>
+  <div class="min-w-56 max-md:w-full">
+    {{ category_select("bulk_category", "New category", listing.bulk_choices, none, field_id="bulk-category") }}
+  </div>
+  <button type="submit" class="btn btn-primary h-11 min-h-11 px-5 font-semibold md:h-10 md:min-h-10">Apply</button>
+  <button type="button" data-bulk-clear hidden class="btn btn-ghost h-11 min-h-11 px-4 font-semibold md:h-10 md:min-h-10">Clear</button>
+  {% if pager.total > listing.rows | length %}
+  <button type="button" data-select-matching data-testid="bulk-select-matching" hidden class="btn btn-ghost h-auto min-h-11 px-2 font-semibold text-ui-accent-text underline md:min-h-10">Select all {{ "{:,}".format(pager.total) }} matching transactions</button>
+  {% endif %}
+</div>
+{% endif %}
+
 <section class="md:overflow-hidden md:rounded-lg md:border md:border-ui-border md:bg-ui-surface md:shadow-sm" aria-label="Transactions">
   {% if not listing.rows %}
   <div class="rounded-lg border border-ui-border bg-ui-surface px-6 py-12 text-center md:rounded-none md:border-0">
@@ -112,25 +147,37 @@
   {% else %}
   <div class="md:px-6 md:pb-2 md:pt-2">
   <table class="w-full border-collapse text-sm tabular-nums">
-    <thead class="max-md:hidden">
-      <tr class="border-b border-ui-border text-left text-xs uppercase tracking-[.04em] text-ui-muted">
-        <th class="w-32 px-2 pb-3 pt-4 font-semibold">Date</th>
-        <th class="px-2 pb-3 pt-4 font-semibold">Description</th>
-        <th class="w-72 px-2 pb-3 pt-4 font-semibold">Category</th>
-        <th class="w-32 px-2 pb-3 pt-4 text-right font-semibold">Amount</th>
-        <th class="w-10 px-2 pb-3 pt-4"><span class="sr-only">Edit</span></th>
+    <thead class="max-md:block">
+      <tr class="border-b border-ui-border text-left text-xs uppercase tracking-[.04em] text-ui-muted max-md:block max-md:border-0">
+        <th class="w-10 px-2 pb-3 pt-4 font-semibold max-md:block max-md:w-auto max-md:p-0 max-md:pl-4">
+          <label data-select-all-label hidden class="inline-flex cursor-pointer items-center gap-3">
+            <span class="grid size-8 place-items-center max-md:size-11"><input type="checkbox" class="checkbox checkbox-sm" data-select-all data-testid="select-all" autocomplete="off" hidden></span>
+            <span class="md:sr-only">Select all</span>
+          </label>
+        </th>
+        <th class="w-32 px-2 pb-3 pt-4 font-semibold max-md:hidden">Date</th>
+        <th class="px-2 pb-3 pt-4 font-semibold max-md:hidden">Description</th>
+        <th class="w-72 px-2 pb-3 pt-4 font-semibold max-md:hidden">Category</th>
+        <th class="w-32 px-2 pb-3 pt-4 text-right font-semibold max-md:hidden">Amount</th>
+        <th class="w-10 px-2 pb-3 pt-4 max-md:hidden"><span class="sr-only">Edit</span></th>
       </tr>
     </thead>
     <tbody class="max-md:block">
       {% for day, day_rows in listing.days %}
-      <tr class="md:hidden max-md:block"><th colspan="5" class="block px-1 pb-2 pt-5 text-left text-xs font-semibold uppercase tracking-[.04em] text-ui-muted">{{ day | day_heading }}</th></tr>
+      <tr class="md:hidden max-md:block"><th colspan="6"class="block px-1 pb-2 pt-5 text-left text-xs font-semibold uppercase tracking-[.04em] text-ui-muted">{{ day | day_heading }}</th></tr>
       {% for row in day_rows %}
       {% set is_repayment = row.type == "repayment" %}
       {% set is_refund = row.type == "refund" %}
       <tr data-testid="tx-row" data-id="{{ row.id }}" data-kind="{{ row.type }}"
-          class="group border-b max-md:relative border-ui-border last:border-b-0 hover:bg-ui-surface-muted max-md:mb-2 max-md:grid max-md:grid-cols-[1fr_auto_auto] max-md:items-center max-md:gap-x-3 max-md:rounded-lg max-md:border max-md:bg-ui-surface max-md:px-4 max-md:py-3 max-md:shadow-sm {{ 'text-ui-subtle' if is_repayment else '' }}">
+          class="group border-b max-md:relative border-ui-border last:border-b-0 hover:bg-ui-surface-muted max-md:mb-2 max-md:grid max-md:grid-cols-[auto_1fr_auto_auto] max-md:items-center max-md:gap-x-3 max-md:rounded-lg max-md:border max-md:bg-ui-surface max-md:py-3 max-md:pl-2 max-md:pr-4 max-md:shadow-sm {{ 'text-ui-subtle' if is_repayment else '' }}">
+        {#- Above the pencil's tap area, which covers the rest of the phone's card. -#}
+        <td class="w-10 px-2 py-3 max-md:col-start-1 max-md:row-span-2 max-md:row-start-1 max-md:p-0">
+          <label class="grid size-8 cursor-pointer place-items-center max-md:relative max-md:z-10 max-md:size-11">
+            <input type="checkbox" class="checkbox checkbox-sm" name="ids" value="{{ row.id }}" data-select-row data-testid="row-select" autocomplete="off" aria-label="Select {{ row.description }}">
+          </label>
+        </td>
         <td class="w-32 whitespace-nowrap px-2 py-3 max-md:hidden"><time datetime="{{ row.date.isoformat() }}">{{ row.date | date(date_format) }}</time></td>
-        <td class="px-2 py-3 max-md:col-start-1 max-md:row-start-1 max-md:p-0">
+        <td class="px-2 py-3 max-md:col-start-2 max-md:row-start-1 max-md:p-0">
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span data-testid="description" class="break-words font-mono">{{ row.description }}</span>
             {% if is_refund %}<span class="max-md:hidden">{{ refund_tag() }}</span>{% endif %}
@@ -141,17 +188,17 @@
           {% if row.original %}{% set original = row.original %}<div data-testid="original" class="mt-1 text-xs text-ui-muted">Original: {{ original.date | date(date_format) }} · {{ ((0 - original.amount_minor) if original.type == "refund" else original.amount_minor) | money(currency) }} · {{ original.type | capitalize }} · {{ original.merchant }}</div>{% endif %}
           {% if row.note %}<div class="mt-1 text-xs text-ui-muted">Note: <span data-testid="note">{{ row.note }}</span></div>{% endif %}
         </td>
-        <td class="px-2 py-3 max-md:col-span-1 max-md:col-start-1 max-md:row-start-2 max-md:mt-1 max-md:p-0">
+        <td class="px-2 py-3 max-md:col-span-1 max-md:col-start-2 max-md:row-start-2 max-md:mt-1 max-md:p-0">
           {% if is_repayment %}
           <span class="max-md:hidden">—</span><span class="md:hidden">{{ repayment_tag() }}</span>
           {% else %}
           <span class="inline-flex flex-wrap items-center gap-x-2 gap-y-1">{{ category_tag(row.category_name, row.colour_index, true) }}{% if is_refund %}<span class="md:hidden">{{ refund_tag() }}</span>{% endif %}</span>
           {% endif %}
         </td>
-        <td class="whitespace-nowrap px-2 py-3 text-right max-md:col-start-2 max-md:row-start-1 max-md:p-0">
+        <td class="whitespace-nowrap px-2 py-3 text-right max-md:col-start-3 max-md:row-start-1 max-md:p-0">
           <span data-testid="amount" class="max-md:font-semibold {{ 'text-ui-positive' if is_refund else '' }}">{{ ((0 - row.amount_minor) if is_refund else row.amount_minor) | money(currency) }}</span>
         </td>
-        <td class="w-10 px-2 py-3 text-right max-md:col-start-3 max-md:row-span-2 max-md:row-start-1 max-md:p-0">
+        <td class="w-10 px-2 py-3 text-right max-md:col-start-4 max-md:row-span-2 max-md:row-start-1 max-md:p-0">
           {% set edit_url = "/transactions/" ~ row.id ~ "/edit?next=" ~ (current_url | urlencode) %}
           <a href="{{ edit_url }}" hx-get="{{ edit_url }}" hx-target="#drawer" hx-swap="innerHTML" data-drawer-open aria-label="Edit transaction"
              class="grid size-8 place-items-center rounded-md text-ui-muted hover:bg-ui-surface-muted hover:text-ui-text max-md:size-11 max-md:after:absolute max-md:after:inset-0">
@@ -168,6 +215,7 @@
   {{ page_nav(pager, links.page) }}
   {% endif %}
 </section>
+</form>
 {% endif %}
 {#- The edit drawer is loaded into this element by HTMX (app.js empties it on close). -#}
 <div id="drawer"></div>
