@@ -808,3 +808,17 @@
 - T048 (RUN-2026-12-24-T048-PLAN): favicon.svg uses a 32 unit square with corner radius 7 and the sidebar brand path unchanged (stroke 2.4) centred at 24 units, a larger share of the square than in the sidebar — the symbol stays legible at 16x16
 - T048 (RUN-2026-12-24-T048-PLAN): The icons-are-packaged check is test -f lines in the Dockerfile run against the installed package, plus offline unit tests of those lines, .dockerignore and the wheel target; no wheel is built inside pytest — hatchling is not installed in the dev environment and building would need the network. Proxmox install needs no change because it installs the same package from the release tarball
 - T048 (RUN-2026-12-24-T048-PLAN): The chart's screen reader table loses its caption entirely and is named only by the Spend over time heading, so the month the 12 months end at is no longer announced as a title — the task requires the caption gone and the month row headers still give the range
+
+## T045 Plan (RUN-2026-12-24-T045-PLAN)
+
+- T045 (RUN-2026-12-24-T045-PLAN): list_transactions also takes keyword-only shown_from and shown_to — the fallback for a refused custom range belongs in the service, not the route
+- T045 (RUN-2026-12-24-T045-PLAN): An unusable week or year value shows the latest one with data, and years above 9998 count as unusable — matches the month fallback and avoids date overflow
+- T045 (RUN-2026-12-24-T045-PLAN): A bad custom range with no usable shown range gives the plain latest-month view with no error — the month view has no range inputs and only a hand-typed address gets there
+- T045 (RUN-2026-12-24-T045-PLAN): A refused custom range answers 200, not 400 — it is a GET page that still lists rows, and the test driver expects 200
+- T045 (RUN-2026-12-24-T045-PLAN): The filter form's timeframe parameters sit outside it, linked by the form attribute — only the range form then holds from and to
+- T045 (RUN-2026-12-24-T045-PLAN): The edit next value is the canonical address of the listed page, not the raw request URL — it always carries the timeframe and drops refused values
+- T045 (RUN-2026-12-24-T045-PLAN): The range button reads Show and custom range has no month-label — Apply is taken by the T046 bulk bar and the date inputs already show the range
+
+## T045 QA (RUN-2026-12-24-T045-QA)
+
+- T045 (RUN-2026-12-24-T045-QA): A custom range with a day in year 9999 (To 9999-12-31) keeps the shown range with no message, as designed — the plan records that years above 9998 count as unusable and that an unusable date lists the shown range without a message (avoids date overflow); not a defect for T045
