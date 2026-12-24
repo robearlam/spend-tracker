@@ -801,3 +801,10 @@
 
 - Decomposition (RUN-2026-12-24-PROJECT-DECOMP): Increment 5 is one milestone M7 with six tasks (T043 to T048): continuous list before Review delete, timeframes before bulk changes, both deletes together after the selection — the change is small enough to ship as one usable increment and this order puts the uncertain work first
 - Decomposition (RUN-2026-12-24-PROJECT-DECOMP): Test ids and markup the driver reads are fixed in tasks T044 to T047 (row-select on the checkbox input, Cancel as a link in every delete question, hidden inputs in bulk-form and in both delete confirm forms) — ADR-012 and ADR-013 leave these open and acceptance tests need one contract
+
+## T048 Plan (RUN-2026-12-24-T048-PLAN)
+
+- T048 (RUN-2026-12-24-T048-PLAN): apple-touch-icon.png is rendered full-bleed (accent square with no transparent rounded corners) while favicon.svg and favicon.ico keep the rounded square — iOS paints transparency black and applies its own rounding, so the home-screen icon still shows the rounded accent mark
+- T048 (RUN-2026-12-24-T048-PLAN): favicon.svg uses a 32 unit square with corner radius 7 and the sidebar brand path unchanged (stroke 2.4) centred at 24 units, a larger share of the square than in the sidebar — the symbol stays legible at 16x16
+- T048 (RUN-2026-12-24-T048-PLAN): The icons-are-packaged check is test -f lines in the Dockerfile run against the installed package, plus offline unit tests of those lines, .dockerignore and the wheel target; no wheel is built inside pytest — hatchling is not installed in the dev environment and building would need the network. Proxmox install needs no change because it installs the same package from the release tarball
+- T048 (RUN-2026-12-24-T048-PLAN): The chart's screen reader table loses its caption entirely and is named only by the Spend over time heading, so the month the 12 months end at is no longer announced as a title — the task requires the caption gone and the month row headers still give the range
