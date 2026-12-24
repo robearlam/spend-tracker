@@ -93,6 +93,13 @@ def month_range(session: Session) -> tuple[dt.date, dt.date] | None:
     return row[0], row[1]
 
 
+def latest_date_before(session: Session, before: dt.date) -> dt.date | None:
+    """The latest transaction date earlier than ``before``, or None when there is none."""
+    return session.scalar(
+        select(func.max(Transaction.date)).where(VISIBLE, Transaction.date < before)
+    )
+
+
 def list_page(
     session: Session, filters: TransactionFilters, limit: int, offset: int
 ) -> list[TransactionRecord]:

@@ -96,6 +96,39 @@ def test_the_phone_unhides_from_the_hidden_view_without_sideways_scrolling(
     assert problems == []
 
 
+def test_the_phone_chooses_a_custom_range_that_a_filter_change_keeps(
+    page: Page, live_app: FastAPI, tmp_path: Path
+) -> None:
+    _seed(live_app, tmp_path)
+    problems = _record_problems(page)
+    page.set_viewport_size({"width": PHONE_WIDTH, "height": 900})
+    log_in_existing(page)
+    page.goto("/transactions")
+    picker = page.get_by_test_id("timeframe-picker")
+    for name in ("Week", "Month", "Year", "All time", "Custom range"):
+        box = picker.get_by_role("link", name=name, exact=True).bounding_box()
+        assert box is not None
+        assert min(box["width"], box["height"]) >= MIN_TOUCH_TARGET
+
+    picker.get_by_role("link", name="Year").click()
+    expect(page.get_by_test_id("month-label")).to_have_text("2026")
+    picker.get_by_role("link", name="Custom range").click()
+    page.get_by_label("From").fill("2026-11-27")
+    page.get_by_label("To", exact=True).fill("2026-11-28")
+    page.get_by_role("button", name="Show", exact=True).click()
+    expect(page.get_by_text("2 transactions")).to_be_visible()
+
+    page.get_by_label("Type", exact=True).select_option("purchase")
+
+    page.wait_for_url("**type=purchase*")
+    assert "from=2026-11-27" in page.url
+    assert "to=2026-11-28" in page.url
+    expect(page.get_by_label("From")).to_have_value("2026-11-27")
+    expect(page.get_by_text("2 transactions")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth") <= PHONE_WIDTH
+    assert problems == []
+
+
 def test_choosing_a_type_filters_at_once_and_the_page_raises_no_console_errors(
     page: Page, live_app: FastAPI, tmp_path: Path
 ) -> None:

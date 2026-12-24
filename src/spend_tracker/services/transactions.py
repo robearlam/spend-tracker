@@ -1,4 +1,4 @@
-"""The transactions list (one calendar month at a time, filtered and paged) and the edit drawer."""
+"""The transactions list (one timeframe at a time, filtered and paged) and the edit drawer."""
 
 import datetime as dt
 import logging
@@ -13,12 +13,28 @@ from spend_tracker.db.repositories import transactions as queries
 from spend_tracker.db.repositories.transactions import TransactionFilters
 from spend_tracker.domain.categorisation import CategorisedBy
 from spend_tracker.domain.errors import (
+    DateRangeError,
     SpendTrackerError,
     TransactionNotFoundError,
     UnknownCategoryError,
 )
 from spend_tracker.domain.merchant import normalise_merchant
 from spend_tracker.domain.months import clamp_month, day_groups, month_bounds, month_of, shift_month
+from spend_tracker.domain.periods import (
+    Period,
+    PeriodKind,
+    PeriodParams,
+    clamp_period,
+    custom_period,
+    next_period,
+    parse_day,
+    parse_year,
+    period_containing,
+    period_label,
+    period_params,
+    previous_period,
+    requested_kind,
+)
 from spend_tracker.domain.thresholds import TRANSACTIONS_PAGE_SIZE
 from spend_tracker.domain.transaction_edit import validate_edit
 from spend_tracker.domain.transaction_type import TransactionType
@@ -28,8 +44,6 @@ from spend_tracker.services.paging import Pagination, build_pagination, empty_pa
 from spend_tracker.services.ports import Clock
 
 logger = logging.getLogger(__name__)
-
-ALL_MONTHS = "all"
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,11 +99,35 @@ class MonthPicker:
 
 
 @dataclass(frozen=True, slots=True)
+class TimeframeView:
+    """The timeframe listed and where its controls lead (as address parameters)."""
+
+    kind: PeriodKind
+    period: Period | None  # None for all time
+    params: PeriodParams  # names the listed timeframe
+    previous: PeriodParams | None  # None when that arrow is disabled or there are no arrows
+    next: PeriodParams | None
+    choices: tuple[tuple[PeriodKind, PeriodParams], ...]  # the picker's links, in its order
+    from_value: str  # the range inputs: the days listed, or what was typed and refused
+    to_value: str
+    range_error: str | None
+
+    def label(self, date_format: str) -> str:
+        """``All time``, the week, month or year; empty for a custom range."""
+        if self.period is None:
+            return "All time"
+        if self.kind is PeriodKind.CUSTOM:
+            return ""
+        return period_label(self.period, date_format)
+
+
+@dataclass(frozen=True, slots=True)
 class TransactionList:
     rows: list[TransactionRow]
-    month: str | None  # the month shown; None for all months, or when there is no data at all
-    all_months: bool
-    picker: MonthPicker | None  # None when there are no transactions at all
+    month: str | None  # set only in month view
+    all_months: bool  # all time
+    picker: MonthPicker | None  # month and all time only; None too when there is no data
+    timeframe: TimeframeView | None  # None when there are no transactions at all
     search: str
     category_id: int | None
     kind: str | None
@@ -109,11 +147,100 @@ class TransactionList:
         return day_groups(self.rows, key=lambda row: row.date)
 
 
-def _resolve_month(requested: str | None, first: dt.date, last: dt.date) -> str | None:
-    """The month to show: ``None`` for all months, else the asked one or the latest with data."""
-    if requested == ALL_MONTHS:
+def _choices(
+    session: Session, period: Period | None, first: dt.date, last: dt.date
+) -> tuple[tuple[PeriodKind, PeriodParams], ...]:
+    """Where each picker link leads: the period holding the last day of the one shown, else (when
+    that has no transaction) the one of the nearest earlier transaction, else of the first."""
+    anchor = period.last if period is not None else last
+    choices: list[tuple[PeriodKind, PeriodParams]] = []
+    for kind in (PeriodKind.WEEK, PeriodKind.MONTH, PeriodKind.YEAR):
+        target = period_containing(kind, anchor)
+        found = queries.latest_date_before(session, target.end)
+        choices.append((kind, period_params(period_containing(kind, found or first))))
+    choices.append((PeriodKind.ALL, (("month", str(PeriodKind.ALL)),)))
+    custom = Period(
+        PeriodKind.CUSTOM,
+        period.start if period is not None else first,
+        period.end if period is not None else last + dt.timedelta(days=1),
+    )
+    choices.append((PeriodKind.CUSTOM, period_params(custom)))
+    return tuple(choices)
+
+
+def _resolve_timeframe(
+    session: Session,
+    first: dt.date,
+    last: dt.date,
+    *,
+    month: str | None,
+    week: str | None,
+    year: str | None,
+    date_from: str | None,
+    date_to: str | None,
+    shown_from: str | None,
+    shown_to: str | None,
+) -> TimeframeView:
+    """The timeframe to list for what the address asks, given data from ``first`` to ``last``."""
+    kind = requested_kind(month, week, year, date_from, date_to)
+    period: Period | None = None
+    range_error: str | None = None
+
+    if kind is PeriodKind.CUSTOM:
+        start, end = parse_day(date_from), parse_day(date_to)
+        period = custom_period(start, end)
+        if period is None:
+            if start is not None and end is not None:
+                range_error = DateRangeError().message
+            period = custom_period(parse_day(shown_from), parse_day(shown_to))
+            if period is None:  # nothing to keep listing: the latest month, as the menu opens it
+                kind, month, range_error = PeriodKind.MONTH, None, None
+
+    if kind is PeriodKind.MONTH:
+        period = Period(kind, *month_bounds(clamp_month(month, first, last)))
+    elif kind in (PeriodKind.WEEK, PeriodKind.YEAR):
+        if kind is PeriodKind.WEEK:
+            asked = parse_day(week)
+        else:
+            number = parse_year(year)
+            asked = dt.date(number, 1, 1) if number is not None else None
+        period = clamp_period(period_containing(kind, asked or last), first, last)
+
+    previous: PeriodParams | None = None
+    following: PeriodParams | None = None
+    if period is not None and kind is not PeriodKind.CUSTOM:
+        if period.start > first:
+            previous = period_params(previous_period(period))
+        if period.end <= last:
+            following = period_params(next_period(period))
+
+    listed_first = period.start if period is not None else first
+    listed_last = period.last if period is not None else last
+    refused = range_error is not None
+    return TimeframeView(
+        kind=kind,
+        period=period,
+        params=period_params(period) if period is not None else (("month", str(kind)),),
+        previous=previous,
+        next=following,
+        choices=_choices(session, period, first, last),
+        from_value=(date_from or "") if refused else listed_first.isoformat(),
+        to_value=(date_to or "") if refused else listed_last.isoformat(),
+        range_error=range_error,
+    )
+
+
+def _month_picker(timeframe: TimeframeView, month: str | None) -> MonthPicker | None:
+    """The month view's and all time's picker; the other timeframes have none."""
+    if timeframe.kind is PeriodKind.ALL:
+        return MonthPicker(month=None, previous=None, next=None)
+    if month is None:
         return None
-    return clamp_month(requested, first, last)
+    return MonthPicker(
+        month=month,
+        previous=shift_month(month, -1) if timeframe.previous is not None else None,
+        next=shift_month(month, 1) if timeframe.next is not None else None,
+    )
 
 
 def list_transactions(
@@ -124,11 +251,21 @@ def list_transactions(
     category_id: int | None,
     kind: str | None,
     page: int,
+    week: str | None = None,
+    year: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    shown_from: str | None = None,
+    shown_to: str | None = None,
 ) -> TransactionList:
-    """The transactions to show for the asked month, filters and page.
+    """The transactions to show for the asked timeframe, filters and page.
 
-    Unusable input falls back instead of failing: an unknown month shows the latest month with
-    data, an unknown category or type is ignored, and a page out of range is clamped.
+    ``date_from`` or ``date_to`` ask for a custom range, else ``week`` (any day of it), else
+    ``year``, else ``month`` (``all`` is all time). ``shown_from`` and ``shown_to`` are the range
+    listed when the range form was sent, which stays listed if the new one can't be used.
+
+    Unusable input falls back instead of failing: an unknown month, week or year shows the latest
+    one with data, an unknown category or type is ignored, and a page out of range is clamped.
     """
     categories = [
         CategoryOption(row.id, row.name)
@@ -147,6 +284,7 @@ def list_transactions(
             month=None,
             all_months=False,
             picker=None,
+            timeframe=None,
             search=term,
             category_id=resolved_category,
             kind=resolved_kind,
@@ -157,9 +295,26 @@ def list_transactions(
         )
 
     first, last = span
-    chosen = _resolve_month(month, first, last)
+    timeframe = _resolve_timeframe(
+        session,
+        first,
+        last,
+        month=month,
+        week=week,
+        year=year,
+        date_from=date_from,
+        date_to=date_to,
+        shown_from=shown_from,
+        shown_to=shown_to,
+    )
+    period = timeframe.period
+    chosen = (
+        month_of(period.start)
+        if period is not None and timeframe.kind is PeriodKind.MONTH
+        else None
+    )
     filters = TransactionFilters(
-        date_range=month_bounds(chosen) if chosen is not None else None,
+        date_range=(period.start, period.end) if period is not None else None,
         search=term,
         category_id=resolved_category,
         kind=resolved_kind,
@@ -170,15 +325,6 @@ def list_transactions(
     offset = (pagination.page - 1) * TRANSACTIONS_PAGE_SIZE
     records = queries.list_page(session, filters, TRANSACTIONS_PAGE_SIZE, offset)
 
-    picker = (
-        MonthPicker(month=None, previous=None, next=None)
-        if chosen is None
-        else MonthPicker(
-            month=chosen,
-            previous=shift_month(chosen, -1) if chosen > month_of(first) else None,
-            next=shift_month(chosen, 1) if chosen < month_of(last) else None,
-        )
-    )
     return TransactionList(
         rows=[
             TransactionRow(
@@ -204,8 +350,9 @@ def list_transactions(
             for record in records
         ],
         month=chosen,
-        all_months=chosen is None,
-        picker=picker,
+        all_months=timeframe.kind is PeriodKind.ALL,
+        picker=_month_picker(timeframe, chosen),
+        timeframe=timeframe,
         search=term,
         category_id=resolved_category,
         kind=resolved_kind,

@@ -3,6 +3,21 @@
 import datetime as dt
 from collections.abc import Callable, Iterable
 
+MONTH_NAMES = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
+
 
 def parse_month(text: str | None) -> str | None:
     """``text`` as a month if it is exactly ``YYYY-MM`` with month 1 to 12, else None."""

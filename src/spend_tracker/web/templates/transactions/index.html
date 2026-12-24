@@ -11,7 +11,7 @@
     from the route. The same markup is the desktop table and the phone's list of cards. -#}
 {% block content %}
 {% set pager = listing.pagination %}
-{% set picker = listing.picker %}
+{% set timeframe = listing.timeframe %}
 {% set chip = "max-md:w-auto max-md:rounded-full max-md:pl-4" %}
 {% set chip_on = "max-md:border-ui-accent max-md:bg-ui-accent-soft max-md:text-ui-accent-text" %}
 <div class="flex items-start justify-between gap-4 max-md:flex-col max-md:items-stretch">
@@ -19,12 +19,44 @@
     <h1 class="text-2xl font-bold leading-tight">Transactions</h1>
     <a href="/transactions/hidden" class="inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-ui-accent-text hover:underline focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)] md:min-h-0">Show hidden</a>
   </div>
-  {% if picker %}
-  {% if picker.month %}
-  {{ month_picker(picker.month | month_label, links.month(picker.previous) if picker.previous else none, links.month(picker.next) if picker.next else none) }}
-  {% else %}
-  {{ month_picker("All months", none, none) }}
-  {% endif %}
+  {% if timeframe %}
+  <div class="flex min-w-0 flex-col items-end gap-3 max-md:items-stretch">
+    <nav data-testid="timeframe-picker" aria-label="Timeframe" class="flex flex-wrap rounded-lg border border-ui-border bg-ui-surface shadow-sm">
+      {% set names = {"week": "Week", "month": "Month", "year": "Year", "all": "All time", "custom": "Custom range"} %}
+      {% for kind, params in timeframe.choices %}
+      <a href="{{ links.to(params) }}"{% if kind == timeframe.kind %} aria-current="page"{% endif %}
+         class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 text-sm font-semibold focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)] max-md:flex-auto md:min-h-9 {{ 'bg-ui-accent-soft text-ui-accent-text' if kind == timeframe.kind else 'text-ui-muted hover:bg-ui-surface-muted' }}">{{ names[kind] }}</a>
+      {% endfor %}
+    </nav>
+    {% if timeframe.kind == "custom" %}
+    <form method="get" action="/transactions" class="flex flex-wrap items-end justify-end gap-3 max-md:justify-start">
+      <input type="hidden" name="shown_from" value="{{ timeframe.period.start.isoformat() }}">
+      <input type="hidden" name="shown_to" value="{{ timeframe.period.last.isoformat() }}">
+      {% if listing.search %}<input type="hidden" name="q" value="{{ listing.search }}">{% endif %}
+      {% if listing.category_id is not none %}<input type="hidden" name="category" value="{{ listing.category_id }}">{% endif %}
+      {% if listing.kind %}<input type="hidden" name="type" value="{{ listing.kind }}">{% endif %}
+      {% for name, label, value in [("from", "From", timeframe.from_value), ("to", "To", timeframe.to_value)] %}
+      <div class="min-w-36 max-md:flex-1">
+        <label for="range-{{ name }}" class="mb-1 block text-sm font-medium">{{ label }}</label>
+        <input id="range-{{ name }}" type="date" name="{{ name }}" value="{{ value }}" required
+               {% if timeframe.range_error %}aria-describedby="range-error"{% endif %}
+               class="input {{ control_class }}">
+      </div>
+      {% endfor %}
+      <button type="submit" class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10">Show</button>
+    </form>
+    {% if timeframe.range_error %}
+    <p id="range-error" role="alert" class="text-sm font-medium text-ui-danger">{{ timeframe.range_error }}</p>
+    {% endif %}
+    {% else %}
+    {{ month_picker(timeframe.label(date_format),
+                    links.to(timeframe.previous) if timeframe.previous else none,
+                    links.to(timeframe.next) if timeframe.next else none,
+                    unit=timeframe.kind,
+                    arrows=timeframe.kind != "all",
+                    wide=timeframe.kind == "week") }}
+    {% endif %}
+  </div>
   {% endif %}
 </div>
 
@@ -34,8 +66,7 @@
 </section>
 {% else %}
 
-<form method="get" action="/transactions" class="flex flex-wrap items-center gap-3" role="search">
-  <input type="hidden" name="month" value="{{ listing.month or 'all' }}">
+<form id="list-filters" method="get" action="/transactions" class="flex flex-wrap items-center gap-3" role="search">
   <div class="relative w-80 max-md:w-full">
     <input type="search" name="q" value="{{ listing.search }}" placeholder="Search descriptions" aria-label="Search descriptions" autocomplete="off"
            class="input {{ control_class }} pl-10">
@@ -57,6 +88,11 @@
   <button type="submit" class="sr-only">Search</button>
   <p class="ml-auto text-sm tabular-nums text-ui-muted max-md:ml-0 max-md:w-full" data-testid="summary"><b class="font-semibold text-ui-text">{{ "{:,}".format(pager.total) }}</b> transaction{{ "" if pager.total == 1 else "s" }} · spend <b class="font-semibold text-ui-text">{{ listing.spend_minor | money(currency) }}</b></p>
 </form>
+{#- The timeframe travels with the filters from outside the form, so that only the range form
+    holds `from` and `to`. -#}
+{% for name, value in timeframe.params %}
+<input type="hidden" name="{{ name }}" value="{{ value }}" form="list-filters">
+{% endfor %}
 
 <section class="md:overflow-hidden md:rounded-lg md:border md:border-ui-border md:bg-ui-surface md:shadow-sm" aria-label="Transactions">
   {% if not listing.rows %}
@@ -65,9 +101,12 @@
     <h2 class="mb-2 text-xl font-bold">No transactions match</h2>
     <p class="mb-6 text-ui-muted">Nothing in this view fits your search and filters.</p>
     <a href="{{ links.cleared() }}" class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10">Clear filters</a>
-    {% else %}
+    {% elif listing.month %}
     <h2 class="mb-2 text-xl font-bold">No transactions in {{ listing.month | month_label }}</h2>
     <p class="text-ui-muted">Pick another month to see its payments.</p>
+    {% else %}
+    <h2 class="mb-2 text-xl font-bold">No transactions in this timeframe</h2>
+    <p class="text-ui-muted">Pick another timeframe to see its payments.</p>
     {% endif %}
   </div>
   {% else %}

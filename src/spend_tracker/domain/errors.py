@@ -189,6 +189,11 @@ class InvalidTransactionError(SpendTrackerError):
         self.field_errors = field_errors
 
 
+class DateRangeError(SpendTrackerError):
+    def __init__(self) -> None:
+        super().__init__("The end date must be on or after the start date")
+
+
 class BudgetAmountError(SpendTrackerError):
     """A typed budget is not a usable amount; the message says why (as the transaction edit)."""
 
