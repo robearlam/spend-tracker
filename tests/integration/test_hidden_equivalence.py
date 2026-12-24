@@ -156,6 +156,28 @@ def _snapshot(session: Session) -> dict[str, Any]:
         found[name] = transactions.list_transactions(
             session, month="all", search=search, category_id=category_id, kind=kind, page=1
         )
+    # Week, year and custom views: rows, totals and where the timeframe controls lead. The empty
+    # December week and the range after the data depend on which dates are visible.
+    for name, week, year, date_from, date_to in (
+        ("week", "2026-11-16", None, None, None),
+        ("latest week", "latest", None, None, None),
+        ("year", None, "2026", None, None),
+        ("first year", None, "2025", None, None),
+        ("custom", None, None, "2026-11-01", "2026-11-21"),
+        ("custom after the data", None, None, "2026-12-01", "2026-12-31"),
+    ):
+        found[name] = transactions.list_transactions(
+            session,
+            month=None,
+            search="",
+            category_id=None,
+            kind=None,
+            page=1,
+            week=week,
+            year=year,
+            date_from=date_from,
+            date_to=date_to,
+        )
     found["newest editable"] = transactions.newest_editable_id(session)
     chosen: str | None
     for chosen in [*MONTHS, None]:

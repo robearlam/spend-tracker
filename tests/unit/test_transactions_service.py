@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from spend_tracker.db.models import Category, ImportBatch, Transaction
+from spend_tracker.domain.periods import PeriodKind
 from spend_tracker.domain.thresholds import TRANSACTIONS_PAGE_SIZE
 from spend_tracker.services import auth, paging, transactions
 from spend_tracker.services.session import Session
@@ -327,6 +328,227 @@ def test_the_list_never_commits_or_changes_stored_values(seeded: Session) -> Non
     assert not seeded.dirty
     after = seeded.execute(stored).all()
     assert before == after
+
+
+def _timeframe(
+    session: Session,
+    *,
+    month: str | None = None,
+    week: str | None = None,
+    year: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    shown_from: str | None = None,
+    shown_to: str | None = None,
+    search: str = "",
+) -> tuple[TransactionList, transactions.TimeframeView]:
+    result = transactions.list_transactions(
+        session,
+        month=month,
+        search=search,
+        category_id=None,
+        kind=None,
+        page=1,
+        week=week,
+        year=year,
+        date_from=date_from,
+        date_to=date_to,
+        shown_from=shown_from,
+        shown_to=shown_to,
+    )
+    assert result.timeframe is not None
+    return result, result.timeframe
+
+
+def _choice(view: transactions.TimeframeView, kind: PeriodKind) -> str:
+    return "&".join(f"{name}={value}" for name, value in dict(view.choices)[kind])
+
+
+def test_a_week_runs_monday_to_sunday_across_a_year_end(seeded: Session) -> None:
+    result, view = _timeframe(seeded, week="2027-01-03")
+
+    assert view.kind is PeriodKind.WEEK
+    assert view.params == (("week", "2026-12-28"),)
+    assert _descriptions(result) == ["EXAMPLE NEW YEARS DAY", "EXAMPLE NEW YEARS EVE"]
+    assert (result.pagination.total, result.spend_minor) == (2, 10000)
+    assert result.month is None
+    assert not result.all_months
+    assert result.picker is None
+    assert view.label("DD/MM/YYYY") == "28/12/2026 \u2013 03/01/2027"
+
+
+def test_a_year_lists_and_counts_the_whole_year_with_the_filters(seeded: Session) -> None:
+    result, view = _timeframe(seeded, year="2026")
+    searched, _ = _timeframe(seeded, year="2026", search="bakery")
+
+    assert result.pagination.total == 7
+    assert result.spend_minor == 1000 + 2000 + 500 + 700 - 300 + 4000
+    assert view.label("DD/MM/YYYY") == "2026"
+    assert (searched.pagination.total, searched.spend_minor) == (1, 500)
+
+
+def test_a_custom_range_includes_both_days(seeded: Session) -> None:
+    result, view = _timeframe(seeded, date_from="2026-10-31", date_to="2026-11-01")
+
+    assert _descriptions(result) == ["EXAMPLE NOV FIRST", "EXAMPLE OCTOBER END"]
+    assert result.spend_minor == 3000
+    assert view.kind is PeriodKind.CUSTOM
+    assert (view.from_value, view.to_value) == ("2026-10-31", "2026-11-01")
+    assert (view.previous, view.next, view.range_error) == (None, None, None)
+    assert view.label("DD/MM/YYYY") == ""
+
+
+@pytest.mark.parametrize(
+    ("kind", "first_value", "second_value", "last_value", "before_last"),
+    [
+        ("week", "2026-10-26", "2026-11-02", "2026-12-28", "2026-12-21"),
+        ("year", "2026", "2027", "2027", "2026"),
+    ],
+)
+def test_the_arrows_stop_at_the_first_and_last_period_with_data(
+    seeded: Session,
+    kind: str,
+    first_value: str,
+    second_value: str,
+    last_value: str,
+    before_last: str,
+) -> None:
+    def view_of(value: str) -> transactions.TimeframeView:
+        return _timeframe(
+            seeded,
+            week=value if kind == "week" else None,
+            year=value if kind == "year" else None,
+        )[1]
+
+    first = view_of("2026-10-31" if kind == "week" else first_value)
+    last = view_of("2027-01-01" if kind == "week" else last_value)
+
+    assert (first.previous, first.next) == (None, ((kind, second_value),))
+    assert (last.previous, last.next) == (((kind, before_last),), None)
+
+
+@pytest.mark.parametrize(
+    ("week", "year", "shown"),
+    [
+        ("2020-01-01", None, (("week", "2026-10-26"),)),
+        ("2030-01-01", None, (("week", "2026-12-28"),)),
+        ("banana", None, (("week", "2026-12-28"),)),
+        (None, "2001", (("year", "2026"),)),
+        (None, "2050", (("year", "2027"),)),
+        (None, "9999", (("year", "2027"),)),
+        (None, "", (("year", "2027"),)),
+    ],
+)
+def test_an_unusable_or_outside_week_or_year_shows_one_with_data(
+    seeded: Session, week: str | None, year: str | None, shown: tuple[tuple[str, str], ...]
+) -> None:
+    assert _timeframe(seeded, week=week, year=year)[1].params == shown
+
+
+def test_a_week_inside_the_data_without_rows_is_shown_empty(seeded: Session) -> None:
+    result, view = _timeframe(seeded, week="2026-11-09")
+
+    assert view.params == (("week", "2026-11-09"),)
+    assert result.rows == []
+    assert result.has_any_transactions
+
+
+def test_choices_hold_the_last_day_of_the_timeframe_shown(seeded: Session) -> None:
+    _, view = _timeframe(seeded, month="2026-11")
+
+    assert [kind for kind, _ in view.choices] == list(PeriodKind)
+    assert _choice(view, PeriodKind.MONTH) == "month=2026-11"
+    assert _choice(view, PeriodKind.YEAR) == "year=2026"
+    assert _choice(view, PeriodKind.ALL) == "month=all"
+    assert _choice(view, PeriodKind.CUSTOM) == "from=2026-11-01&to=2026-11-30"
+    # The week of 30/11 has nothing: the nearest earlier transaction (25/11) picks the week.
+    assert _choice(view, PeriodKind.WEEK) == "week=2026-11-23"
+
+
+def test_all_time_choices_hold_the_last_date_with_data(seeded: Session) -> None:
+    result, view = _timeframe(seeded, month="all")
+
+    assert result.all_months
+    assert view.period is None
+    assert view.label("DD/MM/YYYY") == "All time"
+    assert _choice(view, PeriodKind.MONTH) == "month=2027-01"
+    assert _choice(view, PeriodKind.CUSTOM) == "from=2026-10-31&to=2027-01-01"
+
+
+def test_choices_fall_forward_when_nothing_is_earlier(seeded: Session) -> None:
+    _, view = _timeframe(seeded, date_from="2020-01-01", date_to="2020-01-31")
+
+    assert _choice(view, PeriodKind.WEEK) == "week=2026-10-26"
+    assert _choice(view, PeriodKind.MONTH) == "month=2026-10"
+    assert _choice(view, PeriodKind.YEAR) == "year=2026"
+
+
+def test_a_choice_stays_on_a_period_with_data_only_after_the_anchor_day(seeded: Session) -> None:
+    _, view = _timeframe(seeded, date_from="2027-01-01", date_to="2027-01-01")
+    _, earlier = _timeframe(seeded, date_from="2026-01-01", date_to="2026-01-31")
+
+    assert _choice(view, PeriodKind.YEAR) == "year=2027"
+    # Anchored on 31/01/2026, before any data: the year 2026 has some, so it is the one.
+    assert _choice(earlier, PeriodKind.YEAR) == "year=2026"
+
+
+def test_choices_ignore_the_filters_and_hidden_rows(seeded: Session) -> None:
+    _, searched = _timeframe(seeded, month="2026-11", search="bakery")
+    for row in seeded.scalars(select(Transaction).where(Transaction.date == date(2026, 11, 25))):
+        row.hidden = True
+    seeded.commit()
+    _, hidden = _timeframe(seeded, month="2026-11")
+
+    assert _choice(searched, PeriodKind.WEEK) == "week=2026-11-23"
+    assert _choice(hidden, PeriodKind.WEEK) == "week=2026-11-16"
+
+
+def test_a_reversed_range_keeps_the_shown_one_and_the_typed_values(seeded: Session) -> None:
+    result, view = _timeframe(
+        seeded,
+        date_from="2026-11-04",
+        date_to="2026-10-31",
+        shown_from="2026-10-31",
+        shown_to="2026-11-01",
+    )
+
+    assert view.range_error == "The end date must be on or after the start date"
+    assert (view.from_value, view.to_value) == ("2026-11-04", "2026-10-31")
+    assert view.params == (("from", "2026-10-31"), ("to", "2026-11-01"))
+    assert len(result.rows) == 2
+
+
+@pytest.mark.parametrize(("date_from", "date_to"), [("", "2026-11-04"), ("2026-11-04", None)])
+def test_a_missing_date_keeps_the_shown_range_without_a_message(
+    seeded: Session, date_from: str, date_to: str | None
+) -> None:
+    _, view = _timeframe(
+        seeded,
+        date_from=date_from,
+        date_to=date_to,
+        shown_from="2026-10-31",
+        shown_to="2026-11-01",
+    )
+
+    assert view.range_error is None
+    assert (view.from_value, view.to_value) == ("2026-10-31", "2026-11-01")
+
+
+def test_a_bad_range_with_none_shown_is_the_latest_month(seeded: Session) -> None:
+    result, view = _timeframe(seeded, month="2026-10", date_from="2026-11-04", date_to="2026-10-31")
+
+    assert result.month == "2027-01"
+    assert view.kind is PeriodKind.MONTH
+    assert view.range_error is None
+
+
+def test_there_is_no_timeframe_without_data(db_session: Session, batch_id: int) -> None:
+    result = transactions.list_transactions(
+        db_session, month=None, search="", category_id=None, kind=None, page=1, year="2026"
+    )
+
+    assert result.timeframe is None
+    assert not result.has_any_transactions
 
 
 def test_days_group_consecutive_rows_of_one_day(seeded: Session) -> None:

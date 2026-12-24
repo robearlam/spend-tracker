@@ -1,5 +1,8 @@
 """The transactions page through the real app: months, filters, paging, rows and empty states."""
 
+import re
+from urllib.parse import quote
+
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
@@ -9,6 +12,8 @@ from spend_tracker.db.models import Transaction
 from tests.support.builders import Builders, Row
 from tests.support.html import (
     elements_with_testid,
+    form_value,
+    forms_by_action,
     link_href,
     rel_href,
     select_options,
@@ -102,7 +107,7 @@ def test_rows_of_a_statement_spanning_two_months_split_between_them(
 
 def test_all_months_lists_every_month_newest_first(november: Site) -> None:
     html = _page(november, "?month=all")
-    assert elements_with_testid(html, "month-label")[0].text == "All months"
+    assert elements_with_testid(html, "month-label")[0].text == "All time"
     assert _row_descriptions(html)[-1] == "EXAMPLE METRO FUEL"
     assert len(_row_descriptions(html)) == 5
 
@@ -229,10 +234,175 @@ def test_the_month_picker_disables_next_on_the_latest_and_previous_on_the_earlie
     )
 
 
-def test_all_months_disables_both_arrows(november: Site) -> None:
+def test_all_time_has_no_arrows(november: Site) -> None:
     html = _page(november, "?month=all")
     for testid in ("month-prev", "month-next"):
-        assert elements_with_testid(html, testid)[0].attrs["aria-disabled"] == "true"
+        assert elements_with_testid(html, testid) == []
+
+
+# -- timeframes (ADR-013) -----------------------------------------------------------------------
+
+
+def _picker(html: str) -> dict[str, str]:
+    """The picker's links, ``{name: href}``, in page order."""
+    [picker] = elements_with_testid(html, "timeframe-picker")
+    names = ["Week", "Month", "Year", "All time", "Custom range"]
+    assert picker.text == " ".join(names)
+    return {name: link_href(html, name) or "" for name in names}
+
+
+def _current(html: str) -> list[str]:
+    return re.findall(r'aria-current="page"\s+class="[^"]*min-w-11[^"]*">([^<]+)</a>', html)
+
+
+def test_the_picker_links_to_each_timeframe_and_marks_the_current_one(november: Site) -> None:
+    html = _page(november)
+
+    assert _picker(html) == {
+        "Week": "/transactions?week=2026-11-09",
+        "Month": "/transactions?month=2026-11",
+        "Year": "/transactions?year=2026",
+        "All time": "/transactions?month=all",
+        "Custom range": "/transactions?from=2026-11-01&to=2026-11-30",
+    }
+    assert _current(html) == ["Month"]
+    assert _current(_page(november, "?year=2026")) == ["Year"]
+
+
+@pytest.mark.parametrize(
+    ("query", "unit", "previous", "following"),
+    [
+        ("?week=2026-10-21", "week", None, "/transactions?week=2026-10-26"),
+        ("?week=2026-11-10", "week", "/transactions?week=2026-11-02", None),
+        ("?year=2026", "year", None, None),
+    ],
+)
+def test_week_and_year_arrows_name_their_unit(
+    november: Site, query: str, unit: str, previous: str | None, following: str | None
+) -> None:
+    html = _page(november, query)
+
+    for testid, label, href in (
+        ("month-prev", f"Previous {unit}", previous),
+        ("month-next", f"Next {unit}", following),
+    ):
+        [arrow] = elements_with_testid(html, testid)
+        assert arrow.attrs["aria-label"] == label
+        assert arrow.attrs.get("href") == href
+        assert arrow.attrs.get("aria-disabled") == (None if href else "true")
+
+
+def test_the_range_form_is_prefilled_and_carries_the_filters(november: Site) -> None:
+    html = _page(november, "?from=2026-10-20&to=2026-11-05&q=example&type=purchase")
+
+    [form] = [f for f in forms_by_action(html, "/transactions") if "from" in f]
+    assert form == {
+        "shown_from": "2026-10-20",
+        "shown_to": "2026-11-05",
+        "q": "example",
+        "type": "purchase",
+        "from": "2026-10-20",
+        "to": "2026-11-05",
+    }
+    assert elements_with_testid(html, "month-picker") == []
+    assert elements_with_testid(html, "month-label") == []
+
+
+def test_a_reversed_range_answers_200_and_keeps_the_typed_values(november: Site) -> None:
+    html = _page(
+        november,
+        "?from=2026-11-05&to=2026-10-20&shown_from=2026-11-01&shown_to=2026-11-04",
+    )
+
+    assert "The end date must be on or after the start date" in visible_text(html)
+    assert form_value(html, "from") == "2026-11-05"
+    assert form_value(html, "to") == "2026-10-20"
+    assert _row_descriptions(html) == ["EXAMPLE CORNER BAKERY", "EXAMPLE FRESHWAY 3021"]
+
+
+@pytest.mark.parametrize(
+    "query", ["?from=&to=2026-11-04", "?to=banana", "?from=9999-12-31&to=9999-12-31"]
+)
+def test_an_unusable_range_with_none_shown_is_the_latest_month(november: Site, query: str) -> None:
+    html = _page(november, query)
+
+    assert elements_with_testid(html, "month-label")[0].text == "November 2026"
+    assert "The end date" not in visible_text(html)
+
+
+@pytest.mark.parametrize(
+    ("query", "label"),
+    [("?week=banana", "09/11/2026 \u2013 15/11/2026"), ("?year=9999", "2026")],
+)
+def test_an_unusable_week_or_year_shows_the_latest(november: Site, query: str, label: str) -> None:
+    assert elements_with_testid(_page(november, query), "month-label")[0].text == label
+
+
+@pytest.mark.parametrize(
+    "query", ["?week=2026-10-27", "?from=2026-10-01&to=2026-10-02", "?year=2026"]
+)
+def test_an_empty_week_year_or_range_says_so(site: Site, builders: Builders, query: str) -> None:
+    site.start()
+    builders.import_rows([("2025-09-05", "EXAMPLE A", "5.00"), ("2027-11-05", "EXAMPLE B", "5.00")])
+
+    html = _page(site, query)
+
+    assert "No transactions in this timeframe" in visible_text(html)
+    assert elements_with_testid(html, "tx-row") == []
+
+
+@pytest.mark.parametrize(
+    ("timeframe", "kept"),
+    [
+        ("week=2026-11-02", "week=2026-11-02"),
+        ("year=2026", "year=2026"),
+        ("from=2026-11-01&to=2026-11-30", "from=2026-11-01&to=2026-11-30"),
+    ],
+)
+def test_clear_filters_and_the_edit_link_keep_the_timeframe(
+    november: Site, timeframe: str, kept: str
+) -> None:
+    empty = _page(november, f"?{timeframe}&q=nothing-like-this")
+    listed = _page(november, f"?{timeframe}&q=example")
+
+    assert "No transactions match" in visible_text(empty)
+    assert link_href(empty, "Clear filters") == f"/transactions?{kept}"
+    edit = f"/edit?next={quote(f'/transactions?{kept}&q=example')}"
+    assert edit in listed
+    assert link_href(listed, "Dashboard") == "/dashboard"
+    assert link_href(listed, "Transactions") == "/transactions"
+    assert link_href(listed, "Insights") == "/insights"
+
+
+@pytest.mark.parametrize("timeframe", ["week=2026-11-02", "year=2026"])
+def test_paging_and_the_picker_keep_the_timeframe_and_filters(
+    site: Site, builders: Builders, timeframe: str
+) -> None:
+    site.start()
+    builders.import_rows(
+        [("2026-11-04", f"EXAMPLE SHOP {number:03d}", "1.00") for number in range(40)]
+    )
+    builders.import_rows(
+        [("2026-11-05", f"EXAMPLE STORE {number:03d}", "1.00") for number in range(11)]
+    )
+
+    html = _page(site, f"?{timeframe}&q=example")
+
+    assert elements_with_testid(html, "summary")[0].text == "51 transactions · spend $51.00"
+    assert rel_href(html, "next") == f"/transactions?{timeframe}&q=example&page=2"
+    assert _picker(html)["Month"] == "/transactions?month=2026-11&q=example"
+    name, value = timeframe.split("=")
+    assert f'<input type="hidden" name="{name}" value="{value}" form="list-filters">' in html
+
+
+def test_an_empty_database_ignores_the_timeframe(site: Site) -> None:
+    site.start()
+
+    html = _page(site, "?year=2026")
+
+    assert "No transactions yet" in visible_text(html)
+    assert elements_with_testid(html, "timeframe-picker") == []
+    assert elements_with_testid(html, "month-picker") == []
 
 
 def test_the_picked_month_follows_to_dashboard_and_insights_links(november: Site) -> None:

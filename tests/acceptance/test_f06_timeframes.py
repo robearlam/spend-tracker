@@ -3,13 +3,9 @@
 
 from pathlib import Path
 
-import pytest
-
 from tests.support import statements
 from tests.support.html import elements_with_testid, form_value, link_href, money_text
 from tests.support.site import ListView, Site
-
-PENDING = "pending: F6 timeframes on the Transactions page"
 
 NOVEMBER = "6 transactions · spend $93.35"
 YEAR = "7 transactions · spend $177.60"
@@ -29,7 +25,6 @@ def _step(site: Site, view: ListView, direction: str) -> ListView:
     return site.list_view(href)
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_the_latest_month_opens_and_the_whole_year_can_be_chosen(
     site: Site, tmp_path: Path
 ) -> None:
@@ -49,7 +44,6 @@ def test_f06_the_latest_month_opens_and_the_whole_year_can_be_chosen(
     assert site.list_view("/transactions?month=2026-11").summary == NOVEMBER
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_weeks_run_monday_to_sunday_and_the_arrows_stop_at_the_data(
     site: Site, tmp_path: Path
 ) -> None:
@@ -72,7 +66,6 @@ def test_f06_weeks_run_monday_to_sunday_and_the_arrows_stop_at_the_data(
     assert [row.amount for row in following.rows] == [money_text("-$15.00")]
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_all_time_lists_everything_with_no_arrows(site: Site, tmp_path: Path) -> None:
     """PRD 005: All time -> 7 transactions, no arrows; `/transactions?month=all` shows what it
     did."""
@@ -87,7 +80,6 @@ def test_f06_all_time_lists_everything_with_no_arrows(site: Site, tmp_path: Path
     assert [row.id for row in old_address.rows] == [row.id for row in all_time.rows]
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_a_custom_range_includes_both_days(site: Site, tmp_path: Path) -> None:
     """PRD 005: From and To start as the days of the timeframe shown; 31/10/2026 to 04/11/2026 ->
     6 transactions, everything but the repayment, spend $177.60. There are no arrows."""
@@ -103,7 +95,6 @@ def test_f06_a_custom_range_includes_both_days(site: Site, tmp_path: Path) -> No
     assert elements_with_testid(ranged.html, "month-next") == []
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_a_backwards_range_is_refused_and_an_empty_one_says_so(
     site: Site, tmp_path: Path
 ) -> None:
@@ -124,7 +115,6 @@ def test_f06_a_backwards_range_is_refused_and_an_empty_one_says_so(
     assert empty.rows == []
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f06_filters_stay_on_when_the_timeframe_changes(site: Site, tmp_path: Path) -> None:
     """PRD 005: year 2026 with the search `PROVIDORE` -> 2 transactions, spend $51.00; switch to
     Month and the search is still applied. The menu opens the Month view again."""

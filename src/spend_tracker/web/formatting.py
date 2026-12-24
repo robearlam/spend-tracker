@@ -13,22 +13,7 @@ from spend_tracker.domain.budgets import amount_text
 from spend_tracker.domain.currencies import get_currency
 from spend_tracker.domain.dates import format_date
 from spend_tracker.domain.money import format_money
-
-_MONTH_NAMES = (
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-)
-
+from spend_tracker.domain.months import MONTH_NAMES
 
 _DAY_NAMES = (
     "Monday",
@@ -43,7 +28,7 @@ _DAY_NAMES = (
 
 def day_heading(day: dt.date) -> str:
     """``2026-11-28`` as ``Saturday 28 November`` (English names, whatever the locale)."""
-    return f"{_DAY_NAMES[day.weekday()]} {day.day} {_MONTH_NAMES[day.month - 1]}"
+    return f"{_DAY_NAMES[day.weekday()]} {day.day} {MONTH_NAMES[day.month - 1]}"
 
 
 def currency_symbol(currency_code: str) -> str:
@@ -126,4 +111,4 @@ def time_utc(moment: dt.datetime) -> str:
 def month_label(year_month: str) -> str:
     """``2026-11`` as ``November 2026``."""
     year, _, month = year_month.partition("-")
-    return f"{_MONTH_NAMES[int(month) - 1]} {int(year)}"
+    return f"{MONTH_NAMES[int(month) - 1]} {int(year)}"

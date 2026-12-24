@@ -1,4 +1,4 @@
-"""The transactions list (one month at a time, with search, filters and paging) and the edit,
+"""The transactions list (one timeframe at a time, with search, filters and paging) and the edit,
 revert, hide and delete routes, and the "Show hidden" view with Unhide."""
 
 from dataclasses import dataclass, field, replace
@@ -13,6 +13,7 @@ from spend_tracker.domain.errors import (
     SpendTrackerError,
     TransactionNotFoundError,
 )
+from spend_tracker.domain.periods import PeriodParams
 from spend_tracker.services import hidden, imports, transactions
 from spend_tracker.services.session import Session
 from spend_tracker.web.dependencies import SessionDep
@@ -32,13 +33,14 @@ def _number(text: str | None, default: int | None) -> int | None:
 
 @dataclass(frozen=True, slots=True)
 class Links:
-    """The URLs of the page being shown, each keeping the month and filters it is not changing."""
+    """The URLs of the page being shown, each keeping the timeframe and filters it is not
+    changing."""
 
     listing: transactions.TransactionList
 
-    def _url(self, month: str, page: int = 1, *, keep_filters: bool = True) -> str:
+    def _url(self, timeframe: PeriodParams, page: int = 1, *, keep_filters: bool = True) -> str:
         listing = self.listing
-        params: list[tuple[str, str]] = [("month", month)]
+        params = list(timeframe)
         if keep_filters:
             if listing.search:
                 params.append(("q", listing.search))
@@ -51,20 +53,23 @@ class Links:
         return f"/transactions?{urlencode(params)}"
 
     @property
-    def _month(self) -> str:
-        return self.listing.month or transactions.ALL_MONTHS
+    def _shown(self) -> PeriodParams:
+        return self.listing.timeframe.params if self.listing.timeframe else ()
 
-    def month(self, month: str) -> str:
-        """Another month, same filters, first page."""
-        return self._url(month)
+    def to(self, timeframe: PeriodParams) -> str:
+        """Another timeframe, same filters, first page."""
+        return self._url(timeframe)
 
     def page(self, number: int) -> str:
-        """Another page of this month and these filters."""
-        return self._url(self._month, number)
+        """Another page of this timeframe and these filters."""
+        return self._url(self._shown, number)
 
     def cleared(self) -> str:
-        """This month with every filter removed."""
-        return self._url(self._month, keep_filters=False)
+        """This timeframe with every filter removed."""
+        return self._url(self._shown, keep_filters=False)
+
+
+LIST_PATH = "/transactions"
 
 
 @router.get("/transactions", response_class=HTMLResponse)
@@ -76,6 +81,12 @@ def transactions_page(
     category: Annotated[str | None, Query()] = None,
     kind: Annotated[str | None, Query(alias="type")] = None,
     page: Annotated[str | None, Query()] = None,
+    week: Annotated[str | None, Query()] = None,
+    year: Annotated[str | None, Query()] = None,
+    date_from: Annotated[str | None, Query(alias="from")] = None,
+    date_to: Annotated[str | None, Query(alias="to")] = None,
+    shown_from: Annotated[str | None, Query()] = None,
+    shown_to: Annotated[str | None, Query()] = None,
 ) -> HTMLResponse:
     listing = transactions.list_transactions(
         session,
@@ -84,9 +95,15 @@ def transactions_page(
         category_id=_number(category, None),
         kind=kind,
         page=_number(page, 1) or 1,
+        week=week,
+        year=year,
+        date_from=date_from,
+        date_to=date_to,
+        shown_from=shown_from,
+        shown_to=shown_to,
     )
     settings = imports.display_settings(session)
-    here = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    links = Links(listing)
     return templates.TemplateResponse(
         request,
         "transactions/index.html",
@@ -94,8 +111,9 @@ def transactions_page(
             "active": "transactions",
             "selected_month": listing.month or "",
             "listing": listing,
-            "links": Links(listing),
-            "current_url": here,
+            "links": links,
+            # Where the edit drawer returns to: the canonical address of the listed page.
+            "current_url": links.page(listing.pagination.page) if listing.timeframe else LIST_PATH,
             "currency": settings.currency,
             "date_format": settings.date_format,
         },
@@ -103,8 +121,6 @@ def transactions_page(
 
 
 # -- the edit drawer ----------------------------------------------------------------------------
-
-LIST_PATH = "/transactions"
 
 
 def _safe_next(value: str | None) -> str:

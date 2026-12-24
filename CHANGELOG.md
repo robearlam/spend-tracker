@@ -8,6 +8,7 @@ All notable changes to Spend Tracker are listed here. The format follows
 ### Added
 
 - A favicon on every page, and a home-screen icon for phones.
+- Choose a week, month, year, all time or a custom range on the transactions list.
 - Milestone 1: create your account and sign in.
 - Import statement PDFs, with a preview and handling of duplicate transactions.
 - Categories and rules that sort transactions and learn from your corrections.
