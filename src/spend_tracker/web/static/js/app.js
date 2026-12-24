@@ -307,13 +307,27 @@ document.addEventListener("keydown", (event) => {
 //   [data-modal]         the <dialog> the server rendered
 //   [data-dialog-open]   the control that opened it: it gets focus back when the dialog closes
 //   [data-dialog-close]  Cancel and the close button (links): they close it instead of navigating
+//   [data-dialog-submit] a form in it that posts with HTMX: the dialog closes once it has worked
+// The opener may also be a form (Review's Delete): focus then goes back to its button.
 // However it closes (Escape, Cancel, the backdrop), #dialog is emptied and the opener is focused.
 let dialogOpener = null;
 
 document.addEventListener("htmx:beforeRequest", (event) => {
   const source = event.detail?.elt;
   if (source instanceof Element && source.matches("[data-dialog-open]")) {
-    dialogOpener = source;
+    dialogOpener =
+      source instanceof HTMLFormElement ? source.querySelector("button[type=submit]") : source;
+  }
+});
+
+document.addEventListener("htmx:afterRequest", (event) => {
+  const source = event.detail?.elt;
+  if (!(source instanceof Element) || !source.matches("[data-dialog-submit]")) {
+    return;
+  }
+  // On a 404 too, or the "no longer exists" toast would sit behind the backdrop.
+  if (event.detail.successful || event.detail.xhr?.status === 404) {
+    source.closest("dialog[data-modal]")?.close();
   }
 });
 

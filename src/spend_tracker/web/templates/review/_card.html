@@ -2,8 +2,9 @@
 {% from "macros/category_select.html" import category_select %}
 {% from "macros/field.html" import control_class %}
 {% from "macros/hide.html" import hide_form %}
+{% from "macros/delete.html" import delete_form %}
 
-{#- One flagged payment with its save form and its Hide form. `item` is a ReviewItem and `categories` the category choices;
+{#- One flagged payment with its save form, its Delete form and its Hide form.`item` is a ReviewItem and `categories` the category choices;
     `currency`, `date_format` and `page_number` come from the route. After a refusal the route also
     passes `card_form` (category_id, note, keyword, remember, error): what the person typed.
     The form posts with HTMX and swaps this whole card; without JavaScript it is a plain POST. -#}
@@ -61,5 +62,8 @@
     </div>
   </form>
   {#- After the save form, which stays the card's first. -#}
-  {{ hide_form(csrf_token(), [item.id], page_number | default(1), "review-card", "Hide", "review-hide", form_class="flex justify-end", button_class="max-md:w-full") }}
+  <div class="flex justify-end gap-3">
+    {{ delete_form(csrf_token(), [item.id], page_number | default(1), "Delete", "review-delete", form_class="max-md:flex-1", button_class="max-md:w-full") }}
+    {{ hide_form(csrf_token(), [item.id], page_number | default(1), "review-card", "Hide", "review-hide", form_class="max-md:flex-1", button_class="max-md:w-full") }}
+  </div>
 </article>

@@ -233,6 +233,71 @@ def review_hide_undo(
     return _back_to_review(request)
 
 
+@router.post(REVIEW_PATH + "/delete/ask", response_model=None)
+def review_delete_ask(
+    request: Request,
+    session: SessionDep,
+    transaction_ids: Annotated[str, Form()] = "",
+    page: Annotated[str | None, Form()] = None,
+) -> HTMLResponse:
+    """The question before a delete: a dialog over HTMX, a page otherwise. Changes nothing."""
+    settings = imports.display_settings(session)
+    page_number = _number(page)
+    try:
+        question = review.delete_question(session, _ids(transaction_ids))
+    except TransactionNotFoundError as error:
+        raise HTTPException(status_code=404) from error
+    title = (
+        "Delete this transaction?"
+        if question.count == 1
+        else f"Delete all {question.count} transactions from {question.merchant}?"
+    )
+    in_dialog = _is_htmx(request)
+    return templates.TemplateResponse(
+        request,
+        "review/_delete_dialog.html" if in_dialog else "review/delete.html",
+        {
+            "active": "review",
+            "question": question,
+            "title": title,
+            "in_dialog": in_dialog,
+            "back_url": _page_url(page_number),
+            "page_number": page_number,
+            "currency": settings.currency,
+            "date_format": settings.date_format,
+        },
+    )
+
+
+@router.post(REVIEW_PATH + "/delete", response_model=None)
+def review_delete(
+    request: Request,
+    session: SessionDep,
+    transaction_ids: Annotated[str, Form()] = "",
+    page: Annotated[str | None, Form()] = None,
+) -> Response:
+    settings = imports.display_settings(session)
+    page_number = _number(page)
+    snapshot = review.page_snapshot(session)  # before the rows leave
+    try:
+        result = review.delete_rows(session, _ids(transaction_ids))
+    except TransactionNotFoundError as error:
+        raise HTTPException(status_code=404) from error
+    if not _is_htmx(request):
+        return RedirectResponse(_page_url(page_number), status_code=303)
+    return _render_reviewed(
+        request,
+        session,
+        settings,
+        page_number,
+        snapshot,
+        key=result.key,
+        remaining=review.unreviewed_count(session),
+        toast_template="review/_deleted_toast.html",
+        toast={"result": result},
+    )
+
+
 @router.post(REVIEW_PATH + "/{transaction_id}", response_model=None)
 def review_save(
     request: Request,

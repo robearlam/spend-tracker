@@ -2,9 +2,10 @@
 {% from "macros/category_select.html" import category_select %}
 {% from "macros/field.html" import control_class %}
 {% from "macros/hide.html" import hide_form %}
+{% from "macros/delete.html" import delete_form %}
 
-{#- A merchant's flagged payments as one card with one save form (ADR-009), a Hide form per row and
-    a Hide all form. No form is inside another. `item` is a ReviewGroup and `categories`
+{#- A merchant's flagged payments as one card with one save form (ADR-009), Delete and Hide forms
+    per row, and Delete all and Hide all forms.No form is inside another. `item` is a ReviewGroup and `categories`
     the category choices; `currency`, `date_format` and `page_number` come from the route. After a
     refusal the route also passes `card_form` (category_id, note, note_included, keyword, remember,
     error). Every form value is an input or the select. -#}
@@ -42,7 +43,10 @@
       {% set signed = (0 - row.amount_minor) if row.type == "refund" else row.amount_minor %}
       <div class="flex shrink-0 items-center justify-between gap-3 md:flex-col md:items-end md:gap-2">
         <div data-testid="amount" class="shrink-0 font-bold tabular-nums {{ 'text-ui-positive' if row.type == 'refund' else '' }}">{{ signed | money(currency) }}</div>
-        {{ hide_form(csrf_token(), [row.id], page_number | default(1), "review-group", "Hide", "review-hide", aria_label="Hide " ~ row.description ~ ", " ~ (signed | money(currency)), button_class="px-4 max-md:min-w-11") }}
+        <div class="flex gap-2">
+          {{ delete_form(csrf_token(), [row.id], page_number | default(1), "Delete", "review-delete", aria_label="Delete " ~ row.description ~ ", " ~ (signed | money(currency)), button_class="px-4 max-md:min-w-11") }}
+          {{ hide_form(csrf_token(), [row.id], page_number | default(1), "review-group", "Hide", "review-hide", aria_label="Hide " ~ row.description ~ ", " ~ (signed | money(currency)), button_class="px-4 max-md:min-w-11") }}
+        </div>
       </div>
     </li>
     {% endfor %}
@@ -77,5 +81,8 @@
       <p class="mt-2 text-xs text-ui-muted">Untick for Just this once: only these transactions change.</p>
     </div>
   </form>
-  {{ hide_form(csrf_token(), item.transaction_ids, page_number | default(1), "review-group", "Hide all", "review-hide-all", form_class="flex justify-end", button_class="max-md:w-full") }}
+  <div class="flex justify-end gap-3">
+    {{ delete_form(csrf_token(), item.transaction_ids, page_number | default(1), "Delete all", "review-delete-all", form_class="max-md:flex-1", button_class="max-md:w-full") }}
+    {{ hide_form(csrf_token(), item.transaction_ids, page_number | default(1), "review-group", "Hide all", "review-hide-all", form_class="max-md:flex-1", button_class="max-md:w-full") }}
+  </div>
 </article>

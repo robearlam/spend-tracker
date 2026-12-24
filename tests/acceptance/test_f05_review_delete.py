@@ -39,7 +39,6 @@ def _descriptions(site: Site) -> list[str]:
     return [item.description for item in site.review_items()]
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f05_delete_on_a_single_card(site: Site, tmp_path: Path) -> None:
     """PRD 005: press Delete on the $55.35 purchase and confirm -> the card leaves, the badge
     falls by 1, November 2026 spend goes from $93.35 to $38.00, a toast confirms it without
@@ -59,7 +58,6 @@ def test_f05_delete_on_a_single_card(site: Site, tmp_path: Path) -> None:
     assert [rule for rule in site.rules() if rule.source == "Yours"] == []
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f05_delete_asks_first_and_cancel_changes_nothing(site: Site, tmp_path: Path) -> None:
     """PRD 005: press Delete, then Cancel -> nothing changes. The question for one transaction is
     the existing delete question; for a group, `Delete all 2 transactions from ...?`."""
@@ -82,7 +80,6 @@ def test_f05_delete_asks_first_and_cancel_changes_nothing(site: Site, tmp_path: 
     assert site.dashboard("2026-11").total == "$93.35"
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f05_delete_one_row_of_a_group_leaves_a_single_card(site: Site, tmp_path: Path) -> None:
     """PRD 005: press Delete on the $38.00 providore row and confirm -> a single card for $13.00
     is left."""
@@ -100,7 +97,6 @@ def test_f05_delete_one_row_of_a_group_leaves_a_single_card(site: Site, tmp_path
     assert site.dashboard("2026-11").total == "$55.35"
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f05_delete_all_on_a_group(site: Site, tmp_path: Path) -> None:
     """PRD 005: press Delete all on the providore group and confirm -> the card leaves, the badge
     falls by 2 and November 2026 spend falls by $51.00."""
@@ -116,7 +112,6 @@ def test_f05_delete_all_on_a_group(site: Site, tmp_path: Path) -> None:
     assert site.dashboard("2026-11").total == "$42.35"
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f05_importing_again_brings_a_deleted_transaction_back(site: Site, tmp_path: Path) -> None:
     """PRD 005: after deleting the $55.35 purchase, import the same statement again ->
     `1 to import`, 6 duplicates."""
@@ -130,7 +125,6 @@ def test_f05_importing_again_brings_a_deleted_transaction_back(site: Site, tmp_p
     assert len(again.duplicates) == 6
 
 
-@pytest.mark.skip(reason=PENDING)
 def test_f05_deleting_before_scrolling_never_skips_a_card(site: Site, builders: Builders) -> None:
     """PRD 005: reviewing, hiding or deleting cards before scrolling on never causes a later card
     to be skipped or shown twice."""
@@ -154,7 +148,6 @@ def test_f05_deleting_before_scrolling_never_skips_a_card(site: Site, builders: 
 
 
 @pytest.mark.browser
-@pytest.mark.skip(reason=PENDING)
 def test_f05_the_delete_question_can_be_cancelled_or_confirmed_in_place(
     page: Page, live_site: Site, tmp_path: Path
 ) -> None:
