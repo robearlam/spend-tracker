@@ -8,5 +8,8 @@ commit = "b023cccef9e230cc0772aec31f3045e095626bca"
 [sandbox]
 enabled = true
 
+# No pauses for the human: a run goes from the PRD to Finished and stops only for an error.
 [checkpoints]
-after_intake = true      # pause after Intake for the human's review
+after_intake = false
+after_decomposition = false
+per_milestone = false
