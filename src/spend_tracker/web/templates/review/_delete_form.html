@@ -1,0 +1,19 @@
+{#- Review's delete question, shared by the dialog and the full page. From the route: `question`
+    (a DeleteQuestion), `in_dialog`, `back_url`, `page_number`, `currency` and `date_format`.
+    Only the dialog posts with HTMX: the card it replaces is not on the full page. -#}
+{% from "macros/delete.html" import delete_summary %}
+<form method="post" action="/review/delete"{% if in_dialog %} hx-post="/review/delete" hx-target="#{{ question.element_id }}" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" data-dialog-submit{% endif %} class="px-6 pb-6 pt-4">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="transaction_ids" value="{{ question.transaction_ids | join('.') }}">
+  <input type="hidden" name="page" value="{{ page_number }}">
+  {% if question.count == 1 %}
+  {{ delete_summary(question.description, question.date, question.amount_minor, question.type, currency, date_format) }}
+  <p class="mt-4 text-sm">This can't be undone. Importing the statement again brings it back.</p>
+  {% else %}
+  <p class="text-sm">This can't be undone. Importing their statements again brings them back.</p>
+  {% endif %}
+  <div class="mt-6 flex items-center justify-end gap-3">
+    <a href="{{ back_url }}" data-dialog-close class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10">Cancel</a>
+    <button type="submit" class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold text-ui-danger md:h-10 md:min-h-10">Delete</button>
+  </div>
+</form>

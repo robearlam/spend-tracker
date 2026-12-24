@@ -1,0 +1,10 @@
+{% from "macros/icons.html" import icon %}
+
+{#- The "Deleted" toast of Review. `result` is a DeleteResult; `currency` comes from the route.
+    A delete has no Undo. app.js fades the toast after a few seconds. -#}
+<div hx-swap-oob="beforeend:#toasts">
+  <div data-toast data-testid="toast" class="flex items-center gap-3 rounded-lg bg-ui-positive-soft px-4 py-3 text-sm text-ui-text max-md:items-start">
+    <span class="shrink-0 text-ui-positive max-md:mt-3">{{ icon("check", 18) }}</span>
+    <p class="min-w-0 flex-1 break-words max-md:py-3"><b class="font-semibold text-ui-positive">Deleted</b> · <span data-testid="toast-detail">{% if result.count == 1 %}{{ result.description }}, {{ result.total_minor | money(currency) }}{% else %}{{ result.merchant }}, {{ result.count }} transactions, {{ result.total_minor | money(currency) }}{% endif %}</span></p>
+  </div>
+</div>

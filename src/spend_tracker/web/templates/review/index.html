@@ -30,4 +30,6 @@
   <p data-testid="reload-note" data-reload-note{% if listing.items %} hidden{% endif %} class="rounded-lg border border-ui-border bg-ui-surface px-6 py-5 text-ui-muted shadow-sm">Reload the page for the next payments. <a href="/review" class="font-semibold text-ui-accent-text underline">Reload</a></p>
   {% endif %}
 </div>
+{#- The delete question opens here (app.js). Outside the list, so a card change leaves it. -#}
+<div id="dialog"></div>
 {% endblock %}

@@ -367,6 +367,104 @@ def test_the_hide_buttons_work_on_a_phone(page: Page, live_app: FastAPI, tmp_pat
     assert problems == []
 
 
+def test_deleting_one_row_of_a_group_reshapes_it_in_place(
+    page: Page, live_app: FastAPI, tmp_path: Path
+) -> None:
+    _import(live_app, tmp_path, GROUP_ROWS)
+    problems = _record_problems(page)
+    log_in_existing(page)
+    page.goto("/review")
+    note = _card(page, "BOLT AND NUT CO").get_by_label("Note (optional)")
+    note.fill("typed but not saved")
+    row = page.get_by_test_id("review-group-row").filter(has_text="$45.00")
+
+    row.get_by_test_id("review-delete").click()
+    page.get_by_role("dialog").get_by_role("button", name="Delete").click()
+
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(page.get_by_test_id("review-group")).to_have_count(0)
+    expect(page.get_by_test_id("review-card")).to_have_count(2)
+    expect(page.get_by_test_id("to-review-count")).to_have_text("2")
+    expect(page.get_by_test_id("review-count").first).to_have_text("2")
+    expect(page.get_by_test_id("toast")).to_contain_text("Deleted · ACME WIDGETS PTY, $45.00")
+    expect(note).to_have_value("typed but not saved")
+    assert problems == []
+
+
+@pytest.mark.parametrize("how", ["cancel", "escape"])
+def test_leaving_the_delete_question_returns_focus_to_its_button(
+    page: Page, live_app: FastAPI, tmp_path: Path, how: str
+) -> None:
+    _import(live_app, tmp_path, GROUP_ROWS)
+    problems = _record_problems(page)
+    log_in_existing(page)
+    page.goto("/review")
+    button = page.get_by_test_id("review-delete-all")
+    dialog = page.get_by_role("dialog")
+    button.click()
+    expect(dialog).to_be_visible()
+
+    if how == "cancel":
+        dialog.get_by_role("link", name="Cancel").click()
+    else:
+        page.keyboard.press("Escape")
+
+    expect(dialog).to_have_count(0)
+    expect(button).to_be_focused()
+    expect(page.get_by_role("article")).to_have_count(2)
+    assert problems == []
+
+
+def test_a_delete_of_something_gone_closes_the_question(
+    page: Page, live_app: FastAPI, tmp_path: Path
+) -> None:
+    _seed(live_app, tmp_path)
+    log_in_existing(page)
+    page.goto("/review")
+    _card(page, "GADGET HUT 77").get_by_test_id("review-delete").click()
+    expect(page.get_by_role("dialog")).to_be_visible()
+    with live_app.state.session_factory() as session:
+        session.execute(
+            delete(Transaction).where(Transaction.original_description == "GADGET HUT 77")
+        )
+        session.commit()
+
+    page.get_by_role("dialog").get_by_role("button", name="Delete").click()
+
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(page.get_by_role("status")).to_contain_text("That item no longer exists.")
+
+
+def test_the_delete_buttons_work_on_a_dark_phone(
+    page: Page, live_app: FastAPI, tmp_path: Path
+) -> None:
+    _import(live_app, tmp_path, GROUP_ROWS)
+    page.set_viewport_size({"width": 390, "height": 900})
+    page.emulate_media(color_scheme="dark")
+    problems = _record_problems(page)
+    log_in_existing(page)
+    page.goto("/review")
+
+    buttons = page.get_by_role("button", name=re.compile(r"^Delete\b"))
+    expect(buttons).to_have_count(4)
+    for button in buttons.all():
+        box = button.bounding_box()
+        assert box is not None
+        assert box["height"] >= 44
+        assert box["width"] >= 44
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+
+    page.get_by_role("button", name="Delete all", exact=True).click()
+    page.get_by_role("dialog").get_by_role("button", name="Delete").click()
+
+    expect(page.get_by_role("article")).to_have_count(1)
+    expect(page.get_by_test_id("toast")).to_contain_text(
+        "Deleted · ACME WIDGETS PTY, 2 transactions, $57.50"
+    )
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    assert problems == []
+
+
 CARDS = '[data-testid="review-card"], [data-testid="review-group"]'
 # Fifty recent shops fill the first load; the rows of a test decide what comes after.
 _LETTERS = [f"{first}{letter}" for first in "QZ" for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"]

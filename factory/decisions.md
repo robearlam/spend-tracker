@@ -850,3 +850,9 @@
 - T043 (RUN-2026-12-24-T043-PLAN): Loading wording is Load more payments for the link and Loading more payments… for the spinner — neither the PRD nor the design gives it
 - T043 (RUN-2026-12-24-T043-PLAN): The reload note keeps its wording, sits outside the review list and links to /review — a continuous list is only sensibly reloaded from the top
 - T043 (RUN-2026-12-24-T043-PLAN): Integration tests that expect the server reload note or the pager on Review are updated — the PRD names those files and ADR-012 removes the behaviour
+
+## T044 Plan (RUN-2026-12-24-T044-PLAN)
+
+- T044 (RUN-2026-12-24-T044-PLAN): On Review cards and group rows the Delete form comes just before the Hide form, in the page and on screen — the existing Hide integration test requires the Hide form to stay last and the task requires earlier review tests to pass unedited
+- T044 (RUN-2026-12-24-T044-PLAN): The question for several transactions has the title Delete all N transactions from the merchant and adds the line This can't be undone. Importing their statements again brings them back. — the PRD gives only the question and both delete dialogs should warn that it is permanent
+- T044 (RUN-2026-12-24-T044-PLAN): The delete dialog also closes when the answer is 404 — otherwise the existing no-longer-exists toast would sit behind the modal backdrop

@@ -1,0 +1,20 @@
+{#- A Delete button on Review: it posts the ids (joined with ".") and the page to
+    /review/delete/ask, which only asks. With HTMX the question opens in `<div id="dialog">`;
+    without it, a plain page. `token` is the page's CSRF token. -#}
+{% macro delete_form(token, ids, page, label, testid, aria_label="", form_class="", button_class="") %}
+<form method="post" action="/review/delete/ask" hx-post="/review/delete/ask" hx-target="#dialog" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]" data-dialog-open class="{{ form_class }}">
+  <input type="hidden" name="csrf_token" value="{{ token }}">
+  <input type="hidden" name="transaction_ids" value="{{ ids | join('.') }}">
+  <input type="hidden" name="page" value="{{ page }}">
+  <button type="submit" data-testid="{{ testid }}"{% if aria_label %} aria-label="{{ aria_label }}"{% endif %} class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold text-ui-danger md:h-9 md:min-h-9 {{ button_class }}">{{ label }}</button>
+</form>
+{% endmacro %}
+
+{#- The transaction a delete question is about: description, date and amount (a refund is
+    negative). Shared by Review and the Transactions page. -#}
+{% macro delete_summary(description, date, amount_minor, type, currency, date_format) %}
+  <div class="rounded-lg bg-ui-surface-muted px-4 py-3">
+    <div data-testid="delete-description" class="break-words font-mono text-sm font-semibold">{{ description }}</div>
+    <div class="mt-1 text-sm tabular-nums text-ui-muted"><time datetime="{{ date.isoformat() }}">{{ date | date(date_format) }}</time> · {{ ((0 - amount_minor) if type == "refund" else amount_minor) | money(currency) }}</div>
+  </div>
+{%- endmacro %}

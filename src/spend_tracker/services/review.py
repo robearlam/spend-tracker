@@ -536,6 +536,73 @@ def card_changes(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class DeleteQuestion:
+    """What the delete question shows. The last four are the newest open transaction's."""
+
+    element_id: str  # the merchant's card as it is now
+    transaction_ids: tuple[int, ...]  # the ones still open
+    count: int
+    merchant: str
+    description: str  # as printed on the statement
+    date: dt.date
+    amount_minor: int
+    type: str
+
+
+@dataclass(frozen=True, slots=True)
+class DeleteResult:
+    """What a delete removed. All but the count and total are the newest transaction's."""
+
+    key: str  # merchant key
+    merchant: str
+    description: str
+    count: int
+    total_minor: int  # refunds subtracted
+
+
+def delete_question(session: Session, ids: list[int]) -> DeleteQuestion:
+    """What deleting those of ``ids`` still open would remove. Reads only.
+
+    ``TransactionNotFoundError`` when none of them is."""
+    found = queries.open_transactions(session, ids)
+    if not found:
+        raise TransactionNotFoundError
+    newest = found[-1]
+    key = merchant_key(newest.merchant)
+    return DeleteQuestion(
+        element_id=_card_snapshot(key, queries.open_rows(session, [key])).element_id,
+        transaction_ids=tuple(row.id for row in found),
+        count=len(found),
+        merchant=newest.merchant,
+        description=newest.original_description,
+        date=newest.date,
+        amount_minor=newest.amount_minor,
+        type=newest.type,
+    )
+
+
+def delete_rows(session: Session, ids: list[int]) -> DeleteResult:
+    """Permanently delete those of ``ids`` that are still open. One commit.
+
+    Raises ``TransactionNotFoundError``, changing nothing, when none of them is."""
+    found = queries.open_transactions(session, ids)
+    if not found:
+        raise TransactionNotFoundError
+    newest = found[-1]
+    result = DeleteResult(
+        key=merchant_key(newest.merchant),
+        merchant=newest.merchant,
+        description=newest.original_description,
+        count=len(found),
+        total_minor=sum(signed_amount(row.amount_minor, row.type) for row in found),
+    )
+    transaction_queries.delete_visible(session, [row.id for row in found])
+    session.commit()
+    logger.info("Transactions deleted: %d", result.count)
+    return result
+
+
 def drop_flags(session: Session, transaction_id: int) -> int:
     """Remove every flag of one transaction (it became a repayment). Does not commit."""
     return queries.delete_for_transaction(session, transaction_id)

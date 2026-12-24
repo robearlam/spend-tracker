@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any, cast
 
-from sqlalchemy import ColumnElement, CursorResult, and_, case, func, or_, select, update
+from sqlalchemy import ColumnElement, CursorResult, and_, case, delete, func, or_, select, update
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from spend_tracker.db.models import Category, Transaction
@@ -334,6 +334,17 @@ def unhide_transactions(session: Session, ids: list[int]) -> int:
         )
         unhidden += int(cast("CursorResult[Any]", result).rowcount)
     return unhidden
+
+
+def delete_visible(session: Session, ids: list[int]) -> int:
+    """Delete those of these transactions that are visible; how many. Their flags go by the
+    foreign key cascade. Does not commit."""
+    deleted = 0
+    for start in range(0, len(ids), _UPDATE_CHUNK):
+        chunk = ids[start : start + _UPDATE_CHUNK]
+        result = session.execute(delete(Transaction).where(Transaction.id.in_(chunk), VISIBLE))
+        deleted += int(cast("CursorResult[Any]", result).rowcount)
+    return deleted
 
 
 def delete_transaction(session: Session, transaction: Transaction) -> None:
