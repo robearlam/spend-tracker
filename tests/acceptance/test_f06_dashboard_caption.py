@@ -2,16 +2,11 @@
 
 from pathlib import Path
 
-import pytest
-
 from tests.support import statements
 from tests.support.html import tag_attribute, visible_text
 from tests.support.site import Site
 
-PENDING = "pending: F6 remove the text over the Spend over time chart"
 
-
-@pytest.mark.skip(reason=PENDING)
 def test_f06_the_spend_over_time_panel_has_no_caption_text(site: Site, tmp_path: Path) -> None:
     """PRD 005: the panel shows its heading, legend and chart with no other text over them; the
     screen reader table stays and is labelled by the heading."""

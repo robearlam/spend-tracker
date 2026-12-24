@@ -79,6 +79,21 @@ def test_both_charts_are_drawn_without_console_errors_and_the_bars_have_width(
     assert problems == []
 
 
+def test_the_chart_table_is_named_by_the_heading_and_takes_no_room(
+    page: Page, live_app: FastAPI, tmp_path: Path
+) -> None:
+    _seed(live_app, tmp_path)
+    log_in_existing(page)
+    page.goto("/dashboard")
+
+    table = page.get_by_role("table", name="Spend over time")
+    expect(table).to_have_count(1)
+    box = table.locator("xpath=..").bounding_box()
+    assert box is not None
+    assert box["width"] <= 1
+    assert box["height"] <= 1
+
+
 def test_on_a_phone_the_extra_categories_and_merchants_open_with_their_buttons(
     page: Page, live_app: FastAPI, tmp_path: Path
 ) -> None:

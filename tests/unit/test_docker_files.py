@@ -140,7 +140,14 @@ def test_dockerfile_builds_assets_and_checks_vendored_js_in_image() -> None:
     check_index = next(n for n, r in enumerate(runs) if "htmx.min.js" in r)
     assert build_index < no_dev_index < check_index
     check = runs[check_index]
-    for path in ("static/css/app.css", "vendor/htmx.min.js", "vendor/chart.umd.min.js"):
+    for path in (
+        "static/css/app.css",
+        "vendor/htmx.min.js",
+        "vendor/chart.umd.min.js",
+        "icons/favicon.svg",
+        "icons/favicon.ico",
+        "icons/apple-touch-icon.png",
+    ):
         assert path in check
 
 

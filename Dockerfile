@@ -27,7 +27,10 @@ RUN uv sync --locked --no-dev --no-editable
 RUN SITE="$(/app/.venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" \
     && test -f "$SITE/spend_tracker/web/static/css/app.css" \
     && test -f "$SITE/spend_tracker/web/static/vendor/htmx.min.js" \
-    && test -f "$SITE/spend_tracker/web/static/vendor/chart.umd.min.js"
+    && test -f "$SITE/spend_tracker/web/static/vendor/chart.umd.min.js" \
+    && test -f "$SITE/spend_tracker/web/static/icons/favicon.svg" \
+    && test -f "$SITE/spend_tracker/web/static/icons/favicon.ico" \
+    && test -f "$SITE/spend_tracker/web/static/icons/apple-touch-icon.png"
 
 FROM python:3.12-slim AS runtime
 RUN useradd --uid 10001 --user-group --no-create-home app \

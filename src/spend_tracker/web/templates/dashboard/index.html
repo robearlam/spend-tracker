@@ -134,16 +134,17 @@
     <div class="relative h-60 animate-pulse rounded-md bg-ui-surface-muted max-md:h-44 md:col-span-2" data-chart='{{ bars | tojson }}'>
       <canvas aria-hidden="true"></canvas>
     </div>
-    <table class="sr-only">
-      <caption>Spend by month and category, the 12 months to {{ month_name }}</caption>
-      <thead><tr><th scope="col">Month</th>{% for series in report.over_time.series %}<th scope="col">{{ series.label }}</th>{% endfor %}</tr></thead>
-      <tbody>
-        {% for month in report.over_time.months %}
-        {% set index = loop.index0 %}
-        <tr><th scope="row">{{ month | month_label }}</th>{% for series in report.over_time.series %}<td>{{ series.values_minor[index] | money(currency) }}</td>{% endfor %}</tr>
-        {% endfor %}
-      </tbody>
-    </table>
+    <div class="sr-only">
+      <table aria-labelledby="over-time-heading">
+        <thead><tr><th scope="col">Month</th>{% for series in report.over_time.series %}<th scope="col">{{ series.label }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for month in report.over_time.months %}
+          {% set index = loop.index0 %}
+          <tr><th scope="row">{{ month | month_label }}</th>{% for series in report.over_time.series %}<td>{{ series.values_minor[index] | money(currency) }}</td>{% endfor %}</tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
     {% endif %}
   </section>
 </div>
