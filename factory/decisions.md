@@ -822,3 +822,22 @@
 ## T045 QA (RUN-2026-12-24-T045-QA)
 
 - T045 (RUN-2026-12-24-T045-QA): A custom range with a day in year 9999 (To 9999-12-31) keeps the shown range with no message, as designed — the plan records that years above 9998 count as unusable and that an unusable date lists the shown range without a message (avoids date overflow); not a defect for T045
+
+## T046 Plan (RUN-2026-12-24-T046-PLAN)
+
+- T046 (RUN-2026-12-24-T046-PLAN): A refused bulk change says: Nothing was changed. The list may have changed since you selected those rows. Select them again. — no document gives the wording and one message covers every refusal
+- T046 (RUN-2026-12-24-T046-PLAN): The posted total is compared only when all_matching is set; ticked ids are refused only for an unknown or hidden id or unusable posted values — the ids already say exactly which rows are covered
+- T046 (RUN-2026-12-24-T046-PLAN): The result message uses 1 transaction or N transactions, adds N repayment(s) skipped only when above 0, and reads 0 transactions moved when only repayments were ticked — follows the PRD example and stays truthful
+- T046 (RUN-2026-12-24-T046-PLAN): The bulk form's own action is /transactions/bulk-category and Apply is its first submit button — pressing Enter would otherwise post to /transactions, which has no POST route
+- T046 (RUN-2026-12-24-T046-PLAN): Without JavaScript the header checkbox, count, Select all matching and Clear stay hidden; app.js reveals them — they cannot work without it
+- T046 (RUN-2026-12-24-T046-PLAN): One header checkbox serves desktop and phone: the table head shows on phones with only that cell and a visible Select all label — two elements would share the select-all test id
+- T046 (RUN-2026-12-24-T046-PLAN): The bulk bar's picker is the category_select macro labelled New category, with the disabled Choose a category placeholder — keeps the colour dot and stays distinct from the Category filter
+
+## T046 Build (RUN-2026-12-24-T046-BUILD)
+
+- T046 (RUN-2026-12-24-T046-BUILD): The bulk message keeps the ADR-013 name to for the category id: the redirect appends it last, and the list reads the last to as the category when bulk=moved and any earlier one as the custom range end — from and to already name a custom range, so a single scalar parameter would have broken the landing page's timeframe
+
+## T046 QA (RUN-2026-12-24-T046-QA)
+
+- T046 (RUN-2026-12-24-T046-QA): Apply with no category, or Enter on a row box with none chosen, changes nothing and shows no message, as planned; the lost ticks are a usability follow-up that can be fixed in the browser (require the choice) without changing that server behaviour — ADR-013 says nothing changes and the plan says no message
+- T046 (RUN-2026-12-24-T046-QA): The bulk message staying in the address, so it shows again on reload, is accepted for T046 — ADR-013 words the message from parameters added to next; nothing is changed twice
