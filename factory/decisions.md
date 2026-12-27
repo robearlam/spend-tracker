@@ -873,3 +873,9 @@
 - T047 (RUN-2026-12-24-T047-QA): Deleting every row of the newest or oldest week, month or year keeps the existing fallback to a period with data, with the message still shown — ADR-013 and the plan accept it, although it reads against the same-timeframe criterion; keeping the emptied period shown is left as a follow-up
 - T047 (RUN-2026-12-24-T047-QA): Delete all matching stays guarded by the count only, so a row swapped for another between the list and the confirmation would be deleted — ADR-013 fixes the count check, although the criterion says a delete never covers other rows than were counted; it needs a second tab or an import in between
 - T047 (RUN-2026-12-24-T047-QA): The bulk question for one transaction keeps the plural second line, Importing their statements again brings them back, as built — the PRD, ADR-013 and the plan criterion give that line literally, and this supersedes the singular second line written in the Plan stage decision
+
+## Change Intake (RUN-2026-12-28-PROJECT-CINTAKE)
+
+- Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): Increment 6 may supersede only AT-157 — the PRD moves Spend over time to Reporting, and it is the only acceptance test that reads that chart on the Dashboard; the Feature 7 and navigation changes only add.
+- Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): The months, merchants and Reporting link are added only to the recommendation on the Insights page, not to the Dashboard top three or the Above your usual card — the PRD changes Insights and says the rest of the Dashboard is unchanged.
+- Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): Reporting says No earlier data to compare only when the previous timeframe ends before the first transaction, otherwise it compares even against zero with no percentage — this matches the PRD's Year and custom range examples.
