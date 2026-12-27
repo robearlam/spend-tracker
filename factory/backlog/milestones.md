@@ -79,3 +79,13 @@ Taken from the PRD's Delivery Milestones, unchanged. Each milestone ends with a 
 **Exit criteria:** AT-129 to AT-157 enabled and passing, with AT-001 to AT-128 still passing unedited.
 
 **Size:** large (6 tasks: T043 to T048).
+
+## M8 — Reporting
+
+**Goal:** the user can see their spending for any timeframe, compared with the one before, narrowed to one category and broken down by category and merchant, on a new Reporting page that takes over the "Spend over time" chart; Insights shows the merchants behind a category increase (increment 6, `factory/prds/006-change.md`).
+
+**PRD features:** increment 6's New Features 1 to 5, and its changes to Feature 6 (dashboard), Feature 7 (insights) and the navigation.
+
+**Exit criteria:** AT-158 to AT-186 enabled and passing, with AT-001 to AT-156 still passing unedited. AT-157 is superseded by AT-173.
+
+**Size:** large (6 tasks: T049 to T054).

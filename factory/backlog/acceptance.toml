@@ -1351,3 +1351,267 @@ enabled = true
 increment = 5
 milestone = "M7"
 task = "T048"
+status = "superseded"
+superseded_by = "AT-173"
+reason = "PRD 006: 'AT-157 (no caption text over the \"Spend over time\" chart) reads the chart on the Dashboard, so it must change: it makes the same checks on the Reporting page instead.'"
+
+[[test]]
+id = "AT-158"
+title = "F12: a month is compared with the month before"
+path = "tests/acceptance/test_f12_reporting.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T050"
+
+[[test]]
+id = "AT-159"
+title = "F12: a year with no earlier data says so"
+path = "tests/acceptance/test_f12_reporting.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T050"
+
+[[test]]
+id = "AT-160"
+title = "F12: a week and a custom range are compared with the days before"
+path = "tests/acceptance/test_f12_reporting.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T050"
+
+[[test]]
+id = "AT-161"
+title = "F12: a backwards range is refused"
+path = "tests/acceptance/test_f12_reporting.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T050"
+
+[[test]]
+id = "AT-162"
+title = "F12: Reporting is in the menu and opens on the chosen month"
+path = "tests/acceptance/test_f12_reporting.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T050"
+
+[[test]]
+id = "AT-163"
+title = "F12: a category narrows the total and stays when the timeframe changes"
+path = "tests/acceptance/test_f12_reporting.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T050"
+
+[[test]]
+id = "AT-164"
+title = "F12: spend leaves out repayments and hidden rows and subtracts refunds"
+path = "tests/acceptance/test_f12_reporting.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T050"
+
+[[test]]
+id = "AT-165"
+title = "F12: empty states"
+path = "tests/acceptance/test_f12_reporting.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T050"
+
+[[test]]
+id = "AT-166"
+title = "F12: a year has a bar per month"
+path = "tests/acceptance/test_f12_reporting_chart.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T051"
+
+[[test]]
+id = "AT-167"
+title = "F12: a month has a bar per day"
+path = "tests/acceptance/test_f12_reporting_chart.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T051"
+
+[[test]]
+id = "AT-168"
+title = "F12: a month's bar opens that month and keeps the category"
+path = "tests/acceptance/test_f12_reporting_chart.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T051"
+
+[[test]]
+id = "AT-169"
+title = "F12: pressing the November bar shows November (browser)"
+path = "tests/acceptance/test_f12_reporting_chart.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T051"
+
+[[test]]
+id = "AT-170"
+title = "F12: with a category the bars show its merchants"
+path = "tests/acceptance/test_f12_reporting_chart.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T051"
+
+[[test]]
+id = "AT-171"
+title = "F12: long timeframes have monthly or yearly bars"
+path = "tests/acceptance/test_f12_reporting_chart.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T051"
+
+[[test]]
+id = "AT-172"
+title = "F6: the dashboard links to Reporting instead of showing the chart"
+path = "tests/acceptance/test_f06_dashboard_reporting.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T051"
+
+[[test]]
+id = "AT-173"
+title = "F6: no caption text over the Spend over time chart on Reporting"
+path = "tests/acceptance/test_f06_dashboard_reporting.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T051"
+
+[[test]]
+id = "AT-174"
+title = "F12: the breakdown lists categories with share and change"
+path = "tests/acceptance/test_f12_reporting_reports.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T052"
+
+[[test]]
+id = "AT-175"
+title = "F12: with a category the breakdown lists its merchants"
+path = "tests/acceptance/test_f12_reporting_reports.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T052"
+
+[[test]]
+id = "AT-176"
+title = "F12: pressing a category in the breakdown chooses it"
+path = "tests/acceptance/test_f12_reporting_reports.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T052"
+
+[[test]]
+id = "AT-177"
+title = "F12: What changed lists the merchants that rose"
+path = "tests/acceptance/test_f12_reporting_reports.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T053"
+
+[[test]]
+id = "AT-178"
+title = "F12: What changed is hidden with nothing to compare"
+path = "tests/acceptance/test_f12_reporting_reports.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T053"
+
+[[test]]
+id = "AT-179"
+title = "F12: biggest purchases start with the largest"
+path = "tests/acceptance/test_f12_reporting_reports.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T053"
+
+[[test]]
+id = "AT-180"
+title = "F12: a top merchant opens to its transactions"
+path = "tests/acceptance/test_f12_reporting_reports.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T053"
+
+[[test]]
+id = "AT-181"
+title = "F12: pressing a top merchant lists its transactions (browser)"
+path = "tests/acceptance/test_f12_reporting_reports.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T053"
+
+[[test]]
+id = "AT-182"
+title = "F12: See all transactions keeps the timeframe and category"
+path = "tests/acceptance/test_f12_reporting_reports.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T053"
+
+[[test]]
+id = "AT-183"
+title = "F7: a category increase shows the previous months"
+path = "tests/acceptance/test_f07_insights_increase.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T054"
+
+[[test]]
+id = "AT-184"
+title = "F7: a category increase lists the merchants behind it"
+path = "tests/acceptance/test_f07_insights_increase.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T054"
+
+[[test]]
+id = "AT-185"
+title = "F7: See in Reporting opens the month and category"
+path = "tests/acceptance/test_f07_insights_increase.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T054"
+
+[[test]]
+id = "AT-186"
+title = "F7: a category increase shows fewer months with less data"
+path = "tests/acceptance/test_f07_insights_increase.py"
+enabled = false
+increment = 6
+milestone = "M8"
+task = "T054"

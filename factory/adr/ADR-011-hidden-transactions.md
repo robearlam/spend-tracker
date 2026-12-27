@@ -52,7 +52,7 @@ The `/review/hide` routes are declared before `/review/{transaction_id}`.
 
 ## Consequences
 
-- A forgotten `VISIBLE` in a listed query fails the equivalence test. A wholly new query still relies on the rule being followed.
+- A forgotten `VISIBLE` in a listed query fails the equivalence test (increment 6, ADR-014, adds the Reporting aggregates, biggest purchases, a merchant's transactions and Insights' spend by month, category and merchant; all visible-only and in the test). A wholly new query still relies on the rule being followed.
 - With nothing hidden every query returns what it did before.
 - A month, or the whole database, with only hidden rows behaves as if empty. **Show hidden** must be on the list's empty state too, and the import-done page must render with no months.
 - An older version run on the migrated database would count hidden rows again or refuse to start. The revision is additive, so ADR-007 needs no MAJOR bump.

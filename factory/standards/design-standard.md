@@ -152,3 +152,12 @@ States per screen are listed in `factory/design/design.md` ("State shown / other
 - **Hooks in `app.js`:** `[data-bulk-form]`, `[data-select-all]`, `[data-select-row]`, `[data-bulk-bar]`.
 - **Favicon:** `static/icons/` (ADR-005 amendment) holds literal accent and white values.
 - These controls have no mockup: use the existing buttons, inputs, checkboxes and cards, in light and dark.
+
+## 8. Increment 6 (ADR-014; these override earlier sections and the mockups)
+
+- **Navigation** (eight items): Reporting sits between Review and Insights, with its own icon in `macros/icons.html`.
+- **Dashboard** has no "Spend over time" panel. `See more in Reporting` is a ghost link beside the "Spend by category" heading.
+- **Reporting** (`/reporting`, 1200 px, no mockup: existing cards, tables, stat card, tags and empty state; screen names `reporting.png` and `reporting-phone.png`): header with title, the `timeframe_picker` macro and the category select (`data-autosubmit`); then total and change; "Spend over time" (full width, with legend); Breakdown (doughnut and table); Top merchants; What changed; Biggest purchases; `See all transactions`. One column under 1024 px; tables become lists on phones.
+- **Bar labels:** day number (month view), weekday and day (week), day and month (custom), `Mon` with the year when the bars span more than one (months), `2026` (years). No selected-bar outline.
+- **Reporting test ids:** the picker's ids as in section 7; `report-total`, `report-change`, `report-no-comparison`, `report-empty`, `category-filter`, `over-time-table`, `breakdown-row`, `breakdown-name`, `breakdown-spend`, `breakdown-share`, `breakdown-change`, `report-merchant-row`, `report-merchant-name`, `report-merchant-spend`, `report-merchant-count`, `report-transaction-row`, `mover-up-row`, `mover-down-row`, `mover-name`, `mover-before`, `mover-now`, `mover-change`, `mover-new`, `biggest-row`, `see-all-transactions`.
+- **Insights category increase:** inside the `recommendation` element, after its detail: the months side by side, the merchant rows, then `See in Reporting`. Test ids `insight-month`, `insight-merchant-row`, `insight-merchant-name`, `insight-merchant-spend`, `insight-merchant-increase`, `insight-merchant-new`, `see-in-reporting`. Its added wording must not contain "recurring", "went up" or another rule's title text (acceptance tests find recommendations by text).

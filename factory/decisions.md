@@ -873,3 +873,24 @@
 - T047 (RUN-2026-12-24-T047-QA): Deleting every row of the newest or oldest week, month or year keeps the existing fallback to a period with data, with the message still shown — ADR-013 and the plan accept it, although it reads against the same-timeframe criterion; keeping the emptied period shown is left as a follow-up
 - T047 (RUN-2026-12-24-T047-QA): Delete all matching stays guarded by the count only, so a row swapped for another between the list and the confirmation would be deleted — ADR-013 fixes the count check, although the criterion says a delete never covers other rows than were counted; it needs a second tab or an import in between
 - T047 (RUN-2026-12-24-T047-QA): The bulk question for one transaction keeps the plural second line, Importing their statements again brings them back, as built — the PRD, ADR-013 and the plan criterion give that line literally, and this supersedes the singular second line written in the Plan stage decision
+
+## Change Intake (RUN-2026-12-28-PROJECT-CINTAKE)
+
+- Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): Increment 6 may supersede only AT-157 — the PRD moves Spend over time to Reporting, and it is the only acceptance test that reads that chart on the Dashboard; the Feature 7 and navigation changes only add.
+- Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): The months, merchants and Reporting link are added only to the recommendation on the Insights page, not to the Dashboard top three or the Above your usual card — the PRD changes Insights and says the rest of the Dashboard is unchanged.
+- Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): Reporting says No earlier data to compare only when the previous timeframe ends before the first transaction, otherwise it compares even against zero with no percentage — this matches the PRD's Year and custom range examples.
+
+## Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV)
+
+- Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): ADR-014: Reporting is one read-only route that reuses the Transactions timeframe resolver and picker, moved to shared modules — one definition of a timeframe on both pages, with no migration or new dependency
+- Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): A top merchant's transactions load when opened, paged, and are addressed by rank — all of them in the page would be too large for All time, and a merchant name in the address would reach the access log
+- Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): Series are ranked once by net spend for chart and breakdown, and a chosen category's breakdown is its top five merchants plus All other merchants — colours match and the table stays small
+- Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): Bars outside the data have no link, and yearly bars of a custom range are trimmed to the data at both ends — a link would fall back to another month, and a mistyped year would draw thousands of bars
+
+## Decomposition (RUN-2026-12-28-PROJECT-DECOMP)
+
+- Decomposition (RUN-2026-12-28-PROJECT-DECOMP): Increment 6 is one milestone M8 in six tasks, with the shared timeframe code moved first as its own task - the PRD is one usable increment and the architecture review asks for the refactor first
+- Decomposition (RUN-2026-12-28-PROJECT-DECOMP): AT-157 is superseded by AT-173 and T051 deletes its test file - PRD 006 moves the chart to Reporting and that file holds no other test
+- Decomposition (RUN-2026-12-28-PROJECT-DECOMP): The report change text includes the direction word, difference, percentage, previous timeframe and its amount, such as up 210.00 dollars (60%) from October 2026 (350.00 dollars) - the PRD examples need both the month wording and the custom range amount
+- Decomposition (RUN-2026-12-28-PROJECT-DECOMP): The change intake row for AT-157 now quotes the PRD sentence that names it and names AT-173 as its replacement - the increment check refused it as unlisted; what may be superseded is unchanged
+- Decomposition (RUN-2026-12-28-PROJECT-DECOMP): Correction to the earlier Decomposition entry on the AT-157 row of the change intake: the increment check refused AT-157 because the heading of the Behaviour Changes section carried a required-marker comment, so the check never read the table, not because the row was missing; the heading is now exactly Behaviour Changes, the edited row stays, and what may be superseded is unchanged
