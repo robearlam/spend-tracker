@@ -7,13 +7,13 @@ Date: 2026-12-28
 
 Add a **Reporting** page where spending can be explored for a week, month, year, all time or a custom range, compared with the previous timeframe, narrowed to one category, and broken down into reports (breakdown, top merchants, what changed, biggest purchases). The "Spend over time" chart moves there from the Dashboard and follows the chosen timeframe. On Insights, the recommendation for a category well above its 12-month average also shows the previous months and the merchants behind the increase, with a link into Reporting. Reporting joins the navigation. No data migration and no stack change.
 
-## Behaviour Changes <!-- required -->
+## Behaviour Changes
 
 Every existing behaviour the PRD explicitly changes or removes, one row each:
 
 | Change (quote the PRD) | Acceptance tests affected (AT-…) | What replaces them |
 |---|---|---|
-| Feature 6: "the panel is no longer on the Dashboard. The chart is on the Reporting page, where it follows the chosen timeframe (New Features, 2). Everything else on the Dashboard is unchanged". | AT-157 | AT-157's checks made on the Reporting page (`/reporting?month=2026-11`): the `Spend over time` heading is shown, the text `Spend by month and category` is not, and the table after the chart is labelled by `over-time-heading`. New tests also cover the Dashboard having no "Spend over time" heading or chart, and the `See more in Reporting` link. |
+| Acceptance tests affected: "AT-157 (no caption text over the "Spend over time" chart) reads the chart on the Dashboard, so it must change: it makes the same checks on the Reporting page instead." Feature 6: "the panel is no longer on the Dashboard." | AT-157 | AT-173, which makes AT-157's checks on the Reporting page (`/reporting?month=2026-11`): the `Spend over time` heading is shown, the text `Spend by month and category` is not, and the table after the chart is labelled by `over-time-heading`. New tests also cover the Dashboard having no "Spend over time" heading or chart, and the `See more in Reporting` link. |
 | Feature 7: "the same recommendation also shows the previous months and the merchants behind the increase (New Features, 5). When it appears, its title, saving, ranking and "Not relevant" are unchanged." | None | Nothing superseded. The recommendation only gains content. AT-061 and AT-070 stay unedited. |
 | Navigation: "**Reporting** is added, (assumed) between Review and Insights." | None | Nothing superseded. New tests cover the item, its place and the carried month. |
 

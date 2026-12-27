@@ -234,3 +234,15 @@ Tasks: T045 (timeframes), T046 (selection and bulk category), T047 (row delete a
 Goal: a favicon on every page and no stray caption on the dashboard (increment 5, ADR-005). AT-156 and AT-157.
 
 Tasks: T048.
+
+## E18 — Reporting
+
+Goal: a Reporting page for any timeframe and category, with the "Spend over time" chart moved to it from the Dashboard and reports on where the money went (increment 6, ADR-014). AT-158 to AT-182; see `factory/increments/6/plan.md`.
+
+Tasks: T049 (shared timeframe code), T050 (page, timeframe, comparison, category, navigation), T051 (chart and Dashboard), T052 (breakdown), T053 (merchants, what changed, biggest purchases).
+
+## E19 — Category increases
+
+Goal: an Insights category increase shows the previous months and the merchants behind it (increment 6, ADR-014). AT-183 to AT-186.
+
+Tasks: T054.

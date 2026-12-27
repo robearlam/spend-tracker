@@ -87,6 +87,21 @@ NOT_CAFE_2026_ROWS: list[Row] = [
 ]
 
 
+DINER = "EXAMPLE DINER"
+BISTRO = "EXAMPLE BISTRO"
+EATING_OUT = "Eating Out & Takeaway"
+# PRD 006's example data: August to November 2026.
+REPORTING_ROWS: list[Row] = [
+    *((f"2026-{m:02d}-05", "WOOLWORTHS 1234 SYDNEY", "200.00") for m in (8, 9, 10, 11)),
+    *((f"2026-{m:02d}-10", DINER, "100.00") for m in (8, 9, 10)),
+    ("2026-11-10", DINER, "220.00"),
+    *((f"2026-{m:02d}-12", CAFE, "50.00") for m in (8, 9, 10)),
+    ("2026-11-12", CAFE, "60.00"),
+    ("2026-11-20", BISTRO, "80.00"),
+]
+REPORTING_TAUGHT = {DINER: EATING_OUT, CAFE: EATING_OUT, BISTRO: EATING_OUT}
+
+
 @dataclass(frozen=True)
 class DesignStatements:
     """The statements the design mockups show being imported, not yet imported."""

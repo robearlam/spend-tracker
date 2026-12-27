@@ -36,8 +36,10 @@ from tests.support.html import (
     forms_by_action,
     hidden_fields,
     link_href,
+    links,
     rel_href,
     select_options,
+    table_rows,
     visible_text,
     whole_forms_by_action,
 )
@@ -172,10 +174,90 @@ class ImportRecord:
 
 
 @dataclass
+class IncreaseMerchant:
+    """A merchant behind a category increase (increment 6, ADR-014)."""
+
+    name: str
+    spend: str
+    increase: str
+    new: str = ""  # "New", or empty
+
+
+@dataclass
 class Recommendation:
     title: str
     text: str
     saving: str = ""  # e.g. "$1,080/year"
+    months: list[str] = field(default_factory=list)  # a category increase's months, oldest first
+    merchants: list[IncreaseMerchant] = field(default_factory=list)  # largest increase first
+    reporting_url: str | None = None  # where "See in Reporting" leads
+
+
+@dataclass
+class ReportBar:
+    """One bar of "Spend over time", as the screen reader table lists it."""
+
+    label: str
+    values: dict[str, str]  # series name -> amount as displayed
+    url: str | None  # where pressing it leads
+
+
+@dataclass
+class ReportLine:
+    """One row of the report's Breakdown."""
+
+    name: str
+    spend: str
+    share: str
+    change: str
+
+
+@dataclass
+class ReportMerchant:
+    name: str
+    spend: str
+    count: str  # "4 transactions"
+
+
+@dataclass
+class Mover:
+    """One merchant under "What changed"."""
+
+    name: str
+    before: str
+    now: str
+    change: str
+    new: str  # "New", or empty
+
+
+@dataclass
+class ReportPurchase:
+    description: str
+    amount: str
+    category: str
+    iso_date: str
+
+
+@dataclass
+class ReportView:
+    """The Reporting page at one address."""
+
+    path: str  # the address, with its query
+    html: str
+    text: str
+    label: str  # the timeframe's label; empty when there is none
+    total: str
+    change: str  # the comparison with the previous timeframe; empty when there is none
+    no_comparison: str
+    empty: str  # "No spending in this timeframe", or empty
+    bars: list[ReportBar] = field(default_factory=list)
+    series: list[str] = field(default_factory=list)  # the chart's series, in legend order
+    breakdown: list[ReportLine] = field(default_factory=list)
+    merchants: list[ReportMerchant] = field(default_factory=list)  # top merchants, best first
+    risen: list[Mover] = field(default_factory=list)
+    fallen: list[Mover] = field(default_factory=list)
+    biggest: list[ReportPurchase] = field(default_factory=list)
+    see_all_url: str | None = None
 
 
 @dataclass
@@ -296,6 +378,82 @@ def _group_form(html: str, transaction_id: str) -> dict[str, str] | None:
         if transaction_id in fields.get("transaction_ids", "").split("."):
             return fields
     return None
+
+
+def _testid_text(html: str, testid: str) -> str:
+    found = elements_with_testid(html, testid)
+    return found[0].text if found else ""
+
+
+def _movers(html: str, testid: str) -> list[Mover]:
+    return [
+        Mover(
+            name=row.child_text("mover-name"),
+            before=row.child_text("mover-before"),
+            now=row.child_text("mover-now"),
+            change=row.child_text("mover-change"),
+            new=row.child_text("mover-new"),
+        )
+        for row in elements_with_testid(html, testid)
+    ]
+
+
+def _purchase(element: PageElement) -> ReportPurchase:
+    return ReportPurchase(
+        description=element.child_text("description"),
+        amount=element.child_text("amount"),
+        category=element.child_text("category"),
+        iso_date=element.times[0][0] if element.times else "",
+    )
+
+
+def _report_view(response: Response) -> ReportView:
+    assert response.status_code == 200, f"Reporting answered {response.status_code}"
+    html = response.text
+    query = response.url.query.decode()
+    table = table_rows(html, "over-time-table")
+    series = [cell.text for cell in table[0][1:]] if table else []
+    see_all = elements_with_testid(html, "see-all-transactions")
+    return ReportView(
+        path=response.url.path + (f"?{query}" if query else ""),
+        html=html,
+        text=visible_text(html),
+        label=_testid_text(html, "month-label"),
+        total=_testid_text(html, "report-total"),
+        change=_testid_text(html, "report-change"),
+        no_comparison=_testid_text(html, "report-no-comparison"),
+        empty=_testid_text(html, "report-empty"),
+        bars=[
+            ReportBar(
+                label=row[0].text,
+                values={name: cell.text for name, cell in zip(series, row[1:], strict=True)},
+                url=row[0].href,
+            )
+            for row in table[1:]
+        ],
+        series=series,
+        breakdown=[
+            ReportLine(
+                name=row.child_text("breakdown-name"),
+                spend=row.child_text("breakdown-spend"),
+                share=row.child_text("breakdown-share"),
+                change=row.child_text("breakdown-change"),
+            )
+            for row in elements_with_testid(html, "breakdown-row")
+        ],
+        merchants=[
+            ReportMerchant(
+                name=row.child_text("report-merchant-name"),
+                spend=row.child_text("report-merchant-spend"),
+                count=row.child_text("report-merchant-count"),
+            )
+            for row in elements_with_testid(html, "report-merchant-row")
+        ],
+        risen=_movers(html, "mover-up-row"),
+        fallen=_movers(html, "mover-down-row"),
+        biggest=[_purchase(row) for row in elements_with_testid(html, "biggest-row")],
+        see_all_url=see_all[0].attrs.get("href") if see_all else None,
+    )
 
 
 def read_preview(html: str) -> Preview:
@@ -1172,6 +1330,62 @@ class Site:
             cancel_url=link_href(asked.text, "Cancel"),
         )
 
+    # -- reporting (increment 6, ADR-014; delivered by T050 to T053) --------------------------
+
+    def report(self, path: str = "/reporting") -> ReportView:
+        """The Reporting page at ``path`` (``/reporting`` is what the menu opens)."""
+        return _report_view(self.client.get(path, follow_redirects=True))
+
+    def report_timeframe(self, view: ReportView, name: str) -> ReportView:
+        """Press Week, Month, Year, All time or Custom range in the timeframe picker."""
+        href = link_href(view.html, name)
+        assert href is not None, f"No {name!r} choice on the report"
+        return self.report(href)
+
+    def report_step(self, view: ReportView, direction: str) -> ReportView:
+        """Press the ``prev`` or ``next`` arrow."""
+        arrows = elements_with_testid(view.html, f"month-{direction}")
+        href = arrows[0].attrs.get("href") if arrows else None
+        assert href is not None, f"The {direction} arrow is disabled at {view.label}"
+        return self.report(href)
+
+    def report_range(self, view: ReportView, start: str, end: str) -> ReportView:
+        """Type From and To (ISO dates, as a date input sends them) and submit the range form."""
+        [fields] = [f for f in forms_by_action(view.html, "/reporting") if "shown_from" in f]
+        response: Response = self.client.get(
+            "/reporting", params={**fields, "from": start, "to": end}, follow_redirects=True
+        )
+        return _report_view(response)
+
+    def report_category(self, view: ReportView, name: str) -> ReportView:
+        """Choose ``name`` in the category picker (the form ``category-form``)."""
+        options = {label: value for value, label, _ in select_options(view.html, "category")}
+        hidden = hidden_fields(view.html, form_id="category-form")
+        params = {key: values[0] for key, values in hidden.items()}
+        response: Response = self.client.get(
+            "/reporting", params={**params, "category": options[name]}, follow_redirects=True
+        )
+        return _report_view(response)
+
+    def report_choose_from_breakdown(self, view: ReportView, name: str) -> ReportView:
+        """Press a category's name in the Breakdown."""
+        hrefs = [href for text, href in links(view.html) if text == name and "category=" in href]
+        assert hrefs, f"{name!r} is not a link to its category"
+        return self.report(hrefs[0])
+
+    def report_open_merchant(self, view: ReportView, name: str) -> list[ReportPurchase]:
+        """Open a top merchant without JavaScript: follow its ``open=<rank>`` link."""
+        rank = [merchant.name for merchant in view.merchants].index(name) + 1
+        hrefs = [
+            href
+            for _, href in links(view.html)
+            if f"open={rank}" in href.partition("?")[2].split("&")
+        ]
+        assert hrefs, f"No link opens {name!r}"
+        opened = self.report(hrefs[0])
+        row = elements_with_testid(opened.html, "report-merchant-row")[rank - 1]
+        return [_purchase(each) for each in row.nested if each.testid == "report-transaction-row"]
+
     # -- insights ---------------------------------------------------------------------------
 
     def insights(self, month: str | None = None) -> Insights:
@@ -1192,6 +1406,25 @@ class Site:
                     title=element.child_text("recommendation-title"),
                     text=element.text,
                     saving=element.child_text("recommendation-saving"),
+                    months=[c.text for c in element.nested if c.testid == "insight-month"],
+                    merchants=[
+                        IncreaseMerchant(
+                            name=row.child_text("insight-merchant-name"),
+                            spend=row.child_text("insight-merchant-spend"),
+                            increase=row.child_text("insight-merchant-increase"),
+                            new=row.child_text("insight-merchant-new"),
+                        )
+                        for row in element.nested
+                        if row.testid == "insight-merchant-row"
+                    ],
+                    reporting_url=next(
+                        (
+                            c.attrs.get("href")
+                            for c in element.nested
+                            if c.testid == "see-in-reporting"
+                        ),
+                        None,
+                    ),
                 )
                 for element in elements_with_testid(html, "recommendation")
             ],

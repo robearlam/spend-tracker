@@ -886,3 +886,11 @@
 - Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): A top merchant's transactions load when opened, paged, and are addressed by rank — all of them in the page would be too large for All time, and a merchant name in the address would reach the access log
 - Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): Series are ranked once by net spend for chart and breakdown, and a chosen category's breakdown is its top five merchants plus All other merchants — colours match and the table stays small
 - Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): Bars outside the data have no link, and yearly bars of a custom range are trimmed to the data at both ends — a link would fall back to another month, and a mistyped year would draw thousands of bars
+
+## Decomposition (RUN-2026-12-28-PROJECT-DECOMP)
+
+- Decomposition (RUN-2026-12-28-PROJECT-DECOMP): Increment 6 is one milestone M8 in six tasks, with the shared timeframe code moved first as its own task - the PRD is one usable increment and the architecture review asks for the refactor first
+- Decomposition (RUN-2026-12-28-PROJECT-DECOMP): AT-157 is superseded by AT-173 and T051 deletes its test file - PRD 006 moves the chart to Reporting and that file holds no other test
+- Decomposition (RUN-2026-12-28-PROJECT-DECOMP): The report change text includes the direction word, difference, percentage, previous timeframe and its amount, such as up 210.00 dollars (60%) from October 2026 (350.00 dollars) - the PRD examples need both the month wording and the custom range amount
+- Decomposition (RUN-2026-12-28-PROJECT-DECOMP): The change intake row for AT-157 now quotes the PRD sentence that names it and names AT-173 as its replacement - the increment check refused it as unlisted; what may be superseded is unchanged
+- Decomposition (RUN-2026-12-28-PROJECT-DECOMP): Correction to the earlier Decomposition entry on the AT-157 row of the change intake: the increment check refused AT-157 because the heading of the Behaviour Changes section carried a required-marker comment, so the check never read the table, not because the row was missing; the heading is now exactly Behaviour Changes, the edited row stays, and what may be superseded is unchanged

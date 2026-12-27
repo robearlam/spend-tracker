@@ -338,6 +338,87 @@ def link_href(html: str, text: str) -> str | None:
     return finder.href
 
 
+class _AllLinks(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._href: str | None = None
+        self._parts: list[str] = []
+        self.links: list[tuple[str, str]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "a":
+            self._href = dict(attrs).get("href")
+            self._parts = []
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "a" and self._href is not None:
+            self.links.append((" ".join("".join(self._parts).split()), self._href))
+            self._href = None
+
+    def handle_data(self, data: str) -> None:
+        if self._href is not None:
+            self._parts.append(data)
+
+
+def links(html: str) -> list[tuple[str, str]]:
+    """The ``(text, href)`` of every ``<a href>`` on a page, in page order."""
+    finder = _AllLinks()
+    finder.feed(html)
+    return finder.links
+
+
+@dataclass
+class TableCell:
+    """One ``th`` or ``td``: its text and the first link inside it."""
+
+    parts: list[str] = field(default_factory=list)
+    href: str | None = None
+
+    @property
+    def text(self) -> str:
+        return " ".join(" ".join(self.parts).split())
+
+
+class _TableReader(HTMLParser):
+    def __init__(self, testid: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self._testid = testid
+        self._inside = False
+        self._cell: TableCell | None = None
+        self.rows: list[list[TableCell]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        if tag == "table":
+            self._inside = attributes.get("data-testid") == self._testid
+        elif not self._inside:
+            return
+        elif tag == "tr":
+            self.rows.append([])
+        elif tag in ("th", "td") and self.rows:
+            self._cell = TableCell()
+            self.rows[-1].append(self._cell)
+        elif tag == "a" and self._cell is not None and self._cell.href is None:
+            self._cell.href = attributes.get("href")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "table":
+            self._inside = False
+        elif tag in ("th", "td"):
+            self._cell = None
+
+    def handle_data(self, data: str) -> None:
+        if self._cell is not None:
+            self._cell.parts.append(data)
+
+
+def table_rows(html: str, testid: str) -> list[list[TableCell]]:
+    """The rows (header row first) of the ``<table data-testid=...>``; empty when there is none."""
+    reader = _TableReader(testid)
+    reader.feed(html)
+    return reader.rows
+
+
 class _RelFinder(HTMLParser):
     def __init__(self, rel: str) -> None:
         super().__init__(convert_charrefs=True)
