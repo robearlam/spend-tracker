@@ -59,6 +59,13 @@ A link to the existing `/transactions/{id}/delete?next=<current address>` with `
 - A refused bulk change loses the ticks.
 - Integration tests of the month picker's `All months` label are updated.
 
+## Amendment (increment 6, Reporting)
+
+Added by RUN-2026-12-28-PROJECT-ARCHREV. See ADR-014.
+
+- The timeframe rules above now serve Reporting too: the resolver and `TimeframeView` live in `services/timeframes.py` and the picker is a shared macro. The Transactions page and `list_transactions` behave as before.
+- The navigation carries a chosen month to Reporting as to the other month pages. The Dashboard and Insights still have only the month picker.
+
 ## Alternatives Considered
 
 - **One `period=&start=` pair for every timeframe:** tidier, but changes the month addresses the PRD keeps.

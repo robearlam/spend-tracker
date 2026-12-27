@@ -879,3 +879,10 @@
 - Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): Increment 6 may supersede only AT-157 — the PRD moves Spend over time to Reporting, and it is the only acceptance test that reads that chart on the Dashboard; the Feature 7 and navigation changes only add.
 - Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): The months, merchants and Reporting link are added only to the recommendation on the Insights page, not to the Dashboard top three or the Above your usual card — the PRD changes Insights and says the rest of the Dashboard is unchanged.
 - Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): Reporting says No earlier data to compare only when the previous timeframe ends before the first transaction, otherwise it compares even against zero with no percentage — this matches the PRD's Year and custom range examples.
+
+## Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV)
+
+- Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): ADR-014: Reporting is one read-only route that reuses the Transactions timeframe resolver and picker, moved to shared modules — one definition of a timeframe on both pages, with no migration or new dependency
+- Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): A top merchant's transactions load when opened, paged, and are addressed by rank — all of them in the page would be too large for All time, and a merchant name in the address would reach the access log
+- Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): Series are ranked once by net spend for chart and breakdown, and a chosen category's breakdown is its top five merchants plus All other merchants — colours match and the table stays small
+- Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): Bars outside the data have no link, and yearly bars of a custom range are trimmed to the data at both ends — a link would fall back to another month, and a mistyped year would draw thousands of bars
