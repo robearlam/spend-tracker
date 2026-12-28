@@ -912,3 +912,7 @@
 ## T050 Build (RUN-2026-12-28-T050-BUILD)
 
 - T050 (RUN-2026-12-28-T050-BUILD): The Reporting total card counts a single row as 1 purchase or refund — the plan says N purchases and refunds, singular for 1, without wording the singular
+
+## T050 QA (RUN-2026-12-28-T050-QA)
+
+- T050 (RUN-2026-12-28-T050-QA): With only hidden transactions, Reporting shows the same empty state as with none, without a link to the hidden rows — ADR-011 says a database with only hidden rows behaves as if empty and requires Show hidden on the Transactions list only; Dashboard and Insights read the same visible range
