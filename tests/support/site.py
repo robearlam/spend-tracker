@@ -228,6 +228,7 @@ class Mover:
     now: str
     change: str
     new: str  # "New", or empty
+    text: str = ""  # everything the row shows
 
 
 @dataclass
@@ -258,6 +259,7 @@ class ReportView:
     fallen: list[Mover] = field(default_factory=list)
     biggest: list[ReportPurchase] = field(default_factory=list)
     see_all_url: str | None = None
+    no_regular_changes: str = ""  # the panel's "No changes in your regular spending", or empty
 
 
 @dataclass
@@ -393,6 +395,7 @@ def _movers(html: str, testid: str) -> list[Mover]:
             now=row.child_text("mover-now"),
             change=row.child_text("mover-change"),
             new=row.child_text("mover-new"),
+            text=row.text,
         )
         for row in elements_with_testid(html, testid)
     ]
@@ -453,6 +456,7 @@ def _report_view(response: Response) -> ReportView:
         fallen=_movers(html, "mover-down-row"),
         biggest=[_purchase(row) for row in elements_with_testid(html, "biggest-row")],
         see_all_url=see_all[0].attrs.get("href") if see_all else None,
+        no_regular_changes=_testid_text(html, "mover-none"),
     )
 
 
@@ -610,6 +614,13 @@ class Site:
         restarted = self.app_factory(clock=self.clock)
         restarted.cookies.update(self.client.cookies)
         return Site(restarted, self.app_factory, self.clock, self.data_dir)
+
+    def run_as(self, version: str) -> "Site":
+        """Run the app as ``version`` on the same data directory; the browser keeps its cookies
+        (ADR-015; the ``app_factory`` fixture passes ``version`` through from T055)."""
+        upgraded = self.app_factory(clock=self.clock, version=version)
+        upgraded.cookies.update(self.client.cookies)
+        return Site(upgraded, self.app_factory, self.clock, self.data_dir)
 
     def link_target(self, path: str, link_text: str) -> str | None:
         """The ``href`` of the link with this text on a page, or None."""

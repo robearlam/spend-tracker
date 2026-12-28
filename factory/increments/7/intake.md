@@ -7,7 +7,7 @@ Date: 2026-12-28
 
 Two fixes to what is built. First, every static file address in every template gains `?v=<running version>` (URL-encoded), so an upgrade can't leave a browser using the previous version's scripts and styles. A browser test must also fail if the "Spend over time" chart draws no bars. Second, Reporting's "What changed" panel lists only regular merchants (a purchase in at least three different calendar months of the 12 ending with the chosen timeframe's end month). It loses the `New` marker, is headed `Changes in regular spending`, and says `No changes in your regular spending` when there is something to compare but no regular merchant changed. There are no new features, no migration and no stack change.
 
-## Behaviour Changes <!-- required -->
+## Behaviour Changes
 
 Every existing behaviour the PRD explicitly changes or removes, one row each:
 

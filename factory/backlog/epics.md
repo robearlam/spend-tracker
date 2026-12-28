@@ -246,3 +246,15 @@ Tasks: T049 (shared timeframe code), T050 (page, timeframe, comparison, category
 Goal: an Insights category increase shows the previous months and the merchants behind it (increment 6, ADR-014). AT-183 to AT-186.
 
 Tasks: T054.
+
+## E20 — Versioned static files
+
+Goal: every static address carries the running version, so an upgrade is never mixed with the previous version's files, and a chart that draws no bars fails a test (increment 7, ADR-015). AT-187 to AT-191; see `factory/increments/7/plan.md`.
+
+Tasks: T055.
+
+## E21 — Regular spending
+
+Goal: Reporting's panel lists changes at regular merchants only (increment 7, ADR-016). AT-192 to AT-198.
+
+Tasks: T056.

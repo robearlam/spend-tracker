@@ -89,3 +89,13 @@ Taken from the PRD's Delivery Milestones, unchanged. Each milestone ends with a 
 **Exit criteria:** AT-158 to AT-186 enabled and passing, with AT-001 to AT-156 still passing unedited. AT-157 is superseded by AT-173.
 
 **Size:** large (6 tasks: T049 to T054).
+
+## M9 — Reporting fixes
+
+**Goal:** an upgrade never leaves the browser using the previous version's scripts and styles, and Reporting shows where the user's regular spending changed, without one-off purchases (increment 7, `factory/prds/007-spend-tracker-reporting-fixes.md`).
+
+**PRD features:** increment 7's changes to existing features 1 (versioned static files) and 2 (changes in regular spending). No new features.
+
+**Exit criteria:** AT-187 to AT-198 enabled and passing, with AT-001 to AT-186 still passing unedited. AT-177 is superseded by AT-192 and AT-178 by AT-193.
+
+**Size:** small (2 tasks: T055 and T056).

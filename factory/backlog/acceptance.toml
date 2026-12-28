@@ -1534,6 +1534,9 @@ enabled = true
 increment = 6
 milestone = "M8"
 task = "T053"
+status = "superseded"
+superseded_by = "AT-192"
+reason = "PRD 007: 'AT-177 (What changed lists the merchants that rose) must change: it expects `EXAMPLE BISTRO` up $80.00 marked `New`. It now checks the first example above.'"
 
 [[test]]
 id = "AT-178"
@@ -1543,6 +1546,9 @@ enabled = true
 increment = 6
 milestone = "M8"
 task = "T053"
+status = "superseded"
+superseded_by = "AT-193"
+reason = "PRD 007: 'AT-178 (What changed is hidden with nothing to compare) keeps its behaviour and should pass unedited, unless it looks the panel up by its heading text.' It does, and the heading becomes `Changes in regular spending`."
 
 [[test]]
 id = "AT-179"
@@ -1615,3 +1621,111 @@ enabled = true
 increment = 6
 milestone = "M8"
 task = "T054"
+
+[[test]]
+id = "AT-187"
+title = "F13: every static address carries the version and answers"
+path = "tests/acceptance/test_f13_static_versions.py"
+enabled = false
+increment = 7
+milestone = "M9"
+task = "T055"
+
+[[test]]
+id = "AT-188"
+title = "F13: a new version changes every address"
+path = "tests/acceptance/test_f13_static_versions.py"
+enabled = false
+increment = 7
+milestone = "M9"
+task = "T055"
+
+[[test]]
+id = "AT-189"
+title = "F13: a development version is URL-encoded"
+path = "tests/acceptance/test_f13_static_versions.py"
+enabled = false
+increment = 7
+milestone = "M9"
+task = "T055"
+
+[[test]]
+id = "AT-190"
+title = "F13: no page has a static address without the version"
+path = "tests/acceptance/test_f13_static_versions.py"
+enabled = false
+increment = 7
+milestone = "M9"
+task = "T055"
+
+[[test]]
+id = "AT-191"
+title = "F13: the year chart draws its bars (browser)"
+path = "tests/acceptance/test_f13_static_versions.py"
+enabled = false
+increment = 7
+milestone = "M9"
+task = "T055"
+
+[[test]]
+id = "AT-192"
+title = "F12: only regular merchants that rose are listed"
+path = "tests/acceptance/test_f12_reporting_regular.py"
+enabled = false
+increment = 7
+milestone = "M9"
+task = "T056"
+
+[[test]]
+id = "AT-193"
+title = "F12: changes in regular spending are hidden with nothing to compare"
+path = "tests/acceptance/test_f12_reporting_regular.py"
+enabled = false
+increment = 7
+milestone = "M9"
+task = "T056"
+
+[[test]]
+id = "AT-194"
+title = "F12: a one-off in the previous month has not fallen"
+path = "tests/acceptance/test_f12_reporting_regular.py"
+enabled = false
+increment = 7
+milestone = "M9"
+task = "T056"
+
+[[test]]
+id = "AT-195"
+title = "F12: a regular merchant with less or no spend has fallen"
+path = "tests/acceptance/test_f12_reporting_regular.py"
+enabled = false
+increment = 7
+milestone = "M9"
+task = "T056"
+
+[[test]]
+id = "AT-196"
+title = "F12: two months of purchases is not yet regular"
+path = "tests/acceptance/test_f12_reporting_regular.py"
+enabled = false
+increment = 7
+milestone = "M9"
+task = "T056"
+
+[[test]]
+id = "AT-197"
+title = "F12: regular merchants that did not change say so"
+path = "tests/acceptance/test_f12_reporting_regular.py"
+enabled = false
+increment = 7
+milestone = "M9"
+task = "T056"
+
+[[test]]
+id = "AT-198"
+title = "F12: a week compares regular spending with the week before"
+path = "tests/acceptance/test_f12_reporting_regular.py"
+enabled = false
+increment = 7
+milestone = "M9"
+task = "T056"

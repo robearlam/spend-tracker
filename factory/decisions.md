@@ -898,6 +898,9 @@
 - Decomposition (RUN-2026-12-28-PROJECT-DECOMP): The report change text includes the direction word, difference, percentage, previous timeframe and its amount, such as up 210.00 dollars (60%) from October 2026 (350.00 dollars) - the PRD examples need both the month wording and the custom range amount
 - Decomposition (RUN-2026-12-28-PROJECT-DECOMP): The change intake row for AT-157 now quotes the PRD sentence that names it and names AT-173 as its replacement - the increment check refused it as unlisted; what may be superseded is unchanged
 - Decomposition (RUN-2026-12-28-PROJECT-DECOMP): Correction to the earlier Decomposition entry on the AT-157 row of the change intake: the increment check refused AT-157 because the heading of the Behaviour Changes section carried a required-marker comment, so the check never read the table, not because the row was missing; the heading is now exactly Behaviour Changes, the edited row stays, and what may be superseded is unchanged
+- Decomposition (RUN-2026-12-28-PROJECT-DECOMP): Increment 7 is one milestone (M9) with two independent tasks, T055 static addresses then T056 regular spending — each PRD change is a small vertical slice, and the upgrade fault goes first
+- Decomposition (RUN-2026-12-28-PROJECT-DECOMP): AT-178 is superseded by AT-193 as well as AT-177 by AT-192 — AT-178 looks the panel up by its old heading, which the PRD renames, so it cannot pass unedited
+- Decomposition (RUN-2026-12-28-PROJECT-DECOMP): The increment check refused AT-177 and AT-178 because the heading of the Behaviour Changes section in the increment 7 change intake carried a required-marker comment, so the check did not read the table; the heading is now exactly Behaviour Changes, the table is unchanged, and PRD 007 covers both supersessions
 
 ## T049 Plan (RUN-2026-12-28-T049-PLAN)
 
