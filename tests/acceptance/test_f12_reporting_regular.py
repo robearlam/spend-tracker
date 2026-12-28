@@ -1,7 +1,5 @@
 """PRD 007: "Changes in regular spending" lists regular merchants only (ADR-016)."""
 
-import pytest
-
 from tests.support.builders import (
     BISTRO,
     CAFE,
@@ -28,7 +26,6 @@ def _amounts(movers: list[Mover]) -> list[tuple[str, str, str]]:
     return [(mover.name, mover.before, mover.now) for mover in movers]
 
 
-@pytest.mark.skip(reason="pending: T056 regular spending")
 def test_f12_only_regular_merchants_that_rose_are_listed(site: Site, builders: Builders) -> None:
     """PRD 007: November 2026 -> EXAMPLE DINER up $120.00 ($100.00 to $220.00) and EXAMPLE CAFE
     up $10.00 ($50.00 to $60.00). EXAMPLE BISTRO and WOOLWORTHS aren't listed. Nothing fell. No
@@ -50,7 +47,6 @@ def test_f12_only_regular_merchants_that_rose_are_listed(site: Site, builders: B
     assert BISTRO in [purchase.description for purchase in report.biggest]
 
 
-@pytest.mark.skip(reason="pending: T056 regular spending")
 def test_f12_regular_changes_are_hidden_with_nothing_to_compare(
     site: Site, builders: Builders
 ) -> None:
@@ -70,7 +66,6 @@ def test_f12_regular_changes_are_hidden_with_nothing_to_compare(
     assert fallen[1].name == DINER
 
 
-@pytest.mark.skip(reason="pending: T056 regular spending")
 def test_f12_a_one_off_in_the_previous_month_has_not_fallen(site: Site, builders: Builders) -> None:
     """PRD 007: add EXAMPLE HOTEL $900.00 on 15/10/2026 only -> November 2026 still lists only the
     diner and the cafe: the hotel isn't under `Spending down`."""
@@ -87,7 +82,6 @@ def test_f12_a_one_off_in_the_previous_month_has_not_fallen(site: Site, builders
     assert report.fallen == []
 
 
-@pytest.mark.skip(reason="pending: T056 regular spending")
 def test_f12_a_regular_merchant_with_less_or_no_spend_has_fallen(
     site: Site, builders: Builders
 ) -> None:
@@ -108,7 +102,6 @@ def test_f12_a_regular_merchant_with_less_or_no_spend_has_fallen(
     assert report.risen == []
 
 
-@pytest.mark.skip(reason="pending: T056 regular spending")
 def test_f12_two_months_of_purchases_is_not_yet_regular(site: Site, builders: Builders) -> None:
     """PRD 007: September 2026 -> `No changes in your regular spending`: the diner, the cafe and
     Woolworths each have purchases in only two months."""
@@ -123,7 +116,6 @@ def test_f12_two_months_of_purchases_is_not_yet_regular(site: Site, builders: Bu
     assert "Spending down" not in report.text
 
 
-@pytest.mark.skip(reason="pending: T056 regular spending")
 def test_f12_regular_merchants_that_did_not_change_say_so(site: Site, builders: Builders) -> None:
     """PRD 007: October 2026 -> the diner, the cafe and Woolworths are regular but none changed
     from September -> `No changes in your regular spending`."""
@@ -136,7 +128,6 @@ def test_f12_regular_merchants_that_did_not_change_say_so(site: Site, builders: 
     assert report.risen == report.fallen == []
 
 
-@pytest.mark.skip(reason="pending: T056 regular spending")
 def test_f12_a_week_compares_regular_spending_with_the_week_before(
     site: Site, builders: Builders
 ) -> None:

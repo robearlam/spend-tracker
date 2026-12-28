@@ -152,8 +152,15 @@ BUDGET_ROUND_MINOR = 1000
 # PRD Feature 6 and PRD 006: the top merchants of the Dashboard and of Reporting number this many.
 TOP_MERCHANTS = 10
 
-# PRD 006: "What changed" lists this many merchants that rose and this many that fell ...
+# PRD 006: "Changes in regular spending" lists this many merchants that rose and this many that
+# fell ...
 REPORT_MOVERS_SHOWN = 5
+
+# PRD 007: a merchant is regular with a purchase in at least this many different calendar months ...
+REGULAR_MERCHANT_MONTHS = 3
+
+# ... of the whole months ending with the month the chosen timeframe ends in.
+REGULAR_MERCHANT_WINDOW_MONTHS = 12
 
 # ... and "Biggest purchases" this many purchases.
 BIGGEST_PURCHASES_SHOWN = 10

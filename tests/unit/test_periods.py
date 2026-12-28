@@ -17,10 +17,30 @@ from spend_tracker.domain.periods import (
     period_label,
     period_params,
     previous_period,
+    regular_merchant_window,
     requested_kind,
 )
 
 WEEK, MONTH, YEAR = PeriodKind.WEEK, PeriodKind.MONTH, PeriodKind.YEAR
+
+
+@pytest.mark.parametrize(
+    ("last_day", "first", "last"),
+    [
+        (date(2026, 11, 30), date(2025, 12, 1), date(2026, 11, 30)),
+        (date(2026, 11, 15), date(2025, 12, 1), date(2026, 11, 30)),
+        (date(2024, 2, 15), date(2023, 3, 1), date(2024, 2, 29)),  # a leap February
+        (date(2025, 2, 1), date(2024, 3, 1), date(2025, 2, 28)),
+        (date.min, date.min, date(1, 1, 31)),
+        (date(1, 12, 5), date.min, date(1, 12, 31)),
+        (date(2, 1, 5), date(1, 2, 1), date(2, 1, 31)),
+        (date.max, date(9999, 1, 1), date.max),
+    ],
+)
+def test_the_regular_merchant_window_is_twelve_whole_months(
+    last_day: date, first: date, last: date
+) -> None:
+    assert regular_merchant_window(last_day) == (first, last)
 
 
 @pytest.mark.parametrize(

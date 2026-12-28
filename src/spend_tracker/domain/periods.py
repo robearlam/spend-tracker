@@ -3,12 +3,14 @@
 Pure functions. A week runs Monday to Sunday.
 """
 
+import calendar
 import datetime as dt
 from dataclasses import dataclass
 from enum import StrEnum
 
 from spend_tracker.domain.dates import format_date
 from spend_tracker.domain.months import MONTH_NAMES, month_bounds, month_of
+from spend_tracker.domain.thresholds import REGULAR_MERCHANT_WINDOW_MONTHS
 
 # The last year a typed day or year may name, so that the day after a period always exists.
 _LAST_YEAR = 9998
@@ -116,6 +118,18 @@ def comparison_period(period: Period) -> Period | None:
     if period.start == dt.date.min:
         return None
     return previous_period(period)
+
+
+def regular_merchant_window(last_day: dt.date) -> tuple[dt.date, dt.date]:
+    """The first and last day, both included, of the REGULAR_MERCHANT_WINDOW_MONTHS whole
+    calendar months ending with the month of ``last_day``; never before ``date.min``."""
+    year, month = last_day.year, last_day.month
+    last = dt.date(year, month, calendar.monthrange(year, month)[1])
+    # Months counted from year 0, so index 12 is January of year 1.
+    index = year * 12 + month - 1 - (REGULAR_MERCHANT_WINDOW_MONTHS - 1)
+    if index < 12:
+        return dt.date.min, last
+    return dt.date(index // 12, index % 12 + 1, 1), last
 
 
 def next_period(period: Period) -> Period:

@@ -2,7 +2,8 @@
 
 Spend is purchases minus refunds; repayments are money paid to the card and never count. Every
 query narrows by a ``date >= first AND date < after`` range on the raw column, so the date indexes
-are used; ``strftime`` appears only in SELECT and GROUP BY.
+are used; ``strftime`` appears only in SELECT, GROUP BY and HAVING. ``regular_merchants`` alone
+takes an inclusive last day, so that it can end on the last day there is.
 """
 
 import datetime as dt
@@ -132,6 +133,24 @@ def spend_by_merchant(
         .group_by(Transaction.merchant)
     )
     return {str(row[0]): int(row[1]) for row in rows}
+
+
+def regular_merchants(session: Session, first: dt.date, last: dt.date, min_months: int) -> set[str]:
+    """The merchants with a purchase in at least ``min_months`` different calendar months from
+    ``first`` to ``last``, both included. All categories count."""
+    months = func.count(func.distinct(func.strftime("%Y-%m", Transaction.date)))
+    rows = session.scalars(
+        select(Transaction.merchant)
+        .where(
+            Transaction.date >= first,
+            Transaction.date <= last,
+            Transaction.type == TransactionType.PURCHASE,
+            VISIBLE,
+        )
+        .group_by(Transaction.merchant)
+        .having(months >= min_months)
+    )
+    return set(rows)
 
 
 def biggest_purchases(

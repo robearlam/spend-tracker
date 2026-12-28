@@ -115,7 +115,7 @@
 {% endif %}
 
 {#- The reports: the breakdown beside the top merchants (either takes the whole width alone), then
-    what changed and the biggest purchases. Each is left out when it has nothing to show. -#}
+    the changes in regular spending and the biggest purchases. Each is left out when it has nothing to show. -#}
 {% if report.count != 0 or report.top_merchants %}
 {% set breakdown_span = "lg:col-span-7" if report.top_merchants else "lg:col-span-12" %}
 {% set merchants_span = "lg:col-span-5" if report.count != 0 else "lg:col-span-12" %}

@@ -68,39 +68,6 @@ def test_f12_pressing_a_category_in_the_breakdown_chooses_it(
     assert chosen.total == "$360.00"
 
 
-def test_f12_what_changed_lists_the_merchants_that_rose(site: Site, builders: Builders) -> None:
-    """PRD 006: EXAMPLE DINER up $120.00 ($100.00 to $220.00), EXAMPLE BISTRO up $80.00, `New`,
-    EXAMPLE CAFE up $10.00. Nothing fell."""
-    _seed(site, builders)
-
-    report = site.report(NOVEMBER)
-
-    assert [mover.name for mover in report.risen] == [DINER, BISTRO, CAFE]
-    diner, bistro, cafe = report.risen
-    assert (diner.before, diner.now, diner.new) == ("$100.00", "$220.00", "")
-    assert "$120.00" in diner.change
-    assert "$80.00" in bistro.change
-    assert bistro.new == "New"
-    assert "$10.00" in cafe.change
-    assert report.fallen == []
-
-
-def test_f12_what_changed_is_hidden_with_nothing_to_compare(site: Site, builders: Builders) -> None:
-    """PRD 006: What changed isn't shown when there is nothing to compare; a later month shows
-    what fell."""
-    _seed(site, builders)
-
-    year = site.report("/reporting?year=2026")
-
-    assert "What changed" not in year.text
-    assert "What changed" in site.report(NOVEMBER).text
-
-    builders.import_rows([("2026-12-05", DINER, "30.00")])
-    fallen = site.report("/reporting?month=2026-12").fallen
-    assert fallen[0].name.upper().startswith("WOOLWORTHS")
-    assert fallen[1].name == DINER
-
-
 def test_f12_biggest_purchases_start_with_the_largest(site: Site, builders: Builders) -> None:
     """PRD 006: November 2026 -> EXAMPLE DINER $220.00, then WOOLWORTHS $200.00."""
     _seed(site, builders)

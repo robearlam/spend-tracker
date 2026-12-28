@@ -18,8 +18,9 @@ All notable changes to Spend Tracker are listed here. The format follows
   from the timeframe before, and a filter for one category.
 - A breakdown on Reporting by category, or by merchant for one category, with each one's share and
   change. Press a category to see only that category.
-- Top merchants, what changed and biggest purchases on Reporting. Open a merchant to see its
-  transactions, or go on to the same selection on the transactions list.
+- Top merchants, changes in regular spending (merchants bought from in at least three months of the
+  last twelve) and biggest purchases on Reporting. Open a merchant to see its transactions, or go on
+  to the same selection on the transactions list.
 - Delete a transaction from its row on the transactions list, or delete ticked or matching
   transactions all at once, after a confirmation.
 - Delete a transaction, or a merchant's whole group, from Review after a confirmation.

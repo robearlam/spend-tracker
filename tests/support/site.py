@@ -221,13 +221,12 @@ class ReportMerchant:
 
 @dataclass
 class Mover:
-    """One merchant under "What changed"."""
+    """One merchant under "Changes in regular spending"."""
 
     name: str
     before: str
     now: str
     change: str
-    new: str  # "New", or empty
     text: str = ""  # everything the row shows
 
 
@@ -394,7 +393,6 @@ def _movers(html: str, testid: str) -> list[Mover]:
             before=row.child_text("mover-before"),
             now=row.child_text("mover-now"),
             change=row.child_text("mover-change"),
-            new=row.child_text("mover-new"),
             text=row.text,
         )
         for row in elements_with_testid(html, testid)
