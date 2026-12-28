@@ -101,6 +101,14 @@ def test_top_series_keeps_the_largest_positive_totals() -> None:
     assert top_series({1: -5, 2: 0}) == []
 
 
+def test_top_series_ranks_merchant_names_and_breaks_ties_by_name() -> None:
+    assert top_series({"BRAVO": 500, "ALPHA": 500, "CHARLIE": 900, "GONE": -1}, limit=3) == [
+        "CHARLIE",
+        "ALPHA",
+        "BRAVO",
+    ]
+
+
 @pytest.mark.parametrize(("value", "expected"), [(5, 5), (0, 0), (-5, 0)])
 def test_clamp_positive(value: int, expected: int) -> None:
     assert clamp_positive(value) == expected

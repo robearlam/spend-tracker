@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from spend_tracker.db.models import Transaction
 from spend_tracker.db.repositories.visibility import VISIBLE
+from spend_tracker.domain.report_buckets import BarUnit
 from spend_tracker.domain.transaction_type import TransactionType
 
 _SPENDING = (TransactionType.PURCHASE, TransactionType.REFUND)
@@ -70,6 +71,27 @@ def spend_and_count(
         select(func.coalesce(func.sum(_SPEND), 0), func.count(Transaction.id)).where(*conditions)
     ).one()
     return int(row[0]), int(row[1])
+
+
+_BUCKET_FORMATS = {BarUnit.DAY: "%Y-%m-%d", BarUnit.MONTH: "%Y-%m", BarUnit.YEAR: "%Y"}
+
+
+def spend_by_bucket_and_key(
+    session: Session, first: dt.date, after: dt.date, unit: BarUnit, category_id: int | None
+) -> list[tuple[str, int | str, int]]:
+    """``(bucket, key, spend)`` for the range. The bucket is the day, month or year as
+    ``YYYY-MM-DD``, ``YYYY-MM`` or ``YYYY``. The key is the category id, or with a ``category_id``
+    the merchants of that category."""
+    bucket = func.strftime(_BUCKET_FORMATS[unit], Transaction.date)
+    key = Transaction.category_id if category_id is None else Transaction.merchant
+    conditions = [_in_range(first, after), Transaction.type.in_(_SPENDING), VISIBLE]
+    if category_id is not None:
+        conditions.append(Transaction.category_id == category_id)
+    rows = session.execute(
+        select(bucket, key, func.sum(_SPEND)).where(*conditions).group_by(bucket, key)
+    )
+    as_key: type[int] | type[str] = int if category_id is None else str
+    return [(str(row[0]), as_key(str(row[1])), int(row[2])) for row in rows]
 
 
 def month_counts(session: Session, first: dt.date, after: dt.date) -> tuple[int, int]:

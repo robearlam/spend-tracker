@@ -5,7 +5,7 @@
 {% from "macros/stat_card.html" import total_stat, delta_stat, delta_inline, budget_stat %}
 {% block title %}Dashboard{% endblock %}
 
-{#- `report` (a MonthlyDashboard), `links`, `doughnut` and `bars` (the charts' JSON), `currency` and
+{#- `report` (a MonthlyDashboard), `links`, `doughnut` (the chart's JSON), `currency` and
     `date_format` come from the route. Every item is in the page once: what differs on a phone is
     only hidden or reordered with CSS, so a reader of the page never sees an item twice. -#}
 {% block scripts %}
@@ -51,7 +51,13 @@
 
 <div class="grid gap-4 md:gap-6 lg:grid-cols-12">
   <section class="group {{ panel }} lg:col-span-7" data-expandable aria-labelledby="category-heading">
-    <div class="{{ head }}"><h2 id="category-heading" class="text-md font-bold">Spend by category</h2><span class="text-sm text-ui-muted max-md:hidden">{{ month_name }}</span></div>
+    <div class="{{ head }} gap-3">
+      <div class="flex min-w-0 flex-wrap items-center gap-x-3">
+        <h2 id="category-heading" class="text-md font-bold">Spend by category</h2>
+        <a href="/reporting?month={{ report.month }}" class="text-sm font-semibold text-ui-accent-text hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center">See more in Reporting</a>
+      </div>
+      <span class="text-sm text-ui-muted max-md:hidden">{{ month_name }}</span>
+    </div>
     {% if not report.has_spending %}
     <p class="py-10 text-center text-ui-muted">No spending in this month</p>
     {% else %}
@@ -99,7 +105,7 @@
     {% endif %}
   </section>
 
-  <section class="group {{ panel }} max-md:order-3 lg:col-span-5" data-expandable aria-labelledby="merchants-heading">
+  <section class="group {{ panel }} lg:col-span-5" data-expandable aria-labelledby="merchants-heading">
     <div class="{{ head }}"><h2 id="merchants-heading" class="text-md font-bold">Top merchants</h2><span class="text-sm text-ui-muted max-md:hidden">{{ month_name }}</span></div>
     {% if not report.top_merchants %}
     <p class="py-10 text-center text-ui-muted">No spending in this month</p>
@@ -118,33 +124,6 @@
     <button type="button" data-expand-toggle data-more="Show top {{ report.top_merchants | length }}" data-less="Show top {{ phone_list_shown }}" aria-expanded="false"
             class="mt-2 hidden min-h-11 w-full cursor-pointer items-center justify-center gap-1 font-semibold text-ui-accent-text max-md:flex"><span data-expand-label>Show top {{ report.top_merchants | length }}</span><span aria-hidden="true" class="text-xs">▾</span></button>
     {% endif %}
-    {% endif %}
-  </section>
-
-  <section class="{{ panel }} flex flex-col gap-4 max-md:order-2 md:grid md:grid-cols-[auto_1fr] md:items-center lg:col-span-12" aria-labelledby="over-time-heading">
-    <div class="flex items-baseline justify-between"><h2 id="over-time-heading" class="text-md font-bold">Spend over time</h2><span class="text-sm text-ui-muted md:hidden">12 months</span></div>
-    {% if not report.over_time.has_spending %}
-    <p class="py-10 text-center text-ui-muted md:col-span-2">No spending in this month</p>
-    {% else %}
-    <ul class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ui-muted max-md:order-last md:justify-end" aria-label="Legend">
-      {% for series in report.over_time.series %}
-      <li class="flex items-center gap-1.5"><span class="cat-dot cat-{{ series.colour_index }}"></span>{{ series.label }}</li>
-      {% endfor %}
-    </ul>
-    <div class="relative h-60 animate-pulse rounded-md bg-ui-surface-muted max-md:h-44 md:col-span-2" data-chart='{{ bars | tojson }}'>
-      <canvas aria-hidden="true"></canvas>
-    </div>
-    <div class="sr-only">
-      <table aria-labelledby="over-time-heading">
-        <thead><tr><th scope="col">Month</th>{% for series in report.over_time.series %}<th scope="col">{{ series.label }}</th>{% endfor %}</tr></thead>
-        <tbody>
-          {% for month in report.over_time.months %}
-          {% set index = loop.index0 %}
-          <tr><th scope="row">{{ month | month_label }}</th>{% for series in report.over_time.series %}<td>{{ series.values_minor[index] | money(currency) }}</td>{% endfor %}</tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
     {% endif %}
   </section>
 </div>

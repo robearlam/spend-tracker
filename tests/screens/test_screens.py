@@ -313,8 +313,8 @@ def test_screen(name: str, page: Page, live_app: FastAPI, tmp_path: Path) -> Non
         # so it ends the page, as in the mockup.
         height = page.evaluate("document.documentElement.scrollHeight")
         page.set_viewport_size({"width": width, "height": height})
-    if name.startswith("dashboard") and name != "dashboard-empty":
-        # Both charts must be drawn before the shot, not still showing their skeletons.
+    if name.startswith(("dashboard", "reporting")) and name != "dashboard-empty":
+        # The charts must be drawn before the shot, not still showing their skeletons.
         page.wait_for_selector("[data-chart-ready]")
         expect(page.locator("[data-chart]:not([data-chart-ready])")).to_have_count(0)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)

@@ -5,8 +5,8 @@ never what it does or returns.
 
 The shipped scripts run unchanged. "Releases" are archives of the commit under test, served to the
 container through a ``curl`` shim; the shim answers the release lookup and the tarball download
-for ``robearlam/spend-tracker`` and passes every other request through. A faulty release is the
-same archive with a file edited.
+for ``robearlam/spend-tracker`` and passes every other request through, retrying transient
+upstream errors. A faulty release is the same archive with a file edited.
 """
 
 import functools
@@ -64,9 +64,15 @@ RUN apt-get update && apt-get install -y systemd systemd-sysv dbus iproute2 iput
     whiptail python3 perl lsof cpio
 """
 
-# Sends the release lookup and the tarball download for this repository to the local server.
+# Rides out an upstream that briefly answers 408, 429 or 5xx, or times out; other failures
+# (such as 404) still fail at once. A caller's own retry options come later, so they win.
+CURL_RETRY = ("--retry", "5", "--retry-delay", "3", "--retry-max-time", "90")
+
+# Sends the release lookup and the tarball download for this repository to the local server, and
+# retries what still goes upstream. Local requests, such as health checks, are left as they are.
 CURL_SHIM = f"""\
 #!/bin/bash
+retry=()
 args=()
 for arg in "$@"; do
   case "$arg" in
@@ -74,10 +80,12 @@ for arg in "$@"; do
       arg="http://127.0.0.1:{RELEASES_PORT}/api/${{arg#https://api.github.com/}}" ;;
     https://github.com/{REPOSITORY}/*)
       arg="http://127.0.0.1:{RELEASES_PORT}/web/${{arg#https://github.com/}}" ;;
+    https://*)
+      retry=({" ".join(CURL_RETRY)}) ;;
   esac
   args+=("$arg")
 done
-exec /usr/bin/curl "${{args[@]}}"
+exec /usr/bin/curl "${{retry[@]}}" "${{args[@]}}"
 """
 
 # The container shares the host's disk, which may be nearly full: report it as mostly empty to
@@ -245,7 +253,10 @@ class Machine:
         them and install statistics off. On success, returns once ``/healthz`` answers."""
         self._write("/root/spend-tracker-install.sh", INSTALL_SCRIPT.read_bytes())
         self._write("/root/run-install.sh", RUN_INSTALL.encode())
-        self.output_of(f"/usr/bin/curl -fsSL {CORE_URL}/lxc/install.func -o /root/install.func")
+        retry = shlex.join(CURL_RETRY)
+        self.output_of(
+            f"/usr/bin/curl -fsSL {retry} {CORE_URL}/lxc/install.func -o /root/install.func"
+        )
         identifier = str(uuid.uuid4())
         session = identifier[:8]
         result = self.sh(

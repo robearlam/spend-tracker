@@ -165,9 +165,10 @@ def test_a_month_in_range_with_no_rows_shows_zero_and_the_empty_messages(site: S
     )
     html = _page(site, "?month=2026-10")
     assert elements_with_testid(html, "total")[0].text == "$0.00"
-    # The category and merchants cards are empty; the bars still show September inside 12 months.
+    # The category and merchants cards are empty; the way to Reporting stays.
     assert visible_text(html).count("No spending in this month") == 2
     assert elements_with_testid(html, "category-row") == []
+    assert link_href(html, "See more in Reporting") == "/reporting?month=2026-10"
 
 
 def test_show_all_appears_only_when_there_are_more_than_five_categories(site: Site) -> None:

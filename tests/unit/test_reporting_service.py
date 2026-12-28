@@ -153,3 +153,112 @@ def test_an_unknown_category_means_all_categories(db_session: Session) -> None:
 
     assert report.category_id is None
     assert report.total_minor == 22000
+
+
+# -- spend over time (T051) ----------------------------------------------------------------------
+
+
+def _over_time(report: reporting.SpendReport) -> reporting.OverTime:
+    assert report.over_time is not None
+    return report.over_time
+
+
+def _values(over_time: reporting.OverTime) -> dict[str, list[int]]:
+    return {series.label: series.values_minor for series in over_time.series}
+
+
+def test_with_no_transactions_there_is_no_chart(db_session: Session) -> None:
+    assert reporting.spending_report(db_session).over_time is None
+
+
+def test_month_bars_link_to_their_month_only_where_there_is_data(db_session: Session) -> None:
+    _seed(db_session, ROWS)
+
+    bars = _over_time(reporting.spending_report(db_session, year="2026")).bars
+
+    assert [bar.link for bar in bars] == [
+        *[None] * 8,  # January to August, before the first transaction
+        (("month", "2026-09"),),
+        (("month", "2026-10"),),  # no spend, but inside the data
+        (("month", "2026-11"),),
+        None,  # December, after the last
+    ]
+
+
+def test_year_bars_link_to_their_year_and_day_bars_nowhere(db_session: Session) -> None:
+    _seed(db_session, [(date(2024, 1, 15), 100, "purchase", "Groceries"), *ROWS])
+
+    years = _over_time(reporting.spending_report(db_session, month="all"))
+    days = _over_time(reporting.spending_report(db_session, month="2026-11"))
+
+    assert [bar.link for bar in years.bars] == [
+        (("year", "2024"),),
+        (("year", "2025"),),
+        (("year", "2026"),),
+    ]
+    assert [bar.link for bar in days.bars] == [None] * 30
+
+
+def test_the_top_five_categories_are_named_and_the_rest_summed(db_session: Session) -> None:
+    amounts = {
+        "Groceries": 700,
+        "Shopping": 600,
+        "Transport & Fuel": 500,
+        "Subscriptions": 400,
+        "Home & Maintenance": 300,
+        "Other": 200,
+        "Bills & Utilities": 100,
+    }
+    _seed(db_session, [(date(2026, 11, 3), v, "purchase", k) for k, v in amounts.items()])
+
+    series = _over_time(reporting.spending_report(db_session, month="2026-11")).series
+
+    assert [s.label for s in series] == [*list(amounts)[:5], "All other categories"]
+    assert (series[-1].colour_index, series[-1].values_minor[2]) == (13, 300)
+    colours = {c.name: c.colour_index for c in reporting.spending_report(db_session).categories}
+    assert [s.colour_index for s in series[:5]] == [colours[s.label] for s in series[:5]]
+
+
+def test_five_or_fewer_keys_have_no_other_series(db_session: Session) -> None:
+    _seed(db_session, ROWS)
+
+    series = _over_time(reporting.spending_report(db_session, year="2026")).series
+
+    assert [s.label for s in series] == ["Groceries", "Shopping"]  # repayments never count
+
+
+def test_a_key_is_clamped_per_bar_and_ranked_by_its_net_spend(db_session: Session) -> None:
+    _seed(
+        db_session,
+        [
+            (date(2026, 10, 5), 8000, "purchase", "Shopping"),
+            (date(2026, 11, 5), 7500, "refund", "Shopping"),
+            (date(2026, 11, 6), 1000, "purchase", "Groceries"),
+        ],
+    )
+
+    over_time = _over_time(reporting.spending_report(db_session, year="2026"))
+
+    assert [s.label for s in over_time.series] == ["Groceries", "Shopping"]  # 1000 against net 500
+    assert _values(over_time)["Shopping"][9:11] == [8000, 0]
+
+
+def test_a_chosen_category_shows_its_merchants_coloured_by_rank(db_session: Session) -> None:
+    ids = _seed(db_session, ROWS)
+
+    over_time = _over_time(
+        reporting.spending_report(db_session, month="2026-11", category_id=ids["Groceries"])
+    )
+
+    [series] = over_time.series
+    assert (series.label, series.colour_index) == ("Example Shop", 1)
+    assert series.values_minor[4:6] == [20000, 0]  # the refund's day counts as nothing
+
+
+def test_a_timeframe_with_only_refunds_has_every_bar_and_no_series(db_session: Session) -> None:
+    _seed(db_session, [(date(2026, 11, 5), 500, "refund", "Groceries")])
+
+    over_time = _over_time(reporting.spending_report(db_session, month="2026-11"))
+
+    assert len(over_time.bars) == 30
+    assert over_time.series == []
