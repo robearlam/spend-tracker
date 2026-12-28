@@ -152,13 +152,18 @@ BUDGET_ROUND_MINOR = 1000
 # PRD Feature 6: the dashboard's top merchants card lists this many merchants.
 TOP_MERCHANTS = 10
 
-# PRD Feature 6: the spend-over-time chart shows this many months, ending at the selected one.
-SPEND_OVER_TIME_MONTHS = 12
+# PRD 006: the Reporting chart of a custom range has one bar per day up to this many days ...
+REPORT_DAY_BARS_MAX_DAYS = 31
+
+# ... and, like all time, one per month while it touches at most this many calendar months, else
+# one per year.
+REPORT_MONTH_BARS_MAX_MONTHS = 24
 
 # PRD Feature 6: "12-month average": the months before the selected one that are averaged.
 AVERAGE_MONTHS = 12
 
-# Design standard: the spend-over-time chart names this many categories; the rest are "other".
+# Design standard: the spend-over-time chart names this many categories (or, with a category
+# chosen, merchants); the rest are "other".
 CHART_TOP_CATEGORIES = 5
 
 # (assumed) PRD Feature 6: the dashboard's transactions card shows this many rows.

@@ -14,23 +14,11 @@ from spend_tracker.db.models import Category
 from spend_tracker.db.repositories import reports as queries
 from spend_tracker.db.repositories import transactions as tx_queries
 from spend_tracker.db.repositories.transactions import TransactionFilters
-from spend_tracker.domain.months import (
-    clamp_month,
-    month_bounds,
-    month_of,
-    months_between,
-    shift_month,
-)
-from spend_tracker.domain.reports import (
-    average_window,
-    clamp_positive,
-    divide_rounded,
-    percent_tenths,
-    top_series,
-)
+from spend_tracker.domain.months import clamp_month, month_bounds, month_of, shift_month
+from spend_tracker.domain.reports import average_window, divide_rounded, percent_tenths
 from spend_tracker.domain.thresholds import (
+    AVERAGE_MONTHS,
     DASHBOARD_TRANSACTIONS_SHOWN,
-    SPEND_OVER_TIME_MONTHS,
     TOP_MERCHANTS,
 )
 from spend_tracker.services import budgets
@@ -38,9 +26,6 @@ from spend_tracker.services.budgets import BudgetLine
 from spend_tracker.services.transactions import CategoryOption, MonthPicker, TransactionRow
 
 logger = logging.getLogger(__name__)
-
-OTHER_SERIES_LABEL = "All other categories"
-OTHER_SERIES_COLOUR = 13  # the grey of the palette
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,24 +54,6 @@ class MerchantSpend:
     spend_minor: int
     count: int  # purchases plus refunds
     bar_percent: int  # of the first merchant's spend
-
-
-@dataclass(frozen=True, slots=True)
-class SpendSeries:
-    label: str
-    colour_index: int
-    values_minor: list[int]  # one per month, never negative
-
-
-@dataclass(frozen=True, slots=True)
-class SpendOverTime:
-    months: list[str]  # YYYY-MM, oldest first, the last is the selected month
-    selected_index: int
-    series: list[SpendSeries]
-
-    @property
-    def has_spending(self) -> bool:
-        return any(value for series in self.series for value in series.values_minor)
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,7 +90,6 @@ class MonthlyDashboard:
     average_minor: int
     categories: list[CategorySpend]
     top_merchants: list[MerchantSpend]
-    over_time: SpendOverTime
     transactions: DashboardTransactions
     budgets: list[BudgetLine]  # every budgeted category, with or without spend this month
 
@@ -193,33 +159,9 @@ def _empty_dashboard(
         average_minor=0,
         categories=[],
         top_merchants=[],
-        over_time=SpendOverTime(months=[], selected_index=0, series=[]),
         transactions=DashboardTransactions([], 0, search, category_id, categories),
         budgets=[],
     )
-
-
-def _over_time(month: str, totals: _Totals, names: dict[int, Category]) -> SpendOverTime:
-    months = months_between(shift_month(month, 1 - SPEND_OVER_TIME_MONTHS), month)
-    values: dict[int, list[int]] = {}
-    for index, each in enumerate(months):
-        for category_id in names:
-            cell = totals.cells.get((each, category_id))
-            if cell is not None:
-                values.setdefault(category_id, [0] * len(months))[index] = clamp_positive(
-                    cell.spend
-                )
-    ranked = top_series({category_id: sum(series) for category_id, series in values.items()})
-    series = [
-        SpendSeries(names[category_id].name, names[category_id].colour_index, values[category_id])
-        for category_id in ranked
-    ]
-    others = [0] * len(months)
-    for category_id, category_values in values.items():
-        if category_id not in ranked:
-            others = [left + right for left, right in zip(others, category_values, strict=True)]
-    series.append(SpendSeries(OTHER_SERIES_LABEL, OTHER_SERIES_COLOUR, others))
-    return SpendOverTime(months=months, selected_index=len(months) - 1, series=series)
 
 
 def monthly_dashboard(
@@ -250,7 +192,7 @@ def monthly_dashboard(
     )
 
     month_first, month_after = month_bounds(selected)
-    window_first, _ = month_bounds(shift_month(selected, -SPEND_OVER_TIME_MONTHS))
+    window_first, _ = month_bounds(shift_month(selected, -AVERAGE_MONTHS))
     totals = _Totals()
     for row_month, row_category, spend, count in queries.spend_by_month_and_category(
         session, window_first, month_after
@@ -334,7 +276,6 @@ def monthly_dashboard(
         average_minor=average,
         categories=category_rows,
         top_merchants=top,
-        over_time=_over_time(selected, totals, by_id),
         transactions=DashboardTransactions(rows, matching, term, resolved_category, options),
         budgets=budget_lines,
     )

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from spend_tracker.services import imports, insights, reports
-from spend_tracker.web.charts import bars_data, doughnut_data
+from spend_tracker.web.charts import doughnut_data
 from spend_tracker.web.dependencies import SessionDep
 from spend_tracker.web.templating import templates
 
@@ -83,5 +83,4 @@ def dashboard(
         return templates.TemplateResponse(request, "dashboard/_transactions.html", context)
     context["recommendations"] = insights.top_recommendations(session, report.month)
     context["doughnut"] = doughnut_data(report, settings.currency)
-    context["bars"] = bars_data(report, settings.currency)
     return templates.TemplateResponse(request, "dashboard/index.html", context)

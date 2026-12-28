@@ -37,12 +37,12 @@ def average_window(selected: str, first_month: str) -> list[str]:
     return months_between(start, shift_month(selected, -1))
 
 
-def top_series(totals_by_category: dict[int, int], limit: int = CHART_TOP_CATEGORIES) -> list[int]:
-    """The ids of the ``limit`` categories with the largest positive totals, largest first
-    (ties by id). Categories with nothing to show are never chosen."""
-    positive = [(category, total) for category, total in totals_by_category.items() if total > 0]
+def top_series[K: (int, str)](totals: dict[K, int], limit: int = CHART_TOP_CATEGORIES) -> list[K]:
+    """The ``limit`` keys (category ids or merchant names) with the largest positive totals,
+    largest first (ties by key). Keys with nothing to show are never chosen."""
+    positive = [(key, total) for key, total in totals.items() if total > 0]
     positive.sort(key=lambda pair: (-pair[1], pair[0]))
-    return [category for category, _ in positive[:limit]]
+    return [key for key, _ in positive[:limit]]
 
 
 def clamp_positive(value: int) -> int:

@@ -1,5 +1,6 @@
 """The Reporting route: what its links and forms carry, its wording and its empty states."""
 
+import re
 from datetime import date
 from urllib.parse import parse_qs, urlsplit
 
@@ -12,6 +13,7 @@ from tests.support.html import (
     hidden_fields,
     link_href,
     select_options,
+    table_rows,
 )
 from tests.support.rows import RowSpec, insert_rows
 from tests.support.site import Site
@@ -117,6 +119,51 @@ def test_a_timeframe_without_spending_keeps_the_total_card(site: Site) -> None:
     assert _text(page, "report-empty") == "No spending in this timeframe"
     assert _text(page, "report-total") == "$0.00"
     assert _text(page, "report-change").startswith("down $200.00 (100%)")
+
+
+def test_the_table_is_headed_by_the_legend_and_links_keep_the_category(site: Site) -> None:
+    groceries = _seeded(site)["Groceries"]
+
+    view = site.report("/reporting?year=2026")
+    narrowed = site.report(f"/reporting?year=2026&category={groceries}")
+
+    legend = view.html.split('aria-label="Legend"', 1)[1].split("</ul>", 1)[0]
+    # Shopping's refund beats its purchase, so it is not named; its December still counts.
+    assert view.series == ["Groceries", "All other categories"]
+    assert legend.index("Groceries") < legend.index("All other categories")
+    assert table_rows(view.html, "over-time-table")[0][0].text == "Month"
+    assert view.bars[9].url == "/reporting?month=2026-10"
+    assert narrowed.bars[9].url == f"/reporting?month=2026-10&category={groceries}"
+
+
+def test_an_empty_timeframe_still_has_the_chart_with_no_legend(site: Site) -> None:
+    groceries = _seeded(site)["Groceries"]
+
+    view = site.report(f"/reporting?month=2026-12&category={groceries}")
+
+    assert view.empty == "No spending in this timeframe"
+    assert len(view.bars) == 31
+    assert view.series == []
+    assert 'aria-label="Legend"' not in view.html
+    assert view.html.index("report-empty") < view.html.index('id="over-time-heading"')
+
+
+def test_the_chart_needs_no_inline_style_or_script(site: Site) -> None:
+    _seeded(site)
+
+    html = site.client.get("/reporting?month=2026-11").text
+
+    assert "style=" not in html
+    assert re.findall(r"<script(?![^>]*\ssrc=)", html) == []
+
+
+def test_a_fresh_account_has_no_chart(site: Site) -> None:
+    site.start()
+
+    html = site.client.get("/reporting").text
+
+    assert "over-time-heading" not in html
+    assert "data-chart" not in html
 
 
 @pytest.mark.parametrize(

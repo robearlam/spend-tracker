@@ -1,4 +1,4 @@
-"""The data the dashboard's two charts are drawn from: presentation only.
+"""The data the Dashboard's and Reporting's charts are drawn from: presentation only.
 
 Each function returns plain JSON-ready data that the template puts in a ``data-chart`` attribute
 and ``static/js/charts.js`` reads. Tooltip text is formatted here, with the same money filter as
@@ -6,7 +6,7 @@ the rest of the page, so the browser never formats money itself.
 """
 
 from spend_tracker.domain.currencies import get_currency
-from spend_tracker.domain.months import short_month_name
+from spend_tracker.services.reporting import OverTime
 from spend_tracker.services.reports import MonthlyDashboard
 from spend_tracker.web import formatting
 
@@ -23,13 +23,15 @@ def doughnut_data(report: MonthlyDashboard, currency: str) -> dict[str, object]:
     }
 
 
-def bars_data(report: MonthlyDashboard, currency: str) -> dict[str, object]:
-    """The stacked bars: one series per legend entry, one value per month."""
-    over_time = report.over_time
+def bars_data(over_time: OverTime, currency: str, links: list[str | None]) -> dict[str, object]:
+    """The stacked bars: one series per legend entry, one value per bar. ``links`` is where a press
+    on each bar's column leads, if anywhere."""
     return {
         "kind": "bar",
-        "months": [short_month_name(month) for month in over_time.months],
-        "selected": over_time.selected_index,
+        "labels": [bar.label for bar in over_time.bars],
+        "short_labels": [bar.short_label for bar in over_time.bars],
+        "links": links,
+        "selected": -1,  # no bar is outlined
         "symbol": get_currency(currency).symbol,
         "series": [
             {

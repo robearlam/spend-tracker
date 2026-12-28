@@ -1,4 +1,5 @@
-// The dashboard's two charts, drawn with the vendored Chart.js (CSP-safe: no inline code or styles).
+// The Dashboard's and Reporting's charts, drawn with the vendored Chart.js (CSP-safe: no inline code
+// or styles).
 // Each chart sits in an element with data-chart='{...json...}' holding a <canvas>; the JSON is
 // built by the server (web/charts.py), tooltip text included, so money is formatted in one place.
 //   data-chart        the container: {"kind": "doughnut" | "bar", ...}
@@ -56,43 +57,26 @@ function doughnutConfig(data) {
   };
 }
 
-// Draws the outline round the whole stack of the selected month.
-function selectedOutline(data) {
-  return {
-    id: "selectedOutline",
-    afterDatasetsDraw(chart) {
-      const bars = chart.data.datasets
-        .map((_, index) => chart.getDatasetMeta(index).data[data.selected])
-        .filter((bar) => bar && Math.abs(bar.base - bar.y) > 0);
-      if (bars.length === 0) {
-        return;
-      }
-      const first = bars[0];
-      const top = Math.min(...bars.map((bar) => bar.y));
-      const bottom = Math.max(...bars.map((bar) => bar.base));
-      const gap = 2;
-      const context = chart.ctx;
-      context.save();
-      context.strokeStyle = cssColour("--color-text");
-      context.lineWidth = 2;
-      context.strokeRect(
-        first.x - first.width / 2 - gap,
-        top - gap,
-        first.width + gap * 2,
-        bottom - top + gap * 2,
-      );
-      context.restore();
-    },
-  };
+// Where a press at this event leads: the link of the column it is in, wherever in its height (even
+// where a bar is thin or empty), or null.
+function columnLink(data, event, chart) {
+  const [found] = chart.getElementsAtEventForMode(
+    event,
+    "index",
+    { intersect: false, axis: "x" },
+    true,
+  );
+  return found ? data.links[found.index] : null;
 }
 
 function barConfig(data, container) {
   const border = cssColour("--color-border");
   const muted = cssColour("--color-text-subtle");
+  const empty = data.series.every((series) => series.values.every((value) => value === 0));
   return {
     type: "bar",
     data: {
-      labels: data.months,
+      labels: data.labels,
       datasets: data.series.map((series) => ({
         label: series.label,
         data: series.values,
@@ -106,6 +90,15 @@ function barConfig(data, container) {
       responsive: true,
       maintainAspectRatio: false,
       layout: { padding: { top: 6 } },
+      onClick(event, _elements, chart) {
+        const link = columnLink(data, event, chart);
+        if (link) {
+          window.location.assign(link);
+        }
+      },
+      onHover(event, _elements, chart) {
+        chart.canvas.classList.toggle("cursor-pointer", Boolean(columnLink(data, event, chart)));
+      },
       scales: {
         x: {
           stacked: true,
@@ -114,16 +107,19 @@ function barConfig(data, container) {
           ticks: {
             color: muted,
             maxRotation: 0,
-            autoSkip: false,
+            autoSkip: true,
             callback(value) {
-              const label = this.getLabelForValue(value);
-              return container.clientWidth < PHONE_CHART_WIDTH ? label.charAt(0) : label;
+              return container.clientWidth < PHONE_CHART_WIDTH
+                ? data.short_labels[value]
+                : this.getLabelForValue(value);
             },
           },
         },
         y: {
           stacked: true,
           beginAtZero: true,
+          // With nothing spent the ticks would repeat zero: give the axis 100 units.
+          suggestedMax: empty ? 10000 : undefined,
           border: { display: false },
           grid: { color: border, borderDash: [4, 4] },
           ticks: { color: muted, callback: (value) => compactTick(data.symbol, value) },
@@ -133,6 +129,7 @@ function barConfig(data, container) {
         legend: { display: false },
         tooltip: {
           mode: "index",
+          axis: "x",
           intersect: false,
           filter: (item) => item.raw !== 0,
           callbacks: {
@@ -144,7 +141,6 @@ function barConfig(data, container) {
         },
       },
     },
-    plugins: [selectedOutline(data)],
   };
 }
 

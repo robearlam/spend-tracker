@@ -351,56 +351,6 @@ def test_at_most_ten_merchants_are_listed(db_session: Session, seed: Seeder) -> 
     assert merchants[0].name == "SHOP 11"
 
 
-def test_spend_over_time_covers_twelve_months_ending_at_the_selected_one(
-    db_session: Session, seed: Seeder
-) -> None:
-    seed.add("2026-11-03", 100)
-    seed.add("2026-10-03", 100)
-    series = _dashboard(db_session).over_time
-    assert series.months[0] == "2025-12"
-    assert series.months[-1] == "2026-11"
-    assert len(series.months) == 12
-    assert series.selected_index == 11
-    assert all(len(s.values_minor) == 12 for s in series.series)
-
-
-def test_spend_over_time_names_the_top_five_and_sums_the_rest(
-    db_session: Session, seed: Seeder
-) -> None:
-    amounts = {
-        "Groceries": 700,
-        "Shopping": 600,
-        "Transport & Fuel": 500,
-        "Subscriptions": 400,
-        "Home & Maintenance": 300,
-        "Other": 200,
-        "Bills & Utilities": 100,
-    }
-    for name, amount in amounts.items():
-        seed.add("2026-11-03", amount, category=name)
-    series = _dashboard(db_session).over_time.series
-    assert [s.label for s in series] == [
-        "Groceries",
-        "Shopping",
-        "Transport & Fuel",
-        "Subscriptions",
-        "Home & Maintenance",
-        "All other categories",
-    ]
-    assert series[-1].colour_index == 13
-    assert series[-1].values_minor[-1] == 300  # Other and Bills & Utilities
-
-
-def test_spend_over_time_clamps_a_negative_category_month_to_zero(
-    db_session: Session, seed: Seeder
-) -> None:
-    seed.add("2026-10-03", 800, category="Shopping")
-    seed.add("2026-11-03", 300, kind="refund", category="Shopping", merchant="ONLINE")
-    seed.add("2026-11-03", 100, category="Groceries")
-    series = {s.label: s.values_minor for s in _dashboard(db_session).over_time.series}
-    assert series["Shopping"][-2:] == [800, 0]
-
-
 def test_a_month_in_range_with_only_repayments_has_no_spending(
     db_session: Session, seed: Seeder
 ) -> None:
@@ -409,7 +359,6 @@ def test_a_month_in_range_with_only_repayments_has_no_spending(
     result = _dashboard(db_session)
     assert not result.has_spending
     assert result.total_minor == 0
-    assert not result.over_time.has_spending
     assert result.transaction_count == 1
 
 

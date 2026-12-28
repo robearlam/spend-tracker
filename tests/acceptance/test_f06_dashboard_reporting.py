@@ -2,8 +2,6 @@
 
 from pathlib import Path
 
-import pytest
-
 from tests.support import statements
 from tests.support.html import link_href, tag_attribute, visible_text
 from tests.support.site import Site
@@ -14,7 +12,6 @@ def _import_november(site: Site, directory: Path) -> None:
     site.confirm(site.upload(statements.layout_a(directory, "november.pdf")))
 
 
-@pytest.mark.skip(reason="pending: F6 chart moves to Reporting (T051)")
 def test_f06_the_dashboard_links_to_reporting_instead_of_the_chart(
     site: Site, tmp_path: Path
 ) -> None:
@@ -32,7 +29,6 @@ def test_f06_the_dashboard_links_to_reporting_instead_of_the_chart(
     assert site.dashboard("2026-11").total == "$93.35"
 
 
-@pytest.mark.skip(reason="pending: F6 chart moves to Reporting (T051)")
 def test_f06_the_reporting_chart_has_no_caption_text(site: Site, tmp_path: Path) -> None:
     """PRD 006 (AT-157 on Reporting): the panel shows its heading, legend and chart with no other
     text over them; the screen reader table stays and is labelled by the heading."""

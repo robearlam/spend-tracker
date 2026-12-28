@@ -23,7 +23,6 @@ def _spent(bar: ReportBar) -> list[str]:
     return [value for value in bar.values.values() if value != "$0.00"]
 
 
-@pytest.mark.skip(reason="pending: F12 spend over time (T051)")
 def test_f12_a_year_has_a_bar_per_month(site: Site, builders: Builders) -> None:
     """PRD 006: Year 2026 -> 12 bars; August to October show Groceries $200.00 and Eating Out
     $150.00, November $200.00 and $360.00, the other months are empty."""
@@ -37,7 +36,6 @@ def test_f12_a_year_has_a_bar_per_month(site: Site, builders: Builders) -> None:
     assert [_spent(bar) for bar in bars[:7] + bars[11:]] == [[]] * 8
 
 
-@pytest.mark.skip(reason="pending: F12 spend over time (T051)")
 def test_f12_a_month_has_a_bar_per_day(site: Site, builders: Builders) -> None:
     """PRD 006: November 2026 -> 30 bars, with spend on the 5th ($200.00), 10th ($220.00), 12th
     ($60.00) and 20th ($80.00). A day's bar leads nowhere."""
@@ -51,7 +49,6 @@ def test_f12_a_month_has_a_bar_per_day(site: Site, builders: Builders) -> None:
     assert [bar.url for bar in bars] == [None] * 30
 
 
-@pytest.mark.skip(reason="pending: F12 spend over time (T051)")
 def test_f12_a_months_bar_opens_that_month_and_keeps_the_category(
     site: Site, builders: Builders
 ) -> None:
@@ -72,7 +69,6 @@ def test_f12_a_months_bar_opens_that_month_and_keeps_the_category(
 
 
 @pytest.mark.browser
-@pytest.mark.skip(reason="pending: F12 spend over time (T051)")
 def test_f12_pressing_the_november_bar_shows_november(
     page: Page, live_site: Site, tmp_path: Path
 ) -> None:
@@ -93,7 +89,6 @@ def test_f12_pressing_the_november_bar_shows_november(
     expect(page.get_by_test_id("month-label")).to_have_text("November 2026")
 
 
-@pytest.mark.skip(reason="pending: F12 spend over time (T051)")
 def test_f12_with_a_category_the_bars_show_its_merchants(site: Site, builders: Builders) -> None:
     """PRD 006: with a category chosen the chart shows merchants, the five biggest named and the
     rest `All other merchants`."""
@@ -114,7 +109,6 @@ def test_f12_with_a_category_the_bars_show_its_merchants(site: Site, builders: B
     assert report.bars[9].values["All other merchants"] == "$30.00"
 
 
-@pytest.mark.skip(reason="pending: F12 spend over time (T051)")
 def test_f12_long_timeframes_have_monthly_or_yearly_bars(site: Site, builders: Builders) -> None:
     """PRD 006: all time over more than 24 months has a bar per year, and a year's bar opens that
     year; a custom range longer than 31 days has a bar per month."""

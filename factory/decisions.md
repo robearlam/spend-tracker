@@ -932,3 +932,17 @@
 ## T054 QA (RUN-2026-12-28-T054-QA)
 
 - T054 (RUN-2026-12-28-T054-QA): The unreadable recommendation header at 390 px on Insights is non-blocking for T054 and needs its own follow-up task — the header row is unchanged from the base commit, cards without the new block show it too, the new block itself lays out correctly and the page does not scroll sideways
+
+## T051 Plan (RUN-2026-12-28-T051-PLAN)
+
+- T051 (RUN-2026-12-28-T051-PLAN): The Spend over time panel shows in a timeframe with no spending, as empty bars under the existing message — AT-171 reads the ten bars of such a range
+- T051 (RUN-2026-12-28-T051-PLAN): The All other series appears only when it has a non-zero value in some bar — AT-166 expects only the categories with spend, and an all-zero legend entry says nothing
+- T051 (RUN-2026-12-28-T051-PLAN): Narrow-screen bar labels are weekday initial and day (week), day number (other day bars), month initial and two-digit year; the hidden table first column is headed Day, Month or Year — ADR-014 asks for short labels without naming them
+- T051 (RUN-2026-12-28-T051-PLAN): The screen reader table becomes visible while one of its links has keyboard focus — the design standard requires visible focus on every interactive element
+- T051 (RUN-2026-12-28-T051-PLAN): The selected-bar outline code is removed from charts.js while the bar data still carries selected -1 as ADR-014 lists — no page draws an outline any more
+- T051 (RUN-2026-12-28-T051-PLAN): A chart whose values are all zero gets a y-axis maximum of 100 currency units — otherwise the axis labels repeat zero
+
+## T051 Build (RUN-2026-12-28-T051-BUILD)
+
+- T051 (RUN-2026-12-28-T051-BUILD): Added two blank lines to the Python block in factory/work/T051/plan.md — ruff format --check covers Markdown code blocks, so lint failed on it; whitespace only, the plan's content is unchanged
+- T051 (RUN-2026-12-28-T051-BUILD): Removed the unused import pytest from test_f06_dashboard_reporting.py along with its skip decorators — lint rejects the unused import; no assertion or input changed

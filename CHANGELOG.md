@@ -7,6 +7,8 @@ All notable changes to Spend Tracker are listed here. The format follows
 
 ### Changed
 
+- Spend over time is now on Reporting, follows its timeframe and category, and the Dashboard links
+  there.
 - Review is one list that loads 50 more cards as you near the end, in place of numbered pages.
   Reviewing or hiding cards first never skips or repeats one.
 

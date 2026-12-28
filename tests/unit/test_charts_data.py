@@ -1,17 +1,16 @@
-"""The JSON the dashboard's charts are drawn from."""
+"""The JSON the Dashboard's and Reporting's charts are drawn from."""
 
+from spend_tracker.domain.report_buckets import BarUnit
+from spend_tracker.services.reporting import OverTime, ReportBar, ReportSeries
 from spend_tracker.services.reports import (
     CategorySpend,
     DashboardTransactions,
     MonthlyDashboard,
-    SpendOverTime,
-    SpendSeries,
 )
 from spend_tracker.web.charts import bars_data, doughnut_data
 
 
 def _report() -> MonthlyDashboard:
-    months = ["2026-10", "2026-11"]
     return MonthlyDashboard(
         has_any_transactions=True,
         month="2026-11",
@@ -30,14 +29,6 @@ def _report() -> MonthlyDashboard:
             CategorySpend(3, "Shopping", 7, -1500, None),
         ],
         top_merchants=[],
-        over_time=SpendOverTime(
-            months=months,
-            selected_index=1,
-            series=[
-                SpendSeries("Groceries", 1, [1000, 5420]),
-                SpendSeries("All other categories", 13, [0, 1580]),
-            ],
-        ),
         transactions=DashboardTransactions([], 0, "", None, []),
         budgets=[],
     )
@@ -54,11 +45,24 @@ def test_the_doughnut_takes_the_positive_categories_in_the_accounts_currency() -
     }
 
 
-def test_the_bars_name_the_months_the_selected_one_and_format_each_value() -> None:
-    data = bars_data(_report(), "AUD")
+def test_the_bars_carry_their_labels_and_links_and_format_each_value() -> None:
+    over_time = OverTime(
+        unit=BarUnit.MONTH,
+        bars=[
+            ReportBar("Oct", "O", None),
+            ReportBar("Nov", "N", (("month", "2026-11"),)),
+        ],
+        series=[
+            ReportSeries("Groceries", 1, [1000, 5420]),
+            ReportSeries("All other categories", 13, [0, 1580]),
+        ],
+    )
+    data = bars_data(over_time, "AUD", [None, "/reporting?month=2026-11"])
     assert data["kind"] == "bar"
-    assert data["months"] == ["Oct", "Nov"]
-    assert data["selected"] == 1
+    assert data["labels"] == ["Oct", "Nov"]
+    assert data["short_labels"] == ["O", "N"]
+    assert data["links"] == [None, "/reporting?month=2026-11"]
+    assert data["selected"] == -1
     assert data["symbol"] == "$"
     assert data["series"] == [
         {
