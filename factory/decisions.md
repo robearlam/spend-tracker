@@ -958,3 +958,14 @@
 ## T051 QA (RUN-2026-12-28-T051-QA-2)
 
 - T051 (RUN-2026-12-28-T051-QA-2): On touch a tap on a linked month or year bar opens it at once and stays so, with no extra tap to read the tooltip — ADR-014 and PRD 006 say pressing the bar opens the month or year, and the opened page shows the same amounts
+
+## T052 Plan (RUN-2026-12-28-T052-PLAN)
+
+- T052 (RUN-2026-12-28-T052-PLAN): The All other merchants row is the net spend of every merchant outside the named five, and its previous amount is the previous total less the named five's previous spend — rows and changes then add up to the total and its change; the row appears only when another merchant has a purchase or refund in the timeframe
+- T052 (RUN-2026-12-28-T052-PLAN): Breakdown share is of the sum of the rows with positive spend, and a row with zero or negative spend shows a dash — the shares then match the doughnut slices and the Dashboard
+- T052 (RUN-2026-12-28-T052-PLAN): The doughnut centre shows the total and the number of categories or merchants with positive spend, and the doughnut is left out when no row is positive — the All other merchants slice stands for several merchants, and an empty ring says nothing
+- T052 (RUN-2026-12-28-T052-PLAN): The reporting screenshot tests stay with T053, and T052 checks phone, desktop and dark layout in the Reporting browser test — the T053 task file lists those screens in its scope
+
+## T052 QA (RUN-2026-12-28-T052-QA)
+
+- T052 (RUN-2026-12-28-T052-QA): Keep the All other merchants row as planned: it appears only when an unnamed merchant has a purchase or refund in the timeframe, so when a merchant spent only in the previous timeframe and no other merchant is unnamed, the row changes do not add up to the total change — plan criterion 3 and the Plan decision set that condition and no acceptance criterion requires the changes to add up; What changed (T053) lists merchants of either period
