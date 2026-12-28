@@ -6,6 +6,7 @@ from spend_tracker.domain.reports import (
     average_window,
     clamp_positive,
     divide_rounded,
+    movers,
     percent_tenths,
     top_series,
     whole_percent,
@@ -107,6 +108,35 @@ def test_top_series_ranks_merchant_names_and_breaks_ties_by_name() -> None:
         "ALPHA",
         "BRAVO",
     ]
+
+
+def test_movers_split_rises_from_falls_over_both_periods() -> None:
+    risen, fallen = movers(
+        {"ALPHA": 500, "BRAVO": 300, "SAME": 100, "BACK": 200},
+        {"ALPHA": 200, "GONE": 400, "SAME": 100, "BACK": -50},
+        limit=5,
+    )
+
+    assert [(m.name, m.before_minor, m.now_minor, m.change_minor, m.is_new) for m in risen] == [
+        ("ALPHA", 200, 500, 300, False),
+        ("BRAVO", 0, 300, 300, True),  # an equal change: by name
+        ("BACK", -50, 200, 250, True),  # refunds only before is new too
+    ]
+    assert [(m.name, m.change_minor, m.is_new) for m in fallen] == [("GONE", -400, False)]
+
+
+def test_movers_keeps_the_largest_changes_each_way() -> None:
+    up = {f"UP {n}": n for n in range(1, 8)}
+    down = {f"DOWN {n}": n for n in range(1, 8)}
+
+    risen, fallen = movers(up, down, limit=5)
+
+    assert [m.change_minor for m in risen] == [7, 6, 5, 4, 3]
+    assert [m.change_minor for m in fallen] == [-7, -6, -5, -4, -3]
+
+
+def test_movers_of_two_empty_periods() -> None:
+    assert movers({}, {}, limit=5) == ([], [])
 
 
 @pytest.mark.parametrize(("value", "expected"), [(5, 5), (0, 0), (-5, 0)])

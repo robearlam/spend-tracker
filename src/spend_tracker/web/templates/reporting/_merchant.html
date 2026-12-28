@@ -1,0 +1,26 @@
+{% from "macros/tags.html" import refund_tag %}
+{% from "macros/pagination.html" import page_nav %}
+
+{#- One page of a top merchant's transactions: included in the page for an opened merchant, and
+    answered on its own when HTMX opens one. Uses `panel` (a MerchantPanel, or none when the list
+    no longer has that rank), `links`, `timeframe`, `currency` and `date_format`. -#}
+{% if panel is none %}
+<p class="py-3 text-sm text-ui-muted">This list has changed. Reload the page.</p>
+{% else %}
+<ul class="flex flex-col text-sm">
+  {% for row in panel.rows %}
+  <li data-testid="report-transaction-row" class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-t border-ui-border py-2">
+    <span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <span class="min-w-0 font-mono wrap-anywhere" data-testid="description">{{ row.description }}</span>
+      {% if row.is_refund %}{{ refund_tag() }}{% endif %}
+    </span>
+    <span class="row-span-2 whitespace-nowrap text-right font-semibold {{ 'text-ui-positive' if row.is_refund else '' }}" data-testid="amount">{{ row.amount_minor | money(currency) }}</span>
+    <time class="text-xs text-ui-muted" datetime="{{ row.date.isoformat() }}">{{ row.date | date(date_format) }}</time>
+  </li>
+  {% endfor %}
+</ul>
+{% if panel.pagination.page_count > 1 %}
+{% macro page_url(number) %}{{ links.merchant(timeframe.params, panel.rank, number) }}{% endmacro %}
+{{ page_nav(panel.pagination, page_url) }}
+{% endif %}
+{% endif %}

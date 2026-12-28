@@ -34,6 +34,17 @@ class Links:
         """Another category, same timeframe."""
         return Links(category_id).to(timeframe)
 
+    def merchant(self, timeframe: PeriodParams, rank: int, page: int = 1) -> str:
+        """The page with the top merchant at ``rank`` open. Merchants are never named in a URL."""
+        params = [("open", str(rank))]
+        if page > 1:
+            params.append(("page", str(page)))
+        return f"{self.to(timeframe)}&{urlencode(params)}"
+
+    def see_all(self, timeframe: PeriodParams) -> str:
+        """The same selection on Transactions."""
+        return self.to(timeframe).replace("/reporting", "/transactions", 1)
+
 
 def _number(text: str | None) -> int | None:
     """``text`` as an integer, or None when it is missing or not a number."""
@@ -55,7 +66,43 @@ def reporting_page(
     shown_from: Annotated[str | None, Query()] = None,
     shown_to: Annotated[str | None, Query()] = None,
     category: Annotated[str | None, Query()] = None,
+    open_: Annotated[str | None, Query(alias="open")] = None,
+    page: Annotated[str | None, Query()] = None,
 ) -> HTMLResponse:
+    rank = _number(open_)
+    page_number = _number(page) or 1
+    # HTMX asks for one merchant's panel; any other request gets the whole page.
+    if (
+        rank is not None
+        and request.headers.get("HX-Request") == "true"
+        and request.headers.get("HX-Target") == f"report-merchant-{rank}"
+    ):
+        found = reporting.merchant_panel(
+            session,
+            rank=rank,
+            page=page_number,
+            category_id=_number(category),
+            month=month,
+            week=week,
+            year=year,
+            date_from=date_from,
+            date_to=date_to,
+            shown_from=shown_from,
+            shown_to=shown_to,
+        )
+        shown, panel = found if found else (None, None)
+        settings = imports.display_settings(session)
+        return templates.TemplateResponse(
+            request,
+            "reporting/_merchant.html",
+            {
+                "panel": panel,
+                "timeframe": shown,
+                "links": Links(panel.category_id if panel else None),
+                "currency": settings.currency,
+                "date_format": settings.date_format,
+            },
+        )
     report = reporting.spending_report(
         session,
         category_id=_number(category),
@@ -66,6 +113,8 @@ def reporting_page(
         date_to=date_to,
         shown_from=shown_from,
         shown_to=shown_to,
+        open_rank=rank,
+        page=page_number,
     )
     settings = imports.display_settings(session)
     timeframe = report.timeframe
@@ -85,6 +134,7 @@ def reporting_page(
         {
             "active": "reporting",
             "report": report,
+            "panel": report.opened,
             "links": links,
             "bars": bars,
             "bar_urls": bar_urls,

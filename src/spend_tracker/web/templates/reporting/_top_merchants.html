@@ -1,0 +1,33 @@
+{#- The merchants that took the most money, each opening to its transactions. Without JavaScript
+    the link in the panel opens the page with that merchant listed. Uses `report`, `links`,
+    `timeframe`, `currency`, `date_format`, `panel` and `merchants_span` from
+    reporting/index.html. -#}
+<section class="min-w-0 rounded-lg border border-ui-border bg-ui-surface p-4 shadow-sm md:px-6 md:py-5 {{ merchants_span }}" aria-labelledby="top-merchants-heading">
+  <h2 id="top-merchants-heading" class="mb-2 text-md font-bold">Top merchants</h2>
+  <ol class="flex flex-col tabular-nums">
+    {% for merchant in report.top_merchants %}
+    {% set rank = loop.index %}
+    {% set url = links.merchant(timeframe.params, rank) %}
+    {% set opened = panel is not none and panel.rank == rank %}
+    <li data-testid="report-merchant-row" class="border-b border-ui-border last:border-b-0">
+      <details class="group/merchant"{% if opened %} open{% else %} hx-get="{{ url }}" hx-trigger="toggle once"{% endif %} hx-target="#report-merchant-{{ rank }}" hx-swap="innerHTML">
+        <summary class="grid min-h-11 cursor-pointer list-none grid-cols-[1.25rem_minmax(0,1fr)_auto_0.75rem] items-center gap-x-3 gap-y-0.5 rounded-md py-2 focus-visible:outline-2 focus-visible:outline-ui-accent [&::-webkit-details-marker]:hidden">
+          <span class="text-sm text-ui-subtle">{{ rank }}</span>
+          <span class="min-w-0 text-sm font-medium wrap-anywhere" data-testid="report-merchant-name">{{ merchant.name }}</span>
+          <span class="whitespace-nowrap text-right text-sm font-semibold" data-testid="report-merchant-spend">{{ merchant.spend_minor | money(currency) }}</span>
+          <span class="text-xs text-ui-subtle transition-transform group-open/merchant:rotate-180" aria-hidden="true">▾</span>
+          <span class="col-start-2 text-xs text-ui-subtle" data-testid="report-merchant-count">{{ "{:,}".format(merchant.count) }} {{ "transaction" if merchant.count == 1 else "transactions" }}</span>
+          <span class="col-span-3 col-start-2 h-1.5 overflow-hidden rounded-full bg-ui-surface-muted" aria-hidden="true"><i class="block h-full w-0 rounded-full bg-ui-accent" data-percent="{{ merchant.bar_percent }}"></i></span>
+        </summary>
+        <div id="report-merchant-{{ rank }}" class="pb-2 pl-8" hx-boost="true" hx-push-url="false">
+          {% if opened %}
+          {% include "reporting/_merchant.html" %}
+          {% else %}
+          <a href="{{ url }}" class="inline-flex items-center text-sm font-semibold text-ui-accent-text hover:underline max-md:min-h-11">Show transactions</a>
+          {% endif %}
+        </div>
+      </details>
+    </li>
+    {% endfor %}
+  </ol>
+</section>

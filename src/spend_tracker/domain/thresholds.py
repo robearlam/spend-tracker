@@ -149,8 +149,14 @@ BUDGET_SUGGEST_AVERAGE_MONTHS = 3
 # ... rounded to a multiple of this much, in hundredths.
 BUDGET_ROUND_MINOR = 1000
 
-# PRD Feature 6: the dashboard's top merchants card lists this many merchants.
+# PRD Feature 6 and PRD 006: the top merchants of the Dashboard and of Reporting number this many.
 TOP_MERCHANTS = 10
+
+# PRD 006: "What changed" lists this many merchants that rose and this many that fell ...
+REPORT_MOVERS_SHOWN = 5
+
+# ... and "Biggest purchases" this many purchases.
+BIGGEST_PURCHASES_SHOWN = 10
 
 # PRD 006: the Reporting chart of a custom range has one bar per day up to this many days ...
 REPORT_DAY_BARS_MAX_DAYS = 31

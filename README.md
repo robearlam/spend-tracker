@@ -56,6 +56,11 @@ are in the page's address, so you can bookmark a report. A breakdown shows each 
 share and change (or, for one category, its top five merchants), and pressing a category's name
 there chooses it.
 
+Below that, **Top merchants** lists the ten merchants that took the most, and opening one shows its
+transactions. **What changed** shows which merchants' spend rose or fell since the timeframe before,
+and **Biggest purchases** the largest single ones. **See all transactions** opens the same timeframe
+and category on the transactions list.
+
 ## Run on Proxmox
 
 One command creates a Linux container (LXC) on Proxmox VE and installs Spend Tracker in it. Run

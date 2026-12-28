@@ -120,6 +120,55 @@ def test_on_a_phone_the_chart_draws_without_errors(
     assert problems == []
 
 
+def test_page_links_swap_inside_the_opened_merchant(
+    page: Page, live_app: FastAPI, tmp_path: Path
+) -> None:
+    rows: list[RowSpec] = [
+        (date(2026, 11, 5), "EXAMPLE GROCER", 100 + number, "purchase", "Groceries")
+        for number in range(51)
+    ]
+    problems = _open(page, live_app, tmp_path, "/reporting?month=2026-11", rows)
+    merchant = page.get_by_test_id("report-merchant-row").first
+    listed = merchant.get_by_test_id("report-transaction-row")
+
+    merchant.get_by_test_id("report-merchant-name").click()
+    expect(listed).to_have_count(50)
+    merchant.get_by_role("link", name="Next page").click()
+
+    expect(listed).to_have_count(1)
+    expect(merchant.get_by_test_id("range")).to_have_text("51\u201351 of 51")
+    expect(page).to_have_url(re.compile(r"/reporting\?month=2026-11$"))
+    expect(page.get_by_test_id("report-total")).to_have_count(1)
+    assert problems == []
+
+
+@pytest.mark.parametrize("width", [390, 1024, 1440])
+def test_an_opened_merchant_with_a_long_name_fits(
+    page: Page, live_app: FastAPI, tmp_path: Path, width: int
+) -> None:
+    page.set_viewport_size({"width": width, "height": 900})
+    rows: list[RowSpec] = [
+        *ROWS,
+        (date(2026, 11, 21), LONG_MERCHANT, 123456700, "purchase", "Groceries"),
+    ]
+    problems = _open(page, live_app, tmp_path, "/reporting?month=2026-11", rows)
+    merchant = page.get_by_test_id("report-merchant-row").first
+
+    merchant.get_by_test_id("report-merchant-name").click()
+
+    expect(merchant.get_by_test_id("report-transaction-row")).to_have_count(1)
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    breakdown = page.get_by_role("region", name="Breakdown").bounding_box()
+    top = page.get_by_role("region", name="Top merchants").bounding_box()
+    assert breakdown is not None
+    assert top is not None
+    if width == 390:
+        assert top["y"] >= breakdown["y"] + breakdown["height"]  # stacked
+    else:
+        assert top["x"] >= breakdown["x"] + breakdown["width"]  # beside
+    assert problems == []
+
+
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 @pytest.mark.parametrize("width", [390, 1440])
 def test_the_breakdown_fits_and_both_charts_draw(

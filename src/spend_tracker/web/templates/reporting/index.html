@@ -114,10 +114,26 @@
 </section>
 {% endif %}
 
-{% if report.count != 0 %}
-{#- The reports of a timeframe with spending. Top merchants, What changed and Biggest purchases
-    follow the breakdown (T053). -#}
-{% include "reporting/_breakdown.html" %}
+{#- The reports: the breakdown beside the top merchants (either takes the whole width alone), then
+    what changed and the biggest purchases. Each is left out when it has nothing to show. -#}
+{% if report.count != 0 or report.top_merchants %}
+{% set breakdown_span = "lg:col-span-7" if report.top_merchants else "lg:col-span-12" %}
+{% set merchants_span = "lg:col-span-5" if report.count != 0 else "lg:col-span-12" %}
+<div class="grid grid-cols-1 items-start gap-4 md:gap-6 lg:grid-cols-12">
+  {% if report.count != 0 %}
+  {% include "reporting/_breakdown.html" %}
+  {% endif %}
+  {% if report.top_merchants %}
+  {% include "reporting/_top_merchants.html" %}
+  {% endif %}
+</div>
 {% endif %}
+{% if report.movers %}
+{% include "reporting/_what_changed.html" %}
+{% endif %}
+{% if report.biggest %}
+{% include "reporting/_biggest.html" %}
+{% endif %}
+<a href="{{ links.see_all(timeframe.params) }}" data-testid="see-all-transactions" class="btn btn-ghost h-11 min-h-11 self-start px-4 font-semibold text-ui-accent-text md:h-9 md:min-h-9">See all transactions →</a>
 {% endif %}
 {% endblock %}

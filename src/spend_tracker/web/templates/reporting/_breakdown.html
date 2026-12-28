@@ -1,11 +1,12 @@
 {#- Where the money went: by category, or by merchant when a category is chosen. Uses `report`,
-    `links`, `doughnut`, `currency` and `timeframe` from reporting/index.html. -#}
+    `links`, `doughnut`, `currency`, `timeframe` and `breakdown_span` from reporting/index.html.
+    Between `lg` and `xl` the card is too narrow for the doughnut beside its table. -#}
 {% set breakdown = report.breakdown %}
 {% set by_category = report.category_id is none %}
 {% set compared = report.comparison is not none %}
-<section class="rounded-lg border border-ui-border bg-ui-surface p-4 shadow-sm md:px-6 md:py-5" aria-labelledby="breakdown-heading">
+<section class="min-w-0 rounded-lg border border-ui-border bg-ui-surface p-4 shadow-sm md:px-6 md:py-5 {{ breakdown_span }}" aria-labelledby="breakdown-heading">
   <h2 id="breakdown-heading" class="mb-4 text-md font-bold">Breakdown</h2>
-  <div class="flex items-start gap-6 max-md:flex-col max-md:items-stretch">
+  <div class="flex items-start gap-6 max-md:flex-col max-md:items-stretch lg:max-xl:flex-col lg:max-xl:items-center">
     {% if doughnut is not none %}
     {% set counted = breakdown.positive_count %}
     <div class="relative size-42 shrink-0 animate-pulse rounded-full bg-ui-surface-muted max-md:mx-auto max-md:size-40" data-chart='{{ doughnut | tojson }}'>
@@ -16,7 +17,7 @@
       </div>
     </div>
     {% endif %}
-    <table class="w-full min-w-0 border-collapse tabular-nums max-md:block">
+    <table class="w-full min-w-0 border-collapse tabular-nums max-md:block lg:max-xl:self-stretch">
       <caption class="sr-only">Spend by {{ "category" if by_category else "merchant" }}</caption>
       <thead class="max-md:hidden">
         <tr class="text-left text-xs uppercase tracking-[.04em] text-ui-muted">
