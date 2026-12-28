@@ -148,6 +148,72 @@ def test_an_empty_timeframe_still_has_the_chart_with_no_legend(site: Site) -> No
     assert view.html.index("report-empty") < view.html.index('id="over-time-heading"')
 
 
+@pytest.mark.parametrize("month", ["all", "2026-09"])
+def test_without_a_comparison_the_breakdown_has_no_change(site: Site, month: str) -> None:
+    _seeded(site)
+
+    page = site.client.get(f"/reporting?month={month}").text
+
+    assert elements_with_testid(page, "breakdown-row")
+    assert not elements_with_testid(page, "breakdown-change")
+    assert ">Change</th>" not in page
+
+
+def test_a_refunded_category_is_listed_with_no_share_and_a_fall(site: Site) -> None:
+    _seeded(site)
+
+    view = site.report("/reporting?month=2026-11")
+
+    assert [(r.name, r.spend, r.share, r.change) for r in view.breakdown] == [
+        ("Groceries", "$200.00", "100.0%", "no change"),
+        ("Shopping", "\u2212$50.00", "\u2014", "down $50.00"),
+    ]
+    assert ">Change</th>" in view.html
+    assert "1 category</span>" in view.html
+
+
+def test_a_timeframe_without_spending_has_no_breakdown(site: Site) -> None:
+    groceries = _seeded(site)["Groceries"]
+
+    page = site.client.get(f"/reporting?month=2026-12&category={groceries}").text
+
+    assert not elements_with_testid(page, "breakdown-row")
+    assert "Breakdown" not in page
+
+
+def test_a_breakdown_link_keeps_a_custom_range(site: Site) -> None:
+    groceries = _seeded(site)["Groceries"]
+
+    page = site.client.get("/reporting?from=2026-10-01&to=2026-11-30").text
+
+    href = link_href(page, "Groceries")
+    assert href is not None
+    assert parse_qs(urlsplit(href).query) == {
+        "from": ["2026-10-01"],
+        "to": ["2026-11-30"],
+        "category": [groceries],
+    }
+
+
+def test_with_a_category_the_breakdown_names_are_not_links(site: Site) -> None:
+    groceries = _seeded(site)["Groceries"]
+
+    view = site.report(f"/reporting?month=2026-11&category={groceries}")
+
+    assert [r.name for r in view.breakdown] == ["EXAMPLE GROCER"]
+    assert link_href(view.html, "EXAMPLE GROCER") is None
+    assert "1 merchant</span>" in view.html
+
+
+def test_a_breakdown_of_only_refunds_has_a_table_and_no_doughnut(site: Site) -> None:
+    shopping = _seeded(site)["Shopping"]
+
+    view = site.report(f"/reporting?month=2026-11&category={shopping}")
+
+    assert [(r.name, r.share) for r in view.breakdown] == [("All other merchants", "\u2014")]
+    assert "doughnut" not in view.html
+
+
 def test_the_chart_needs_no_inline_style_or_script(site: Site) -> None:
     _seeded(site)
 

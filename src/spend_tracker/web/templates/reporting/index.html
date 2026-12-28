@@ -5,7 +5,8 @@
 {% block title %}Reporting{% endblock %}
 
 {#- `report` (a SpendReport), `links` (the page's URLs), `bars` (the chart's JSON), `bar_urls`
-    (where each bar leads), `currency` and `date_format` come from the route. -#}
+    (where each bar leads), `doughnut` (the breakdown's chart JSON, or none), `currency` and
+    `date_format` come from the route. -#}
 {% block scripts %}
 <script src="/static/vendor/chart.umd.min.js" defer></script>
 <script src="/static/js/charts.js" defer></script>
@@ -114,7 +115,9 @@
 {% endif %}
 
 {% if report.count != 0 %}
-{#- The reports of a timeframe with spending go here (T052 and T053). -#}
+{#- The reports of a timeframe with spending. Top merchants, What changed and Biggest purchases
+    follow the breakdown (T053). -#}
+{% include "reporting/_breakdown.html" %}
 {% endif %}
 {% endif %}
 {% endblock %}

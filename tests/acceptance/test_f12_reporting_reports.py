@@ -25,7 +25,6 @@ def _seed(site: Site, builders: Builders) -> None:
     builders.import_rows(REPORTING_ROWS, teach=REPORTING_TAUGHT)
 
 
-@pytest.mark.skip(reason="pending: F12 breakdown (T052)")
 def test_f12_the_breakdown_lists_categories_with_share_and_change(
     site: Site, builders: Builders
 ) -> None:
@@ -41,7 +40,6 @@ def test_f12_the_breakdown_lists_categories_with_share_and_change(
     ]
 
 
-@pytest.mark.skip(reason="pending: F12 breakdown (T052)")
 def test_f12_with_a_category_the_breakdown_lists_its_merchants(
     site: Site, builders: Builders
 ) -> None:
@@ -58,7 +56,6 @@ def test_f12_with_a_category_the_breakdown_lists_its_merchants(
     ]
 
 
-@pytest.mark.skip(reason="pending: F12 breakdown (T052)")
 def test_f12_pressing_a_category_in_the_breakdown_chooses_it(
     site: Site, builders: Builders
 ) -> None:

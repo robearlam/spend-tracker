@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse
 from spend_tracker.domain.months import month_of
 from spend_tracker.domain.periods import PeriodKind, PeriodParams
 from spend_tracker.services import imports, reporting
-from spend_tracker.web.charts import bars_data
+from spend_tracker.web.charts import bars_data, breakdown_data
 from spend_tracker.web.dependencies import SessionDep
 from spend_tracker.web.templating import templates
 
@@ -29,6 +29,10 @@ class Links:
         if self.category_id is not None:
             params.append(("category", str(self.category_id)))
         return f"/reporting?{urlencode(params)}"
+
+    def choose(self, category_id: int, timeframe: PeriodParams) -> str:
+        """Another category, same timeframe."""
+        return Links(category_id).to(timeframe)
 
 
 def _number(text: str | None) -> int | None:
@@ -74,6 +78,7 @@ def reporting_page(
     if report.over_time:
         bar_urls = [links.to(bar.link) if bar.link else None for bar in report.over_time.bars]
         bars = bars_data(report.over_time, settings.currency, bar_urls)
+    doughnut = breakdown_data(report.breakdown, settings.currency) if report.breakdown else None
     return templates.TemplateResponse(
         request,
         "reporting/index.html",
@@ -83,6 +88,7 @@ def reporting_page(
             "links": links,
             "bars": bars,
             "bar_urls": bar_urls,
+            "doughnut": doughnut,
             "selected_month": selected_month,
             "currency": settings.currency,
             "date_format": settings.date_format,

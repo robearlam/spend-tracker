@@ -1,5 +1,5 @@
 """The Reporting page: the spend of one timeframe, for one category or all of them, its change from
-the timeframe before and its spread over time (ADR-014).
+the timeframe before, its spread over time and its breakdown (ADR-014).
 
 Spend is purchases minus refunds; repayments and hidden rows never count. Reads only, so nothing
 here commits.
@@ -28,7 +28,12 @@ from spend_tracker.domain.report_buckets import (
     buckets,
     short_bar_labels,
 )
-from spend_tracker.domain.reports import clamp_positive, top_series, whole_percent
+from spend_tracker.domain.reports import (
+    clamp_positive,
+    percent_tenths,
+    top_series,
+    whole_percent,
+)
 from spend_tracker.services.categories import CategoryChoice, category_choices
 from spend_tracker.services.timeframes import TimeframeView, resolve_timeframe
 
@@ -79,6 +84,27 @@ class OverTime:
 
 
 @dataclass(frozen=True, slots=True)
+class BreakdownRow:
+    name: str
+    colour_index: int
+    category_id: int | None  # set only for a category row (the link)
+    spend_minor: int
+    share_tenths: int | None  # None unless spend is positive
+    change_minor: int | None  # None with no comparison
+
+
+@dataclass(frozen=True, slots=True)
+class Breakdown:
+    rows: list[BreakdownRow]
+    positive_count: int  # categories or merchants with positive spend
+
+    @property
+    def slices(self) -> list[BreakdownRow]:
+        """The rows the doughnut can draw."""
+        return [row for row in self.rows if row.spend_minor > 0]
+
+
+@dataclass(frozen=True, slots=True)
 class SpendReport:
     has_any_transactions: bool
     timeframe: TimeframeView | None  # None only with no transactions
@@ -89,23 +115,15 @@ class SpendReport:
     comparison: Comparison | None
     no_earlier_data: bool  # True only for a bounded timeframe with no comparison
     over_time: OverTime | None  # None only with no transactions
-
-
-def rank_keys[K: (int, str)](rows: list[tuple[str, K, int]]) -> list[K]:
-    """The keys to name, best first: ranked once by net spend over all the rows."""
-    totals: dict[K, int] = {}
-    for _, key, spend in rows:
-        totals[key] = totals.get(key, 0) + spend
-    return top_series(totals)
+    breakdown: Breakdown | None  # None only with no transactions
 
 
 def _series_values[K: (int, str)](
-    rows: list[tuple[str, K, int]], bar_texts: list[str]
+    rows: list[tuple[str, K, int]], ranked: list[K], bar_texts: list[str]
 ) -> tuple[list[tuple[K, list[int]]], list[int]]:
-    """Each named key's amount in every bar, and the amounts of all the other keys together. A
-    key's negative spend in a bar counts as 0, before the others are summed."""
+    """Each named (``ranked``) key's amount in every bar, and the amounts of all the other keys
+    together. A key's negative spend in a bar counts as 0, before the others are summed."""
     index = {text: position for position, text in enumerate(bar_texts)}
-    ranked = rank_keys(rows)
     named = {key: [0] * len(bar_texts) for key in ranked}
     others = [0] * len(bar_texts)
     for bar_text, key, spend in rows:
@@ -133,6 +151,7 @@ def _over_time(
     last: dt.date,
     categories: list[CategoryChoice],
     category_id: int | None,
+    ranked: list[int] | list[str],
 ) -> OverTime:
     unit, spans = buckets(kind, start, after, first, last)
     bars = [
@@ -147,14 +166,18 @@ def _over_time(
     bar_texts = [bucket.start.isoformat()[: _BUCKET_TEXT_LENGTH[unit]] for bucket in spans]
     rows = queries.spend_by_bucket_and_key(session, start, after, unit, category_id)
     if category_id is None:
-        named, others = _series_values([(t, int(k), v) for t, k, v in rows], bar_texts)
+        named, others = _series_values(
+            [(t, int(k), v) for t, k, v in rows], [int(key) for key in ranked], bar_texts
+        )
         by_id = {category.id: category for category in categories}
         series = [
             ReportSeries(by_id[key].name, by_id[key].colour_index, values) for key, values in named
         ]
         other_label = OTHER_CATEGORIES_LABEL
     else:
-        merchants, others = _series_values([(t, str(k), v) for t, k, v in rows], bar_texts)
+        merchants, others = _series_values(
+            [(t, str(k), v) for t, k, v in rows], [str(key) for key in ranked], bar_texts
+        )
         series = [
             ReportSeries(name, rank, values)
             for rank, (name, values) in enumerate(merchants, start=1)
@@ -163,6 +186,62 @@ def _over_time(
     if any(others):
         series.append(ReportSeries(other_label, OTHER_SERIES_COLOUR, others))
     return OverTime(unit, bars, series)
+
+
+def _breakdown(
+    spends: dict[int | str, int],
+    previous: dict[int | str, int] | None,
+    ranked: list[int] | list[str],
+    categories: list[CategoryChoice],
+    category_id: int | None,
+) -> Breakdown:
+    """One row per category, or with a ``category_id`` one per ``ranked`` merchant and one for all
+    the others. ``spends`` holds every key of the timeframe and ``previous`` every key of the one
+    before (None with no comparison)."""
+    # name, colour, category to link to, spend, spend before
+    found: list[tuple[str, int, int | None, int, int]] = []
+    before = previous or {}
+    if category_id is None:
+        found = [
+            (c.name, c.colour_index, c.id, spends[c.id], before.get(c.id, 0))
+            for c in categories
+            if c.id in spends
+        ]
+        found.sort(key=lambda each: -each[3])  # by spend; stable, so ties keep the sort order
+    else:
+        named = [str(key) for key in ranked]
+        found = [
+            (name, rank, None, spends[name], before.get(name, 0))
+            for rank, name in enumerate(named, start=1)
+        ]
+        rest = spends.keys() - set(named)
+        if rest:
+            # Everything the named rows do not hold, so that rows and changes add up to the total.
+            rest_before = sum(before.values()) - sum(before.get(name, 0) for name in named)
+            rest_spend = sum(spends[key] for key in rest)
+            found.append(
+                (OTHER_MERCHANTS_LABEL, OTHER_SERIES_COLOUR, None, rest_spend, rest_before)
+            )
+    positive_total = sum(spend for _, _, _, spend, _ in found if spend > 0)
+    rows = [
+        BreakdownRow(
+            name=name,
+            colour_index=colour,
+            category_id=link,
+            spend_minor=spend,
+            share_tenths=percent_tenths(spend, positive_total) if spend > 0 else None,
+            change_minor=None if previous is None else spend - spent_before,
+        )
+        for name, colour, link, spend, spent_before in found
+    ]
+    return Breakdown(rows, sum(1 for spend in spends.values() if spend > 0))
+
+
+def _spend_by_key(
+    session: Session, first: dt.date, after: dt.date, category_id: int | None
+) -> dict[int | str, int]:
+    rows = queries.spend_and_count_by_key(session, first, after, category_id)
+    return {key: spend for key, spend, _ in rows}
 
 
 def spending_report(
@@ -182,7 +261,7 @@ def spending_report(
     chosen = category_id if any(c.id == category_id for c in categories) else None
     span = tx_queries.month_range(session)
     if span is None:
-        return SpendReport(False, None, categories, chosen, 0, 0, None, False, None)
+        return SpendReport(False, None, categories, chosen, 0, 0, None, False, None, None)
     first, last = span
     timeframe = resolve_timeframe(
         session,
@@ -208,6 +287,20 @@ def spending_report(
         change = total - previous
         comparison = Comparison(before, previous, change, whole_percent(change, previous))
 
+    spends = _spend_by_key(session, start, after, chosen)
+    previous_spends = (
+        _spend_by_key(session, comparison.period.start, comparison.period.end, chosen)
+        if comparison
+        else None
+    )
+    # Ranked once: the chart and the breakdown name the same keys in the same colours. One report's
+    # keys are all category ids or all merchant names.
+    ranked: list[int] | list[str] = (
+        top_series({int(key): spend for key, spend in spends.items()})
+        if chosen is None
+        else top_series({str(key): spend for key, spend in spends.items()})
+    )
+
     return SpendReport(
         has_any_transactions=True,
         timeframe=timeframe,
@@ -218,6 +311,7 @@ def spending_report(
         comparison=comparison,
         no_earlier_data=period is not None and comparison is None,
         over_time=_over_time(
-            session, timeframe.kind, start, after, first, last, categories, chosen
+            session, timeframe.kind, start, after, first, last, categories, chosen, ranked
         ),
+        breakdown=_breakdown(spends, previous_spends, ranked, categories, chosen),
     )

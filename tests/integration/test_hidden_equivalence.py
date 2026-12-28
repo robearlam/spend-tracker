@@ -182,7 +182,8 @@ def _snapshot(session: Session) -> dict[str, Any]:
             date_from=date_from,
             date_to=date_to,
         )
-    # The Reporting page's totals, comparisons, chart and timeframe controls.
+    # The Reporting page's totals, comparisons, chart, breakdown (spend and count by category or
+    # merchant) and timeframe controls.
     for name, asked_month, week, year, date_from, date_to, category_id in (
         ("report december", "2026-12", None, None, None, None, None),
         ("report november", "2026-11", None, None, None, None, None),
@@ -275,7 +276,11 @@ def test_hidden_rows_read_like_deleted_rows(
         headline = _headline(first)
         for key in untouched:
             assert headline[key] != untouched[key], key
-        _assert_same(_snapshot(first), _snapshot(second))
+        snapshot = _snapshot(first)
+        # Otherwise the breakdown would be compared empty against empty.
+        for name in ("report november", "report category"):
+            assert snapshot[name].breakdown.rows, name
+        _assert_same(snapshot, _snapshot(second))
 
     builders.import_rows(FURTHER)
     other_builders.import_rows(FURTHER)

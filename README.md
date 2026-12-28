@@ -52,7 +52,9 @@ transaction.
 **Reporting** shows the total spend (purchases minus refunds) for a week, month, year, all time or
 a custom range, and how it changed from the week, month or year before, or from the same number of
 days before a custom range. Choose a category to see only that category. The timeframe and category
-are in the page's address, so you can bookmark a report.
+are in the page's address, so you can bookmark a report. A breakdown shows each category's spend,
+share and change (or, for one category, its top five merchants), and pressing a category's name
+there chooses it.
 
 ## Run on Proxmox
 
