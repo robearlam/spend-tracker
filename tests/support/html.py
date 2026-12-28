@@ -367,6 +367,24 @@ def links(html: str) -> list[tuple[str, str]]:
     return finder.links
 
 
+class _CurrentLinks(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.hrefs: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        if tag == "a" and attributes.get("aria-current") == "page":
+            self.hrefs.append(attributes.get("href") or "")
+
+
+def current_links(html: str) -> list[str]:
+    """The ``href`` of every ``<a aria-current="page">`` on a page, in page order."""
+    finder = _CurrentLinks()
+    finder.feed(html)
+    return finder.hrefs
+
+
 @dataclass
 class TableCell:
     """One ``th`` or ``td``: its text and the first link inside it."""

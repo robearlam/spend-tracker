@@ -24,6 +24,7 @@ from spend_tracker.services import (
     hidden,
     imports,
     insights,
+    reporting,
     reports,
     review,
     settings,
@@ -175,6 +176,25 @@ def _snapshot(session: Session) -> dict[str, Any]:
             category_id=None,
             kind=None,
             page=1,
+            week=week,
+            year=year,
+            date_from=date_from,
+            date_to=date_to,
+        )
+    # The Reporting page's totals, comparisons and timeframe controls.
+    for name, asked_month, week, year, date_from, date_to, category_id in (
+        ("report december", "2026-12", None, None, None, None, None),
+        ("report november", "2026-11", None, None, None, None, None),
+        ("report week", None, "2026-11-16", None, None, None, None),
+        ("report year", None, None, "2026", None, None, None),
+        ("report all time", "all", None, None, None, None, None),
+        ("report after the data", None, None, None, "2026-12-01", "2026-12-31", None),
+        ("report category", "2026-11", None, None, None, None, groceries),
+    ):
+        found[name] = reporting.spending_report(
+            session,
+            category_id=category_id,
+            month=asked_month,
             week=week,
             year=year,
             date_from=date_from,

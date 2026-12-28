@@ -98,6 +98,11 @@ def percent(tenths: int) -> str:
     return f"{sign}{whole}.{fraction}%"
 
 
+def whole_percent(value: int) -> str:
+    """A whole percentage, ``60`` as ``60%``."""
+    return f"{value}%"
+
+
 def date(day: dt.date, date_format: str) -> str:
     """A date in the account's date format (``03/04/2026``, ``04/03/2026`` or ``2026-03-04``)."""
     return format_date(day, date_format)

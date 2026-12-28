@@ -8,7 +8,25 @@ from spend_tracker.domain.reports import (
     divide_rounded,
     percent_tenths,
     top_series,
+    whole_percent,
 )
+
+
+@pytest.mark.parametrize(
+    ("part", "whole", "expected"),
+    [
+        (21000, 35000, 60),
+        (21000, 15000, 140),
+        (1, 200, 1),  # half a percent rounds away from zero
+        (-1, 200, -1),
+        (-8000, 20000, -40),
+        (0, 100, 0),
+        (500, 0, None),
+        (500, -100, None),
+    ],
+)
+def test_whole_percent(part: int, whole: int, expected: int | None) -> None:
+    assert whole_percent(part, whole) == expected
 
 
 @pytest.mark.parametrize(

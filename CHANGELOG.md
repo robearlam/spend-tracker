@@ -12,6 +12,8 @@ All notable changes to Spend Tracker are listed here. The format follows
 
 ### Added
 
+- A Reporting page: total spend for a week, month, year, all time or a custom range, its change
+  from the timeframe before, and a filter for one category.
 - Delete a transaction from its row on the transactions list, or delete ticked or matching
   transactions all at once, after a confirmation.
 - Delete a transaction, or a merchant's whole group, from Review after a confirmation.

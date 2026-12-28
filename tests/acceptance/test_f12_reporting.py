@@ -1,7 +1,5 @@
 """PRD 006: the Reporting page, its timeframe, comparison and category (ADR-014)."""
 
-import pytest
-
 from tests.support.builders import (
     BISTRO,
     CAFE,
@@ -23,7 +21,6 @@ def _seeded(site: Site, builders: Builders) -> ReportView:
     return site.report()
 
 
-@pytest.mark.skip(reason="pending: F12 reporting page (T050)")
 def test_f12_a_month_is_compared_with_the_month_before(site: Site, builders: Builders) -> None:
     """PRD 006: Month, November 2026 -> total `$560.00`, up `$210.00` (60%) from October 2026.
     The page opens on the latest month with data."""
@@ -36,7 +33,6 @@ def test_f12_a_month_is_compared_with_the_month_before(site: Site, builders: Bui
     assert report.no_comparison == ""
 
 
-@pytest.mark.skip(reason="pending: F12 reporting page (T050)")
 def test_f12_a_year_with_no_earlier_data_says_so(site: Site, builders: Builders) -> None:
     """PRD 006: Year, 2026 -> total `$1,610.00`, `No earlier data to compare`."""
     year = site.report_timeframe(_seeded(site, builders), "Year")
@@ -47,7 +43,6 @@ def test_f12_a_year_with_no_earlier_data_says_so(site: Site, builders: Builders)
     assert year.change == ""
 
 
-@pytest.mark.skip(reason="pending: F12 reporting page (T050)")
 def test_f12_a_week_and_a_custom_range_are_compared_with_the_days_before(
     site: Site, builders: Builders
 ) -> None:
@@ -71,7 +66,6 @@ def test_f12_a_week_and_a_custom_range_are_compared_with_the_days_before(
     assert "%" not in ranged.change
 
 
-@pytest.mark.skip(reason="pending: F12 reporting page (T050)")
 def test_f12_a_backwards_range_is_refused(site: Site, builders: Builders) -> None:
     """PRD 006: 10/11/2026 to 01/11/2026 -> `The end date must be on or after the start date`;
     the report doesn't change."""
@@ -84,7 +78,6 @@ def test_f12_a_backwards_range_is_refused(site: Site, builders: Builders) -> Non
     assert refused.total == shown.total == "$420.00"
 
 
-@pytest.mark.skip(reason="pending: F12 reporting page (T050)")
 def test_f12_reporting_is_in_the_menu_and_opens_on_the_chosen_month(
     site: Site, builders: Builders
 ) -> None:
@@ -111,7 +104,6 @@ def test_f12_reporting_is_in_the_menu_and_opens_on_the_chosen_month(
     assert away.headers["location"].startswith("/login")
 
 
-@pytest.mark.skip(reason="pending: F12 category filter (T050)")
 def test_f12_a_category_narrows_the_total_and_stays_when_the_timeframe_changes(
     site: Site, builders: Builders
 ) -> None:
@@ -131,7 +123,6 @@ def test_f12_a_category_narrows_the_total_and_stays_when_the_timeframe_changes(
     assert reloaded.total == "$810.00"
 
 
-@pytest.mark.skip(reason="pending: F12 reporting page (T050)")
 def test_f12_spend_leaves_out_repayments_and_hidden_rows_and_subtracts_refunds(
     site: Site, builders: Builders
 ) -> None:
@@ -147,7 +138,6 @@ def test_f12_spend_leaves_out_repayments_and_hidden_rows_and_subtracts_refunds(
     assert site.report("/reporting?month=2026-11").total == "$470.00"
 
 
-@pytest.mark.skip(reason="pending: F12 reporting page (T050)")
 def test_f12_empty_states(site: Site, builders: Builders) -> None:
     """PRD 006: with no transactions, an empty state links to Import; a timeframe with no
     spending shows `No spending in this timeframe`."""

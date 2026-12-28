@@ -47,6 +47,13 @@ statement again does not bring it back.
 **Delete** is different: it is permanent, and importing the statement again restores the
 transaction.
 
+## Reporting
+
+**Reporting** shows the total spend (purchases minus refunds) for a week, month, year, all time or
+a custom range, and how it changed from the week, month or year before, or from the same number of
+days before a custom range. Choose a category to see only that category. The timeframe and category
+are in the page's address, so you can bookmark a report.
+
 ## Run on Proxmox
 
 One command creates a Linux container (LXC) on Proxmox VE and installs Spend Tracker in it. Run

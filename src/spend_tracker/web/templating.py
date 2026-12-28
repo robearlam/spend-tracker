@@ -73,6 +73,7 @@ templates.env.filters["currency_symbol"] = formatting.currency_symbol
 templates.env.filters["amount_field"] = formatting.amount_field
 templates.env.filters["date"] = formatting.date
 templates.env.filters["percent"] = formatting.percent
+templates.env.filters["whole_percent"] = formatting.whole_percent
 templates.env.filters["time_utc"] = formatting.time_utc
 templates.env.filters["month_label"] = formatting.month_label
 templates.env.filters["day_heading"] = formatting.day_heading
