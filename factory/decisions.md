@@ -916,3 +916,19 @@
 ## T050 QA (RUN-2026-12-28-T050-QA)
 
 - T050 (RUN-2026-12-28-T050-QA): With only hidden transactions, Reporting shows the same empty state as with none, without a link to the hidden rows — ADR-011 says a database with only hidden rows behaves as if empty and requires Show hidden on the Transactions list only; Dashboard and Insights read the same visible range
+
+## T054 Plan (RUN-2026-12-28-T054-PLAN)
+
+- T054 (RUN-2026-12-28-T054-PLAN): The months beside each other show net category spend (purchases minus refunds), so a month where refunds beat purchases shows a negative amount with a minus sign — it matches how spend is counted elsewhere, and only months with no rows show zero
+- T054 (RUN-2026-12-28-T054-PLAN): When no merchant is above its own average, the merchant heading and list are left out while the months and the See in Reporting link stay — refunds and per-merchant averages can leave none, and an empty list would say nothing
+- T054 (RUN-2026-12-28-T054-PLAN): Merchants with equal increases are ordered by name, months are labelled in full (November 2026) and amounts show in full with cents — matches the other insight rules and the PRD examples
+- T054 (RUN-2026-12-28-T054-PLAN): The added wording is Month by month, Behind the increase, up (amount), New and See in Reporting, placed full width under the recommendation header and above Not relevant — avoids other rules' title text and fits a phone
+- T054 (RUN-2026-12-28-T054-PLAN): The hidden equivalence test calls the new merchant query directly in its snapshot — its seed data is not guaranteed to produce a category increase, so the page result alone might not exercise the query
+
+## T054 Build (RUN-2026-12-28-T054-BUILD)
+
+- T054 (RUN-2026-12-28-T054-BUILD): Added one blank line inside a Python code block in factory/work/T054/plan.md — ruff format --check covers that file and lint failed without it; whitespace only, no change to the plan's content
+
+## T054 QA (RUN-2026-12-28-T054-QA)
+
+- T054 (RUN-2026-12-28-T054-QA): The unreadable recommendation header at 390 px on Insights is non-blocking for T054 and needs its own follow-up task — the header row is unchanged from the base commit, cards without the new block show it too, the new block itself lays out correctly and the page does not scroll sideways
