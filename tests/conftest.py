@@ -43,9 +43,10 @@ def app_factory(tmp_path: Path) -> Iterator[AppFactory]:
         clock: Clock | None = None,
         pdf_extractor: PdfExtractor | None = None,
         secure_cookies: bool = False,
+        version: str | None = None,
     ) -> TestClient:
         settings = Settings(data_dir=tmp_path / "data", secure_cookies=secure_cookies)
-        app = create_app(settings, clock=clock, pdf_extractor=pdf_extractor)
+        app = create_app(settings, clock=clock, pdf_extractor=pdf_extractor, version=version)
         client = TestClient(app)
         client.__enter__()  # runs the lifespan, so migrations are applied
         clients.append(client)

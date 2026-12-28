@@ -5,6 +5,11 @@ All notable changes to Spend Tracker are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- After an upgrade, the browser now loads the new version's styles, scripts and icons rather than
+  saved copies of the old ones.
+
 ### Changed
 
 - Spend over time is now on Reporting, follows its timeframe and category, and the Dashboard links

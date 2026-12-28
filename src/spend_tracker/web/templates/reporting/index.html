@@ -8,8 +8,8 @@
     (where each bar leads), `doughnut` (the breakdown's chart JSON, or none), `currency` and
     `date_format` come from the route. -#}
 {% block scripts %}
-<script src="/static/vendor/chart.umd.min.js" defer></script>
-<script src="/static/js/charts.js" defer></script>
+<script src="{{ static_url('vendor/chart.umd.min.js') }}" defer></script>
+<script src="{{ static_url('js/charts.js') }}" defer></script>
 {% endblock %}
 
 {% block content %}
