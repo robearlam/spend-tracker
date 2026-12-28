@@ -879,6 +879,8 @@
 - Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): Increment 6 may supersede only AT-157 — the PRD moves Spend over time to Reporting, and it is the only acceptance test that reads that chart on the Dashboard; the Feature 7 and navigation changes only add.
 - Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): The months, merchants and Reporting link are added only to the recommendation on the Insights page, not to the Dashboard top three or the Above your usual card — the PRD changes Insights and says the rest of the Dashboard is unchanged.
 - Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): Reporting says No earlier data to compare only when the previous timeframe ends before the first transaction, otherwise it compares even against zero with no percentage — this matches the PRD's Year and custom range examples.
+- Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): Increment 7: AT-178 is listed under Behaviour Changes with AT-177 — it looks the panel up by the text What changed, which the PRD renames; only the heading text changes, its behaviour is kept
+- Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): Increment 7: nothing to compare for the regular spending panel is judged on all merchants, before the regular filter — keeps the existing hide rule, so a timeframe where only one-off merchants changed shows No changes in your regular spending
 
 ## Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV)
 
