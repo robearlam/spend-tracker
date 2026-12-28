@@ -1,7 +1,5 @@
 """PRD 006: a category increase on Insights shows the months and merchants behind it."""
 
-import pytest
-
 from tests.support.builders import (
     BISTRO,
     CAFE,
@@ -29,7 +27,6 @@ def _assert_months(months: list[str], expected: list[tuple[str, str]]) -> None:
         assert amount in shown
 
 
-@pytest.mark.skip(reason="pending: F7 category increase (T054)")
 def test_f07_a_category_increase_shows_the_previous_months(site: Site, builders: Builders) -> None:
     """PRD 006: title and saving `$2,520/year` unchanged; August, September and October at
     $150.00 each beside November at $360.00."""
@@ -43,7 +40,6 @@ def test_f07_a_category_increase_shows_the_previous_months(site: Site, builders:
     )
 
 
-@pytest.mark.skip(reason="pending: F7 category increase (T054)")
 def test_f07_a_category_increase_lists_the_merchants_behind_it(
     site: Site, builders: Builders
 ) -> None:
@@ -63,7 +59,6 @@ def test_f07_a_category_increase_lists_the_merchants_behind_it(
     assert not [t for t in titles if t.startswith("Groceries is")]
 
 
-@pytest.mark.skip(reason="pending: F7 category increase (T054)")
 def test_f07_see_in_reporting_opens_the_month_and_category(site: Site, builders: Builders) -> None:
     """PRD 006: `See in Reporting` shows Month, November 2026, Eating Out & Takeaway."""
     increase = _increase(site, builders)
@@ -77,7 +72,6 @@ def test_f07_see_in_reporting_opens_the_month_and_category(site: Site, builders:
     assert EATING_OUT in report.text
 
 
-@pytest.mark.skip(reason="pending: F7 category increase (T054)")
 def test_f07_a_category_increase_shows_fewer_months_with_less_data(
     site: Site, builders: Builders
 ) -> None:

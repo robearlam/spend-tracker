@@ -17,6 +17,7 @@ from sqlalchemy import select
 from spend_tracker.app import create_app
 from spend_tracker.config import Settings
 from spend_tracker.db.models import Category, Flag, ImportBatch, Transaction
+from spend_tracker.db.repositories import insights as insight_queries
 from spend_tracker.services import (
     budgets,
     bulk,
@@ -200,6 +201,15 @@ def _snapshot(session: Session) -> dict[str, Any]:
             date_from=date_from,
             date_to=date_to,
         )
+    # The merchants behind a category increase: the seed need not produce one, so read it directly.
+    found["category merchants"] = sorted(
+        insight_queries.category_merchant_spend_by_month(
+            session,
+            date(2025, 1, 1),
+            date(2027, 1, 1),
+            session.scalars(select(Category.id)).all(),
+        )
+    )
     found["newest editable"] = transactions.newest_editable_id(session)
     chosen: str | None
     for chosen in [*MONTHS, None]:

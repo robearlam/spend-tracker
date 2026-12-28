@@ -6,7 +6,13 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from tests.support.builders import Builders, Row
-from tests.support.html import elements_with_testid, link_href, visible_text
+from tests.support.html import (
+    PageElement,
+    elements_with_testid,
+    forms_by_action,
+    link_href,
+    visible_text,
+)
 from tests.support.rows import RowSpec, insert_rows
 from tests.support.site import Site
 
@@ -225,6 +231,101 @@ def test_the_history_rules_show_with_the_prd_figures(with_history_rules: Site) -
     assert 1080 in listed
     assert 720 in listed
     assert elements_with_testid(html, "insights-total")[0].text == f"${sum(listed):,}/year"
+
+
+INCREASE_TESTIDS = (
+    "insight-month",
+    "insight-merchant-row",
+    "insight-merchant-new",
+    "see-in-reporting",
+)
+
+
+def _cards(html: str, kind: str) -> list[PageElement]:
+    return [
+        card
+        for card in elements_with_testid(html, "recommendation")
+        if card.attrs["data-kind"] == kind
+    ]
+
+
+def _nested(card: PageElement, testid: str) -> list[PageElement]:
+    return [child for child in card.nested if child.testid == testid]
+
+
+def test_a_category_increase_shows_its_months_and_merchants_after_the_detail(
+    with_history_rules: Site,
+) -> None:
+    html = _page(with_history_rules, "?month=2026-11")
+    [card] = _cards(html, "creep")
+    assert len(_nested(card, "insight-month")) == 4
+    [row] = _nested(card, "insight-merchant-row")
+    assert row.child_text("insight-merchant-name") == "EXAMPLE DINER"
+    assert row.child_text("insight-merchant-spend") == "$290.00"
+    assert row.child_text("insight-merchant-increase") == "up $90.00"
+    assert not _nested(card, "insight-merchant-new")
+    assert card.text.index("average $200.00") < card.text.index("Month by month")
+
+
+def test_see_in_reporting_links_the_month_and_the_category(with_history_rules: Site) -> None:
+    html = _page(with_history_rules, "?month=2026-11")
+    [card] = _cards(html, "creep")
+    [link] = _nested(card, "see-in-reporting")
+    parts = urlsplit(link.attrs["href"] or "")
+    assert parts.path == "/reporting"
+    query = parse_qs(parts.query)
+    assert query["month"] == ["2026-11"]
+    assert query["category"][0].isdigit()
+    # The category id is right when the report's total is that category's spend alone.
+    assert with_history_rules.report(link.attrs["href"] or "").total == "$290.00"
+
+
+def test_no_other_recommendation_has_the_increase_elements(with_history_rules: Site) -> None:
+    html = _page(with_history_rules, "?month=2026-11")
+    others = [
+        card
+        for card in elements_with_testid(html, "recommendation")
+        if card.attrs["data-kind"] != "creep"
+    ]
+    assert others
+    for card in others:
+        for testid in INCREASE_TESTIDS:
+            assert not _nested(card, testid)
+
+
+def test_the_increase_wording_is_not_another_rules(with_history_rules: Site) -> None:
+    html = _page(with_history_rules, "?month=2026-11")
+    [card] = _cards(html, "creep")
+    start = card.text.index("Month by month")
+    end = card.text.index("See in Reporting") + len("See in Reporting")
+    added = card.text[start:end].replace("EXAMPLE DINER", "").lower()
+    for phrase in (
+        "recurring",
+        "went up",
+        "new this quarter",
+        "in fees and interest",
+        "purchases at",
+        "more at",
+    ):
+        assert phrase not in added
+
+
+def test_dismissing_another_entry_keeps_the_increase_in_the_fragment(
+    with_history_rules: Site,
+) -> None:
+    html = _page(with_history_rules, "?month=2026-11")
+    fields = next(
+        form
+        for form in forms_by_action(html, "/insights/dismiss")
+        if form["kind"] == "small_purchases"
+    )
+    response = with_history_rules.client.post(
+        "/insights/dismiss", data=fields, headers={"HX-Request": "true"}
+    )
+    assert response.status_code == 200
+    [card] = _cards(response.text, "creep")
+    assert _nested(card, "insight-month")
+    assert _nested(card, "see-in-reporting")
 
 
 def test_the_above_your_usual_card_lists_the_creeping_category(with_history_rules: Site) -> None:

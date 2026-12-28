@@ -282,6 +282,77 @@ def test_creep_is_listed_with_its_transactions_and_saving(
     assert [each.name for each in report.above_usual] == ["Eating Out & Takeaway"]
 
 
+def _increase(report: InsightsReport) -> insights.CategoryIncrease:
+    [found] = [item.increase for item in report.items if item.recommendation.kind == "creep"]
+    assert found is not None
+    return found
+
+
+def _months(increase: insights.CategoryIncrease) -> list[tuple[str, int]]:
+    return [(each.month, each.spend_minor) for each in increase.months]
+
+
+def test_a_category_increase_shows_only_three_previous_months(
+    seed: Seeder, db_session: Session
+) -> None:
+    _seed_creep(seed)
+    assert _months(_increase(_report(db_session))) == [
+        ("2026-08", 20000),
+        ("2026-09", 20000),
+        ("2026-10", 20000),
+        ("2026-11", 29000),
+    ]
+
+
+def test_a_previous_month_without_spend_shows_zero_and_a_refunded_one_its_net(
+    seed: Seeder, db_session: Session
+) -> None:
+    eating = "Eating Out & Takeaway"
+    for month in ("2026-05", "2026-06", "2026-07"):
+        seed.add(f"{month}-10", 20000, "EXAMPLE DINER", category=eating)
+    seed.add("2026-08-10", 100, "EXAMPLE SHOP")  # a month of data with nothing eaten out
+    seed.add("2026-09-10", 1000, "EXAMPLE DINER", category=eating)
+    seed.add("2026-09-11", 4000, "EXAMPLE DINER", kind="refund", category=eating)
+    seed.add("2026-10-10", 20000, "EXAMPLE DINER", category=eating)
+    seed.add("2026-11-10", 40000, "EXAMPLE DINER", category=eating)
+    assert _months(_increase(_report(db_session))) == [
+        ("2026-08", 0),
+        ("2026-09", -3000),
+        ("2026-10", 20000),
+        ("2026-11", 40000),
+    ]
+
+
+def test_a_merchants_spend_in_another_category_does_not_count(
+    seed: Seeder, db_session: Session
+) -> None:
+    _seed_creep(seed)
+    for month in range(1, 12):
+        seed.add(f"2026-{month:02d}-12", 50000, "EXAMPLE DINER", category="Shopping")
+    seed.add("2026-11-13", 3000, "EXAMPLE BISTRO", category="Eating Out & Takeaway")
+    increase = _increase(_report(db_session))
+    assert [
+        (each.merchant, each.month_minor, each.increase_minor, each.is_new)
+        for each in increase.merchants
+    ] == [
+        ("EXAMPLE DINER", 29000, 9000, False),
+        ("EXAMPLE BISTRO", 3000, 3000, True),
+    ]
+
+
+def test_only_a_category_increase_carries_the_months_and_merchants(
+    seed: Seeder, db_session: Session
+) -> None:
+    _seed_creep(seed)
+    for day in range(1, 21):
+        seed.add(f"2026-11-{day:02d}", 550, "EXAMPLE CAFE", category="Other")
+    seed.add("2026-11-25", 4218, "INTEREST CHARGED", category="Fees & Interest")
+    items = _report(db_session).items
+    assert {str(item.recommendation.kind) for item in items} >= {"creep", "small_purchases", "fees"}
+    for item in items:
+        assert (item.increase is not None) == (item.recommendation.kind == "creep")
+
+
 def test_the_merchant_of_a_creeping_category_is_not_also_a_riser(
     seed: Seeder, db_session: Session
 ) -> None:
