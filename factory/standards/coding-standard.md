@@ -23,7 +23,8 @@ Decisions behind this: ADR-001 (stack), ADR-002 (layers), ADR-004 (data), ADR-00
 - `db/`: `models.py` (SQLAlchemy 2 `DeclarativeBase`, `Mapped[...]`, `mapped_column`), `engine.py`, `repositories/` for non-trivial queries (aggregates in SQL with `select()`/`func`; never load 20,000 rows to sum them in Python).
 - `pdf/`: the only place that imports pdfplumber.
 - `web/`: `routes/<area>.py` each with an `APIRouter`; `dependencies.py` (current account, unit of work, CSRF); `middleware.py` (security headers, CSRF, auth gate); `formatting.py` (Jinja filters `money`, `date`, `percent`); `templates/`, `static/`. Routes parse input (Pydantic models or `Form(...)`), call one service, render a template. No business rules in routes or templates.
-- `app.py`: `create_app(settings: Settings | None = None, *, clock: Clock | None = None, pdf_extractor: PdfExtractor | None = None) -> FastAPI`. The only place real adapters are wired.
+- `app.py`: `create_app(settings: Settings | None = None, *, clock: Clock | None = None, pdf_extractor: PdfExtractor | None = None, version: str | None = None) -> FastAPI`. The only place real adapters are wired.
+- Static files (ADR-015): templates build every address with `static_url('css/app.css')`, never a literal `/static/`. The running version is `app.state.version`; templates read it as `app_version`.
 - `cli.py`: `main(argv: list[str] | None = None) -> int`; subcommands `serve`, `migrate`, `reset-password [--username]`.
 
 ## Naming

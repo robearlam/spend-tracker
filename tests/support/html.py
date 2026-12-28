@@ -253,6 +253,23 @@ def link_tags(html: str) -> list[dict[str, str]]:
     return finder.tags
 
 
+class _StaticAddressFinder(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.addresses: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.addresses.extend(value for _, value in attrs if value and "/static/" in value)
+
+
+def static_addresses(html: str) -> list[str]:
+    """Every attribute value on a page that names a static file (stylesheets, scripts, icons),
+    in page order."""
+    finder = _StaticAddressFinder()
+    finder.feed(html)
+    return finder.addresses
+
+
 class _TextareaFinder(HTMLParser):
     def __init__(self, name: str) -> None:
         super().__init__(convert_charrefs=True)

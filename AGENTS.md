@@ -57,6 +57,7 @@ Day to day: `uv sync`, `uv add <pkg>` / `uv add --dev <pkg>`, `uv run pytest tes
 - Every schema change is a new Alembic revision; never edit a released one.
 - A query on transactions leaves hidden rows out (`VISIBLE`) unless ADR-011 says it keeps them.
 - Every state-changing route needs CSRF; no inline scripts or `style=` attributes (CSP).
+- Templates address static files only through `static_url(...)`, which adds `?v=<version>` (ADR-015).
 - Acceptance tests are written first with `@pytest.mark.skip(reason="pending: ...")`; the
   delivering task only deletes the decorator. Never edit their assertions.
 - Tests use the shared fakes in `tests/fakes/`; never stub an internal interface inline.

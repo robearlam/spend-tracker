@@ -64,6 +64,12 @@ For each creeping category, `services/insights.py` adds to its `InsightItem` an 
 - A shared `open=N` address can point at a different merchant after an import or edit.
 - The bar presses need script; the table's links are the way without it.
 
+## Amendment (increment 7, regular spending)
+
+Added by RUN-2026-12-28-PROJECT-ARCHREV. See ADR-016.
+
+- It replaces the "What changed" sentence under "Series and reports": only regular merchants are listed, there is no `New`, and the panel is headed `Changes in regular spending`. The rest stands.
+
 ## Alternatives Considered
 
 - **Extend the Dashboard's `monthly_dashboard` and `_over_time`:** both are tied to one month and 12 fixed bars.

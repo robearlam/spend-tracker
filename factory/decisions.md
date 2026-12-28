@@ -879,6 +879,8 @@
 - Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): Increment 6 may supersede only AT-157 — the PRD moves Spend over time to Reporting, and it is the only acceptance test that reads that chart on the Dashboard; the Feature 7 and navigation changes only add.
 - Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): The months, merchants and Reporting link are added only to the recommendation on the Insights page, not to the Dashboard top three or the Above your usual card — the PRD changes Insights and says the rest of the Dashboard is unchanged.
 - Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): Reporting says No earlier data to compare only when the previous timeframe ends before the first transaction, otherwise it compares even against zero with no percentage — this matches the PRD's Year and custom range examples.
+- Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): Increment 7: AT-178 is listed under Behaviour Changes with AT-177 — it looks the panel up by the text What changed, which the PRD renames; only the heading text changes, its behaviour is kept
+- Change Intake (RUN-2026-12-28-PROJECT-CINTAKE): Increment 7: nothing to compare for the regular spending panel is judged on all merchants, before the regular filter — keeps the existing hide rule, so a timeframe where only one-off merchants changed shows No changes in your regular spending
 
 ## Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV)
 
@@ -886,6 +888,8 @@
 - Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): A top merchant's transactions load when opened, paged, and are addressed by rank — all of them in the page would be too large for All time, and a merchant name in the address would reach the access log
 - Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): Series are ranked once by net spend for chart and breakdown, and a chosen category's breakdown is its top five merchants plus All other merchants — colours match and the table stays small
 - Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): Bars outside the data have no link, and yearly bars of a custom range are trimmed to the data at both ends — a link would fall back to another month, and a mistyped year would draw thousands of bars
+- Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): Static file addresses come from one template helper, static_url, with the version held on app.state and settable through a keyword-only create_app argument (ADR-015) — the PRD needs every address versioned and tests need to run the app as other versions without patching
+- Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): What changed filters to regular merchants before the five-per-side limit, and still judges nothing to compare on all merchants (ADR-016, amends ADR-014) — otherwise one-offs crowd the list, or the panel vanishes where the PRD wants the empty message
 
 ## Decomposition (RUN-2026-12-28-PROJECT-DECOMP)
 
@@ -894,6 +898,9 @@
 - Decomposition (RUN-2026-12-28-PROJECT-DECOMP): The report change text includes the direction word, difference, percentage, previous timeframe and its amount, such as up 210.00 dollars (60%) from October 2026 (350.00 dollars) - the PRD examples need both the month wording and the custom range amount
 - Decomposition (RUN-2026-12-28-PROJECT-DECOMP): The change intake row for AT-157 now quotes the PRD sentence that names it and names AT-173 as its replacement - the increment check refused it as unlisted; what may be superseded is unchanged
 - Decomposition (RUN-2026-12-28-PROJECT-DECOMP): Correction to the earlier Decomposition entry on the AT-157 row of the change intake: the increment check refused AT-157 because the heading of the Behaviour Changes section carried a required-marker comment, so the check never read the table, not because the row was missing; the heading is now exactly Behaviour Changes, the edited row stays, and what may be superseded is unchanged
+- Decomposition (RUN-2026-12-28-PROJECT-DECOMP): Increment 7 is one milestone (M9) with two independent tasks, T055 static addresses then T056 regular spending — each PRD change is a small vertical slice, and the upgrade fault goes first
+- Decomposition (RUN-2026-12-28-PROJECT-DECOMP): AT-178 is superseded by AT-193 as well as AT-177 by AT-192 — AT-178 looks the panel up by its old heading, which the PRD renames, so it cannot pass unedited
+- Decomposition (RUN-2026-12-28-PROJECT-DECOMP): The increment check refused AT-177 and AT-178 because the heading of the Behaviour Changes section in the increment 7 change intake carried a required-marker comment, so the check did not read the table; the heading is now exactly Behaviour Changes, the table is unchanged, and PRD 007 covers both supersessions
 
 ## T049 Plan (RUN-2026-12-28-T049-PLAN)
 
