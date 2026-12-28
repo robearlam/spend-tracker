@@ -946,3 +946,7 @@
 
 - T051 (RUN-2026-12-28-T051-BUILD): Added two blank lines to the Python block in factory/work/T051/plan.md — ruff format --check covers Markdown code blocks, so lint failed on it; whitespace only, the plan's content is unchanged
 - T051 (RUN-2026-12-28-T051-BUILD): Removed the unused import pytest from test_f06_dashboard_reporting.py along with its skip decorators — lint rejects the unused import; no assertion or input changed
+
+## T051 QA (RUN-2026-12-28-T051-QA)
+
+- T051 (RUN-2026-12-28-T051-QA): Narrow-screen month bar labels stay as month initials with no year, even when the bars span more than one year; no change in this task — the T051 plan records initials for the short labels ADR-014 asks for, design standard section 8 year rule applies to the full labels, and the tooltip title and hidden table still carry the year
