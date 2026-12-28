@@ -46,7 +46,6 @@ def _addresses(site: Site, path: str) -> list[str]:
     return static_addresses(response.text)
 
 
-@pytest.mark.skip(reason="pending: T055 versioned static addresses")
 @pytest.mark.usefixtures("built_assets")
 def test_f13_every_address_carries_the_version_and_answers(site: Site, builders: Builders) -> None:
     """PRD 007: run 0.3.0 and open the Dashboard -> the page links app.css, app.js, charts.js,
@@ -67,7 +66,6 @@ def test_f13_every_address_carries_the_version_and_answers(site: Site, builders:
     assert shown.text == "v0.3.0"
 
 
-@pytest.mark.skip(reason="pending: T055 versioned static addresses")
 def test_f13_a_new_version_changes_every_address(site: Site, builders: Builders) -> None:
     """PRD 007: the same app run as 0.3.1 -> the same links end `?v=0.3.1`."""
     _seed(site, builders)
@@ -80,7 +78,6 @@ def test_f13_a_new_version_changes_every_address(site: Site, builders: Builders)
     assert after == [address.replace("?v=0.3.0", "?v=0.3.1") for address in before]
 
 
-@pytest.mark.skip(reason="pending: T055 versioned static addresses")
 def test_f13_a_development_version_is_url_encoded(site: Site, builders: Builders) -> None:
     """PRD 007: version `0.2.2.dev22+gab3bb78` -> the links end `?v=0.2.2.dev22%2Bgab3bb78`."""
     _seed(site, builders)
@@ -90,7 +87,6 @@ def test_f13_a_development_version_is_url_encoded(site: Site, builders: Builders
     assert sorted(addresses) == [f"{path}?v=0.2.2.dev22%2Bgab3bb78" for path in FILES]
 
 
-@pytest.mark.skip(reason="pending: T055 versioned static addresses")
 def test_f13_no_page_has_an_address_without_the_version(site: Site) -> None:
     """PRD 007: the login and create-account pages, Reporting and Settings -> no `/static/`
     address in the HTML is without `?v=`."""
@@ -110,7 +106,6 @@ def test_f13_no_page_has_an_address_without_the_version(site: Site) -> None:
     assert "/static/js/charts.js?v=0.3.0" in pages["/reporting"]
 
 
-@pytest.mark.skip(reason="pending: T055 chart bars are checked as drawn")
 @pytest.mark.browser
 def test_f13_the_year_chart_draws_its_bars(page: Page, live_site: Site, tmp_path: Path) -> None:
     """PRD 007: open Reporting on Year, 2026 -> the chart holds drawn bars above August to

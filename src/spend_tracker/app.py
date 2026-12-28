@@ -13,6 +13,7 @@ from spend_tracker.db.migrate import upgrade_head
 from spend_tracker.pdf.extractor import PdfplumberExtractor
 from spend_tracker.services.clock import SystemClock
 from spend_tracker.services.ports import Clock, PdfExtractor
+from spend_tracker.version import get_version
 from spend_tracker.web.dependencies import LoginRequired, login_required_handler, require_login
 from spend_tracker.web.middleware import (
     CsrfMiddleware,
@@ -45,6 +46,7 @@ def create_app(
     *,
     clock: Clock | None = None,
     pdf_extractor: PdfExtractor | None = None,
+    version: str | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
     engine = make_engine(settings.database_path)
@@ -65,6 +67,7 @@ def create_app(
         openapi_url=None,
     )
     app.state.settings = settings
+    app.state.version = version if version is not None else get_version()
     app.state.clock = clock or SystemClock()
     app.state.pdf_extractor = pdf_extractor or PdfplumberExtractor()
     app.state.session_factory = SessionFactory(engine)

@@ -1007,3 +1007,12 @@
 ## T056 QA (RUN-2026-12-28-T056-QA)
 
 - T056 (RUN-2026-12-28-T056-QA): Keep the regular-merchant window ending with December on the current year's Year view, so in January and February a merchant bought from monthly last year is not yet listed — PRD 007, ADR-016 and the task criteria define the window as the 12 months ending with the month the chosen timeframe ends in; anchoring it on the latest data is left for the milestone review
+
+## T055 Plan (RUN-2026-12-28-T055-PLAN)
+
+- T055 (RUN-2026-12-28-T055-PLAN): The unit test over hand-written CSS ignores Tailwind @source lines, and frontend/app.css is not changed — its @source path to web/static/js contains /static/ but is a build-time file path that no browser requests, so a plain substring check would fail on today's code
+- T055 (RUN-2026-12-28-T055-PLAN): CHANGELOG entry goes under Unreleased in a new Fixed section — the change repairs stale files after an upgrade and alters nothing visible
+
+## T055 QA (RUN-2026-12-28-T055-QA)
+
+- T055 (RUN-2026-12-28-T055-QA): Keep the CHANGELOG entry as written and leave local Docker builds linking ?v=0.0.0 — PRD 007 Out of Scope and ADR-015 exclude distinct versions for builds with no version passed in; the changelog describes released versions, and release images and Proxmox installs always carry one
