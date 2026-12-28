@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from spend_tracker.domain.recurring import PriceRise, Subscription
 from spend_tracker.domain.reports import divide_rounded
 from spend_tracker.domain.thresholds import (
+    CREEP_MERCHANTS_SHOWN,
     CREEP_MIN_MINOR,
     CREEP_PERCENT,
     FEE_KEYWORDS,
@@ -114,6 +115,17 @@ class AboveAverage:
 
 
 @dataclass(frozen=True, slots=True)
+class MerchantIncrease:
+    """A merchant behind a category increase: its spend in the category this month and how far
+    that is above its own monthly average. ``is_new``: no positive spend there in the window."""
+
+    merchant: str
+    month_minor: int
+    increase_minor: int
+    is_new: bool
+
+
+@dataclass(frozen=True, slots=True)
 class MonthPurchase:
     """A purchase in the selected month (refunds and repayments are left out)."""
 
@@ -164,6 +176,25 @@ def category_creep(series: Sequence[MonthSeries]) -> list[AboveAverage]:
         ):
             found.append(above)
     return sorted(found, key=lambda above: (-above.excess_minor, above.name))
+
+
+def merchant_increases(series: Sequence[MonthSeries]) -> list[MerchantIncrease]:
+    """The ``CREEP_MERCHANTS_SHOWN`` merchants furthest above their own monthly average, largest
+    increase first, then by name. Each series is one merchant's spend in one category."""
+    found = []
+    for each in series:
+        above = _above(each)
+        if above.excess_minor > 0:
+            found.append(
+                MerchantIncrease(
+                    merchant=each.key,
+                    month_minor=each.month_minor,
+                    increase_minor=above.excess_minor,
+                    is_new=not any(value > 0 for value in each.history_minor),
+                )
+            )
+    found.sort(key=lambda increase: (-increase.increase_minor, increase.merchant))
+    return found[:CREEP_MERCHANTS_SHOWN]
 
 
 def creep_recommendation(found: AboveAverage, transaction_ids: Sequence[int]) -> Recommendation:

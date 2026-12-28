@@ -10,12 +10,15 @@ from spend_tracker.domain.insights import (
     FeeCharge,
     FeeKind,
     InsightKind,
+    MerchantIncrease,
+    MonthSeries,
     Recommendation,
     covered_merchants,
     enough_history,
     fee_kinds,
     fees_recommendation,
     history_note,
+    merchant_increases,
     price_rise_recommendation,
     rank,
     subscriptions_recommendations,
@@ -36,6 +39,54 @@ def _rec(
 
 def _charge(description: str, amount: int = 1000) -> FeeCharge:
     return FeeCharge(1, DAY, description, amount)
+
+
+def _series(merchant: str, month: int, *history: int) -> MonthSeries:
+    return MonthSeries(merchant, merchant, month, history)
+
+
+def test_merchant_increases_are_ordered_by_increase_then_name() -> None:
+    found = merchant_increases(
+        [
+            _series("EXAMPLE CAFE", 6000, 5000),
+            _series("EXAMPLE DINER", 22000, 10000),
+            _series("EXAMPLE BISTRO", 1000, 0),
+            _series("EXAMPLE ARCADE", 1000, 0),
+        ]
+    )
+    assert [(each.merchant, each.month_minor, each.increase_minor) for each in found] == [
+        ("EXAMPLE DINER", 22000, 12000),
+        ("EXAMPLE ARCADE", 1000, 1000),
+        ("EXAMPLE BISTRO", 1000, 1000),
+        ("EXAMPLE CAFE", 6000, 1000),
+    ]
+
+
+def test_only_five_merchants_are_listed() -> None:
+    series = [_series(f"EXAMPLE {index}", index * 100, 0) for index in range(1, 8)]
+    assert [each.merchant for each in merchant_increases(series)] == [
+        f"EXAMPLE {index}" for index in (7, 6, 5, 4, 3)
+    ]
+
+
+@pytest.mark.parametrize("month", [5000, 4999, 0, -100])
+def test_a_merchant_at_or_below_its_average_is_left_out(month: int) -> None:
+    assert merchant_increases([_series("EXAMPLE CAFE", month, 5000, 5000)]) == []
+
+
+def test_the_average_includes_zero_months_and_counts_negative_months_as_zero() -> None:
+    [found] = merchant_increases([_series("EXAMPLE CAFE", 5000, 9000, 0, -3000)])
+    assert found == MerchantIncrease("EXAMPLE CAFE", 5000, 2000, False)
+
+
+@pytest.mark.parametrize("history", [(), (0, 0), (-500, 0)])
+def test_a_merchant_with_no_positive_earlier_spend_is_new(history: tuple[int, ...]) -> None:
+    [found] = merchant_increases([_series("EXAMPLE CAFE", 5000, *history)])
+    assert (found.increase_minor, found.is_new) == (5000, True)
+
+
+def test_no_merchants_gives_no_increases() -> None:
+    assert merchant_increases([]) == []
 
 
 def test_the_prd_example_is_ranked_by_saving_and_totals_a_year() -> None:

@@ -18,6 +18,8 @@ All notable changes to Spend Tracker are listed here. The format follows
   transactions all at once, after a confirmation.
 - Delete a transaction, or a merchant's whole group, from Review after a confirmation.
 - A favicon on every page, and a home-screen icon for phones.
+- A category that is well above its usual level on Insights now shows the previous months, the
+  merchants behind the increase and a link to Reporting.
 - Tick transactions on the list, or every one matching the timeframe and filters, and give them
   all a category at once. No rule is learned and repayments are skipped.
 - Choose a week, month, year, all time or a custom range on the transactions list.

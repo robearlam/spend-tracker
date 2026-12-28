@@ -107,6 +107,12 @@ CREEP_PERCENT = 20
 # ... and this much above it, in hundredths.
 CREEP_MIN_MINOR = 2000
 
+# PRD 006 (Feature 7): a category increase shows this many months before the selected one ...
+CREEP_PREVIOUS_MONTHS = 3
+
+# ... and at most this many of the merchants behind it (PRD 006).
+CREEP_MERCHANTS_SHOWN = 5
+
 # PRD Feature 7: the subscriptions audit looks at this many months ...
 SUBSCRIPTION_WINDOW_MONTHS = 4
 

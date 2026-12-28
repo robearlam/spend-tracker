@@ -1,7 +1,7 @@
 """Queries behind the Insights page. Reads only; each narrows by a date range in SQL."""
 
 import datetime as dt
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import ColumnElement, and_, case, func, or_, select
@@ -54,6 +54,31 @@ def merchant_spend_by_month(
         .group_by(month, Transaction.merchant)
     )
     return [(str(row[0]), str(row[1]), int(row[2])) for row in rows]
+
+
+def category_merchant_spend_by_month(
+    session: Session, first: dt.date, after: dt.date, category_ids: Collection[int]
+) -> list[tuple[str, int, str, int]]:
+    """``(YYYY-MM, category_id, merchant, spend)``: as ``merchant_spend_by_month``, split by
+    category and limited to ``category_ids``."""
+    month = func.strftime("%Y-%m", Transaction.date)
+    spend = func.sum(
+        case(
+            (Transaction.type == TransactionType.PURCHASE, Transaction.amount_minor),
+            else_=-Transaction.amount_minor,
+        )
+    )
+    rows = session.execute(
+        select(month, Transaction.category_id, Transaction.merchant, spend)
+        .where(
+            and_(Transaction.date >= first, Transaction.date < after),
+            Transaction.type.in_((TransactionType.PURCHASE, TransactionType.REFUND)),
+            Transaction.category_id.in_(category_ids),
+            VISIBLE,
+        )
+        .group_by(month, Transaction.category_id, Transaction.merchant)
+    )
+    return [(str(row[0]), int(row[1]), str(row[2]), int(row[3])) for row in rows]
 
 
 def month_spending(session: Session, first: dt.date, after: dt.date) -> list[SpendRow]:

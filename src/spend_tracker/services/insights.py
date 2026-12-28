@@ -9,7 +9,7 @@ once. Logs hold counts, never descriptions.
 
 import datetime as dt
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -26,6 +26,7 @@ from spend_tracker.domain.errors import RecommendationNotFoundError
 from spend_tracker.domain.insights import (
     FeeCharge,
     InsightKind,
+    MerchantIncrease,
     MonthPurchase,
     MonthSeries,
     Recommendation,
@@ -37,6 +38,7 @@ from spend_tracker.domain.insights import (
     fees_recommendation,
     frequent_small_purchases,
     history_note,
+    merchant_increases,
     price_rise_recommendation,
     rank,
     riser_recommendation,
@@ -54,6 +56,7 @@ from spend_tracker.domain.recurring import (
 )
 from spend_tracker.domain.reports import average_window
 from spend_tracker.domain.thresholds import (
+    CREEP_PREVIOUS_MONTHS,
     DASHBOARD_RECOMMENDATIONS_SHOWN,
     FEE_KEYWORDS,
     FEES_WINDOW_MONTHS,
@@ -84,9 +87,25 @@ class LinkedTransaction:
 
 
 @dataclass(frozen=True, slots=True)
+class MonthSpend:
+    month: str  # YYYY-MM
+    spend_minor: int
+
+
+@dataclass(frozen=True, slots=True)
+class CategoryIncrease:
+    """What is behind a category increase: the category's recent months and its merchants."""
+
+    category_id: int
+    months: tuple[MonthSpend, ...]  # previous months oldest first, then the selected one
+    merchants: tuple[MerchantIncrease, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class InsightItem:
     recommendation: Recommendation
     transactions: list[LinkedTransaction]
+    increase: CategoryIncrease | None = None  # only for a category increase
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,6 +228,32 @@ def _linked_spend(row: SpendRow) -> LinkedTransaction:
     return LinkedTransaction(row.id, row.date, row.description, amount, month_of(row.date))
 
 
+def _category_increase(
+    category_id: int,
+    selected: str,
+    window: Sequence[str],
+    rows: Sequence[SpendRow],
+    category_totals: Mapping[tuple[str, int], int],
+    merchant_totals: Mapping[tuple[str, int, str], int],
+) -> CategoryIncrease:
+    """``rows`` are the selected month's rows in the category; ``window`` starts no earlier than
+    the data, so no month before it is shown."""
+    months = tuple(
+        MonthSpend(month, category_totals.get((month, category_id), 0))
+        for month in (*window[-CREEP_PREVIOUS_MONTHS:], selected)
+    )
+    series = [
+        MonthSeries(
+            key=merchant,
+            name=merchant,
+            month_minor=merchant_totals.get((selected, category_id, merchant), 0),
+            history_minor=tuple(merchant_totals.get((m, category_id, merchant), 0) for m in window),
+        )
+        for merchant in sorted({row.merchant for row in rows})
+    ]
+    return CategoryIncrease(category_id, months, tuple(merchant_increases(series)))
+
+
 def _history_items(
     session: Session, selected: str, first_month: str
 ) -> tuple[list[InsightItem], list[AboveUsual]]:
@@ -261,10 +306,21 @@ def _history_items(
     above_usual: list[AboveUsual] = []
 
     creeping = category_creep(category_series)
+    by_category_merchant: dict[tuple[str, int, str], int] = {}
+    if creeping:
+        by_category_merchant = {
+            (month, category_id, merchant): spend
+            for month, category_id, merchant, spend in queries.category_merchant_spend_by_month(
+                session, first, after, [int(found.key) for found in creeping]
+            )
+        }
     for found in creeping:
         rows = [row for row in month_rows if str(row.category_id) == found.key]
         recommendation = creep_recommendation(found, [row.id for row in rows])
-        items.append(InsightItem(recommendation, [_linked_spend(row) for row in rows]))
+        increase = _category_increase(
+            int(found.key), selected, window, rows, category_totals, by_category_merchant
+        )
+        items.append(InsightItem(recommendation, [_linked_spend(row) for row in rows], increase))
         name, colour_index = categories[int(found.key)]
         above_usual.append(
             AboveUsual(

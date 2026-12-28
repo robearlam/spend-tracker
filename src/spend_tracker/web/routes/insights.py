@@ -31,6 +31,10 @@ class Links:
         """The Budgets card in suggest mode for a month."""
         return f"{PAGE_PATH}?{urlencode({'month': month, 'suggest': '1'})}"
 
+    def reporting(self, month: str, category_id: int) -> str:
+        """The Reporting page for one month and category."""
+        return f"/reporting?{urlencode({'month': month, 'category': category_id})}"
+
     def transaction(self, month: str, description: str) -> str:
         """The Transactions page for one month, searching for a description."""
         return f"/transactions?{urlencode({'month': month, 'q': description})}"
