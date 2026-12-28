@@ -34,7 +34,33 @@ Assumptions and follow-ups:
 - T052 can reuse `rank_keys` in `services/reporting.py` for the breakdown; its reports go in the
   `report.count != 0` block below the chart in `reporting/index.html`.
 
+## Fix pass: CI failure (RUN-2026-12-28-T051-BUILD-2)
+
+The `docker` job's "Proxmox installer tests" had 3 failures and 8 passes. T051 changed nothing under
+`ct/`, `install/` or `tests/support/`.
+
+- Two failures: `curl` got a 503 from raw.githubusercontent.com while `Machine.install` fetched
+  `install.func`.
+- Third (rollback): the update exited 0 with `description` and `msg_ok` not found. Both come from
+  `build.func`, which line 4 of `ct/spend-tracker.sh` fetches with one plain `curl`; if that fails,
+  nothing is loaded and the script runs to its last `echo`. The log's excerpt does not show the
+  HTTP error for this fetch, so a 503 there is inferred from the code and the other two failures.
+- Fix, in `tests/support/installer.py` only: the `curl` shim adds bounded retries to `https://`
+  requests that leave the container (local ones, including health checks, are unchanged), and the
+  `install.func` fetch uses the same options. New
+  `tests/integration/test_installer_curl.py` (5 tests) checks which requests get retries and that
+  real `curl` recovers from a 503.
+- Not verified locally: the installer tests need Docker and the network, so they were not run.
+  CI has to confirm them. A longer outage than the retries cover would still fail them.
+- Follow-up, not changed here: on a real system too, `ct/spend-tracker.sh` exits 0 having done
+  nothing if that first fetch fails. The line follows the community template (ADR-010).
+
 ## Files Changed
+
+This fix pass: `tests/support/installer.py`, `tests/integration/test_installer_curl.py` (new),
+`factory/decisions.md`.
+
+The first pass:
 
 - `src/spend_tracker/domain/report_buckets.py` (new): bar unit, buckets and labels.
 - `src/spend_tracker/domain/thresholds.py`, `domain/reports.py`: the two bar limits,
@@ -56,7 +82,11 @@ Assumptions and follow-ups:
 
 ## Validation Evidence
 
-Final run on the committed code, `factory/validate all`: RESULT PASS (5/5).
+Fix pass, `factory/validate all`, run once on the code committed by this pass: RESULT PASS (5/5).
+lint pass; typecheck pass (291 source files); build pass; test 2986 passed, 25 skipped (the
+installer tests are among the skips); screens 21 passed.
+
+First pass, final run on its committed code, `factory/validate all`: RESULT PASS (5/5).
 
 | Check | Result |
 |---|---|

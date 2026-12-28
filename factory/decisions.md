@@ -950,3 +950,7 @@
 ## T051 QA (RUN-2026-12-28-T051-QA)
 
 - T051 (RUN-2026-12-28-T051-QA): Narrow-screen month bar labels stay as month initials with no year, even when the bars span more than one year; no change in this task — the T051 plan records initials for the short labels ADR-014 asks for, design standard section 8 year rule applies to the full labels, and the tooltip title and hidden table still carry the year
+
+## T051 Build (RUN-2026-12-28-T051-BUILD-2)
+
+- T051 (RUN-2026-12-28-T051-BUILD-2): Installer test harness retries transient upstream errors (curl shim for https requests that leave the container, and the install.func fetch); product scripts, acceptance tests and CI unchanged — CI failed on 503s from raw.githubusercontent.com
