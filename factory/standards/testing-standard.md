@@ -41,6 +41,7 @@ Decision: ADR-003. Run everything through `factory/validate test` (and `screens`
   - `FakeClock` (`tests/fakes/clock.py`): `FakeClock(now=datetime(2026, 12, 1, 9, 0, tzinfo=UTC))`, `.advance(timedelta(minutes=16))`, `.now`, `.today()`.
   - `FakePdfExtractor` (`tests/fakes/pdf.py`): `pages=[...]` or `pages_by_name={"a.pdf": [...]}` of `ExtractedPage`; set `fail_with = UnreadablePdfError("...")` to make it raise; `calls` records file names.
 - Fixtures in `tests/conftest.py`: `fake_clock`, `fake_pdf`, `app_factory(clock=..., pdf_extractor=...)`, `client`, `logged_in_client`, `db_session`, `builders`.
+- To run the app as a given version, pass `version=` to `app_factory` (ADR-015); never patch the version.
 - Configure behaviour by setting attributes on the fake: `fake_pdf.fail_with = UnreadablePdfError("image only")`. If a test needs behaviour the fake lacks, add a setting to the fake (one change, all tests benefit).
 - **Acceptance tests never define their own subclass, stand-in, lambda or monkeypatch of an internal interface** (`Clock`, `PdfExtractor`, services, repositories). The only monkeypatch allowed is `getpass.getpass` for CLI prompts.
 - Prefer the real pdfplumber adapter on generated PDFs in acceptance tests; use `FakePdfExtractor` for unit tests of services and for failure cases.

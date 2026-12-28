@@ -888,6 +888,8 @@
 - Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): A top merchant's transactions load when opened, paged, and are addressed by rank — all of them in the page would be too large for All time, and a merchant name in the address would reach the access log
 - Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): Series are ranked once by net spend for chart and breakdown, and a chosen category's breakdown is its top five merchants plus All other merchants — colours match and the table stays small
 - Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): Bars outside the data have no link, and yearly bars of a custom range are trimmed to the data at both ends — a link would fall back to another month, and a mistyped year would draw thousands of bars
+- Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): Static file addresses come from one template helper, static_url, with the version held on app.state and settable through a keyword-only create_app argument (ADR-015) — the PRD needs every address versioned and tests need to run the app as other versions without patching
+- Architecture Review (RUN-2026-12-28-PROJECT-ARCHREV): What changed filters to regular merchants before the five-per-side limit, and still judges nothing to compare on all merchants (ADR-016, amends ADR-014) — otherwise one-offs crowd the list, or the panel vanishes where the PRD wants the empty message
 
 ## Decomposition (RUN-2026-12-28-PROJECT-DECOMP)
 
