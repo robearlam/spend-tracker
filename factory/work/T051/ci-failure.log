@@ -1,0 +1,112 @@
+=== run 52207450519 ===
+docker	Proxmox installer tests	﻿2026-12-28T02:11:32.0223917Z ##[group]Run uv run pytest -m installer tests/acceptance
+docker	Proxmox installer tests	2026-12-28T02:11:32.0224207Z ^[[36;1muv run pytest -m installer tests/acceptance^[[0m
+docker	Proxmox installer tests	2026-12-28T02:11:32.0256171Z shell: /usr/bin/bash -e {0}
+docker	Proxmox installer tests	2026-12-28T02:11:32.0256330Z env:
+docker	Proxmox installer tests	2026-12-28T02:11:32.0256482Z   UV_CACHE_DIR: /home/runner/work/_temp/setup-uv-cache
+docker	Proxmox installer tests	2026-12-28T02:11:32.0256701Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+docker	Proxmox installer tests	2026-12-28T02:11:32.0256946Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+docker	Proxmox installer tests	2026-12-28T02:11:32.0257192Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+docker	Proxmox installer tests	2026-12-28T02:11:32.0257475Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+docker	Proxmox installer tests	2026-12-28T02:11:32.0257721Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+docker	Proxmox installer tests	2026-12-28T02:11:32.0258067Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+docker	Proxmox installer tests	2026-12-28T02:11:32.0258272Z   SPEND_TRACKER_INSTALLER_TESTS: 1
+docker	Proxmox installer tests	2026-12-28T02:11:32.0258423Z ##[endgroup]
+docker	Proxmox installer tests	2026-12-28T02:11:33.3081196Z ============================= test session starts ==============================
+docker	Proxmox installer tests	2026-12-28T02:11:33.3081862Z platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+docker	Proxmox installer tests	2026-12-28T02:11:33.3082270Z rootdir: /home/runner/work/spend-tracker/spend-tracker
+docker	Proxmox installer tests	2026-12-28T02:11:33.3082619Z configfile: pyproject.toml
+docker	Proxmox installer tests	2026-12-28T02:11:33.3082874Z plugins: anyio-4.16.0, platformdirs-4.16.0
+docker	Proxmox installer tests	2026-12-28T02:11:33.3083175Z collected 186 items / 175 deselected / 11 selected
+docker	Proxmox installer tests	2026-12-28T02:11:33.3083378Z 
+docker	Proxmox installer tests	2026-12-28T02:13:14.7637975Z tests/acceptance/test_f11_proxmox_install.py .FF..                       [ 45%]
+docker	Proxmox installer tests	2026-12-28T02:13:35.3370535Z tests/acceptance/test_f11_proxmox_service.py .                           [ 54%]
+docker	Proxmox installer tests	2026-12-28T02:16:24.8737119Z tests/acceptance/test_f11_proxmox_update.py ....F                        [100%]
+docker	Proxmox installer tests	2026-12-28T02:16:24.8738215Z 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8738351Z =================================== FAILURES ===================================
+docker	Proxmox installer tests	2026-12-28T02:16:24.8738751Z _______ test_f11_install_shows_the_release_version_and_keeps_data_apart ________
+docker	Proxmox installer tests	2026-12-28T02:16:24.8739026Z 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8739250Z tmp_path = PosixPath('/tmp/pytest-of-runner/pytest-0/test_f11_install_shows_the_rel0')
+docker	Proxmox installer tests	2026-12-28T02:16:24.8739551Z 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8739643Z     @pytest.mark.installer
+docker	Proxmox installer tests	2026-12-28T02:16:24.8740055Z     def test_f11_install_shows_the_release_version_and_keeps_data_apart(tmp_path: Path) -> None:
+docker	Proxmox installer tests	2026-12-28T02:16:24.8740588Z         """PRD 003: release v1.3.0 -> `Spend Tracker v1.3.0`; program and data apart; no Docker."""
+docker	Proxmox installer tests	2026-12-28T02:16:24.8740985Z         with installer_machine() as machine:
+docker	Proxmox installer tests	2026-12-28T02:16:24.8741250Z             machine.publish("v1.3.0")
+docker	Proxmox installer tests	2026-12-28T02:16:24.8741507Z >           result = machine.install()
+docker	Proxmox installer tests	2026-12-28T02:16:24.8741742Z                      ^^^^^^^^^^^^^^^^^
+docker	Proxmox installer tests	2026-12-28T02:16:24.8741895Z 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8742012Z tests/acceptance/test_f11_proxmox_install.py:45: 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8742336Z _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8742550Z tests/support/installer.py:248: in install
+docker	Proxmox installer tests	2026-12-28T02:16:24.8742797Z     self.output_of(f"/usr/bin/curl -fsSL {CORE_URL}/lxc/install.func -o /root/install.func")
+docker	Proxmox installer tests	2026-12-28T02:16:24.8743066Z _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8743199Z 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8743309Z self = <tests.support.installer.Machine object at 0x7efc796d3ad0>
+docker	Proxmox installer tests	2026-12-28T02:16:24.8743702Z command = '/usr/bin/curl -fsSL https://raw.githubusercontent.com/community-scripts/core/main/lxc/install.func -o /root/install.func'
+docker	Proxmox installer tests	2026-12-28T02:16:24.8743980Z 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8744047Z     def output_of(self, command: str) -> str:
+docker	Proxmox installer tests	2026-12-28T02:16:24.8744246Z         """The stripped output of a command that must succeed."""
+docker	Proxmox installer tests	2026-12-28T02:16:24.8744448Z         result = self.sh(command)
+docker	Proxmox installer tests	2026-12-28T02:16:24.8744618Z >       assert result.exit_code == 0, result.output
+docker	Proxmox installer tests	2026-12-28T02:16:24.8744789Z                ^^^^^^^^^^^^^^^^^^^^^
+docker	Proxmox installer tests	2026-12-28T02:16:24.8744985Z E       AssertionError: curl: (22) The requested URL returned error: 503
+docker	Proxmox installer tests	2026-12-28T02:16:24.8745362Z 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8745434Z tests/support/installer.py:360: AssertionError
+docker	Proxmox installer tests	2026-12-28T02:16:24.8745658Z ____________ test_f11_app_comes_back_with_its_data_after_a_restart _____________
+docker	Proxmox installer tests	2026-12-28T02:16:24.8745823Z 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8745956Z tmp_path = PosixPath('/tmp/pytest-of-runner/pytest-0/test_f11_app_comes_back_with_i0')
+docker	Proxmox installer tests	2026-12-28T02:16:24.8746146Z 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8746208Z     @pytest.mark.installer
+docker	Proxmox installer tests	2026-12-28T02:16:24.8746417Z     def test_f11_app_comes_back_with_its_data_after_a_restart(tmp_path: Path) -> None:
+docker	Proxmox installer tests	2026-12-28T02:16:24.8746721Z         """PRD 003: restart the container -> the app comes back at the same URL with its data."""
+docker	Proxmox installer tests	2026-12-28T02:16:24.8746969Z         with installer_machine() as machine:
+docker	Proxmox installer tests	2026-12-28T02:16:24.8747138Z             machine.publish("v1.3.0")
+docker	Proxmox installer tests	2026-12-28T02:16:24.8747295Z >           result = machine.install()
+docker	Proxmox installer tests	2026-12-28T02:16:24.8747447Z                      ^^^^^^^^^^^^^^^^^
+docker	Proxmox installer tests	2026-12-28T02:16:24.8747545Z 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8747618Z tests/acceptance/test_f11_proxmox_install.py:61: 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8747822Z _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8748198Z tests/support/installer.py:248: in install
+docker	Proxmox installer tests	2026-12-28T02:16:24.8748437Z     self.output_of(f"/usr/bin/curl -fsSL {CORE_URL}/lxc/install.func -o /root/install.func")
+docker	Proxmox installer tests	2026-12-28T02:16:24.8748705Z _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8748832Z 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8748934Z self = <tests.support.installer.Machine object at 0x7efc7942cfe0>
+docker	Proxmox installer tests	2026-12-28T02:16:24.8749297Z command = '/usr/bin/curl -fsSL https://raw.githubusercontent.com/community-scripts/core/main/lxc/install.func -o /root/install.func'
+docker	Proxmox installer tests	2026-12-28T02:16:24.8749668Z 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8749741Z     def output_of(self, command: str) -> str:
+docker	Proxmox installer tests	2026-12-28T02:16:24.8749957Z         """The stripped output of a command that must succeed."""
+docker	Proxmox installer tests	2026-12-28T02:16:24.8750148Z         result = self.sh(command)
+docker	Proxmox installer tests	2026-12-28T02:16:24.8750436Z >       assert result.exit_code == 0, result.output
+docker	Proxmox installer tests	2026-12-28T02:16:24.8750823Z                ^^^^^^^^^^^^^^^^^^^^^
+docker	Proxmox installer tests	2026-12-28T02:16:24.8751089Z E       AssertionError: curl: (22) The requested URL returned error: 503
+docker	Proxmox installer tests	2026-12-28T02:16:24.8751292Z 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8751460Z tests/support/installer.py:360: AssertionError
+docker	Proxmox installer tests	2026-12-28T02:16:24.8751806Z _____________ test_f11_release_that_fails_to_start_is_rolled_back ______________
+docker	Proxmox installer tests	2026-12-28T02:16:24.8752010Z 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8752150Z tmp_path = PosixPath('/tmp/pytest-of-runner/pytest-0/test_f11_release_that_fails_to0')
+docker	Proxmox installer tests	2026-12-28T02:16:24.8752423Z 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8752526Z     @pytest.mark.installer
+docker	Proxmox installer tests	2026-12-28T02:16:24.8752808Z     def test_f11_release_that_fails_to_start_is_rolled_back(tmp_path: Path) -> None:
+docker	Proxmox installer tests	2026-12-28T02:16:24.8753250Z         """PRD 003: v1.3.0 migrates then fails to start -> v1.2.0 and its database are put back."""
+docker	Proxmox installer tests	2026-12-28T02:16:24.8753615Z         with _installed_with_data(tmp_path) as (machine, site):
+docker	Proxmox installer tests	2026-12-28T02:16:24.8753925Z             machine.publish("v1.3.0", fault=Fault.START_FAILS)
+docker	Proxmox installer tests	2026-12-28T02:16:24.8754191Z             result = machine.update()
+docker	Proxmox installer tests	2026-12-28T02:16:24.8754419Z >           assert result.exit_code != 0
+docker	Proxmox installer tests	2026-12-28T02:16:24.8754749Z E           AssertionError: assert 0 != 0
+docker	Proxmox installer tests	2026-12-28T02:16:24.8755372Z E            +  where 0 = RunResult(exit_code=0, output='Spend Tracker setup has been successfully initialized!\nAccess it using the following U...d-tracker.sh: line 189: description: command not found\n/root/spend-tracker.sh: line 191: msg_ok: command not found\n').exit_code
+docker	Proxmox installer tests	2026-12-28T02:16:24.8755926Z 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8756080Z tests/acceptance/test_f11_proxmox_update.py:106: AssertionError
+docker	Proxmox installer tests	2026-12-28T02:16:24.8756419Z =============================== warnings summary ===============================
+docker	Proxmox installer tests	2026-12-28T02:16:24.8756706Z .venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+docker	Proxmox installer tests	2026-12-28T02:16:24.8757377Z   /home/runner/work/spend-tracker/spend-tracker/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+docker	Proxmox installer tests	2026-12-28T02:16:24.8758329Z     from starlette.testclient import TestClient as TestClient  # noqa
+docker	Proxmox installer tests	2026-12-28T02:16:24.8758494Z 
+docker	Proxmox installer tests	2026-12-28T02:16:24.8758705Z -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+docker	Proxmox installer tests	2026-12-28T02:16:24.8759020Z =========================== short test summary info ============================
+docker	Proxmox installer tests	2026-12-28T02:16:24.8759639Z FAILED tests/acceptance/test_f11_proxmox_install.py::test_f11_install_shows_the_release_version_and_keeps_data_apart - AssertionError: curl: (22) The requested URL returned error: 503
+docker	Proxmox installer tests	2026-12-28T02:16:24.8760341Z FAILED tests/acceptance/test_f11_proxmox_install.py::test_f11_app_comes_back_with_its_data_after_a_restart - AssertionError: curl: (22) The requested URL returned error: 503
+docker	Proxmox installer tests	2026-12-28T02:16:24.8760942Z FAILED tests/acceptance/test_f11_proxmox_update.py::test_f11_release_that_fails_to_start_is_rolled_back - AssertionError: assert 0 != 0
+docker	Proxmox installer tests	2026-12-28T02:16:24.8761757Z  +  where 0 = RunResult(exit_code=0, output='Spend Tracker setup has been successfully initialized!\nAccess it using the following U...d-tracker.sh: line 189: description: command not found\n/root/spend-tracker.sh: line 191: msg_ok: command not found\n').exit_code
+docker	Proxmox installer tests	2026-12-28T02:16:24.8762403Z ====== 3 failed, 8 passed, 175 deselected, 1 warning in 291.45s (0:04:51) ======
+docker	Proxmox installer tests	2026-12-28T02:16:25.1987477Z ##[error]Process completed with exit code 1.

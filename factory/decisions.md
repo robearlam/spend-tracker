@@ -954,3 +954,7 @@
 ## T051 Build (RUN-2026-12-28-T051-BUILD-2)
 
 - T051 (RUN-2026-12-28-T051-BUILD-2): Installer test harness retries transient upstream errors (curl shim for https requests that leave the container, and the install.func fetch); product scripts, acceptance tests and CI unchanged — CI failed on 503s from raw.githubusercontent.com
+
+## T051 QA (RUN-2026-12-28-T051-QA-2)
+
+- T051 (RUN-2026-12-28-T051-QA-2): On touch a tap on a linked month or year bar opens it at once and stays so, with no extra tap to read the tooltip — ADR-014 and PRD 006 say pressing the bar opens the month or year, and the opened page shows the same amounts
