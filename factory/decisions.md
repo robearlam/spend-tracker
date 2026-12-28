@@ -969,3 +969,22 @@
 ## T052 QA (RUN-2026-12-28-T052-QA)
 
 - T052 (RUN-2026-12-28-T052-QA): Keep the All other merchants row as planned: it appears only when an unnamed merchant has a purchase or refund in the timeframe, so when a merchant spent only in the previous timeframe and no other merchant is unnamed, the row changes do not add up to the total change — plan criterion 3 and the Plan decision set that condition and no acceptance criterion requires the changes to add up; What changed (T053) lists merchants of either period
+
+## T053 Plan (RUN-2026-12-28-T053-PLAN)
+
+- T053 (RUN-2026-12-28-T053-PLAN): What changed is shown whenever there is a comparison, including a timeframe with no spending if the earlier one had some; it is absent with no comparison or with neither timeframe having spending — the PRD hides it only when there is nothing to compare
+- T053 (RUN-2026-12-28-T053-PLAN): In What changed, unchanged merchants are left out, equal changes are ordered by name, and an empty half says Nothing rose or Nothing fell — the PRD example states Nothing fell and does not cover ties
+- T053 (RUN-2026-12-28-T053-PLAN): Top merchants and Biggest purchases are left out, heading too, when they have nothing to list; See all transactions shows whenever any transaction exists — no extra empty messages beside No spending in this timeframe
+- T053 (RUN-2026-12-28-T053-PLAN): An opened top merchant lists its purchases and refunds only, newest date then newest id, refunds with a minus sign and Refund tag, with page links that swap inside the panel — the list then matches the count and spend on the row
+- T053 (RUN-2026-12-28-T053-PLAN): An HTMX request to open a rank that is no longer in the list gets a short fragment asking to reload the page — returning the whole page would nest it inside the panel
+- T053 (RUN-2026-12-28-T053-PLAN): From 1024 px Breakdown (7 of 12 columns) sits beside Top merchants (5), with What changed and Biggest purchases full width; phones show all ten merchants with no Show more button — follows the Dashboard cards and design section 8
+- T053 (RUN-2026-12-28-T053-PLAN): The reporting and reporting-phone screens use the busy-month seed and open the first merchant — the plain design history has too little November spending to show the reports
+
+## T053 Build (RUN-2026-12-28-T053-BUILD)
+
+- T053 (RUN-2026-12-28-T053-BUILD): MerchantPanel also carries the resolved category id, so the fragment's page links name the same category as the full page — an unknown category in the address is not copied into links
+
+## T053 QA (RUN-2026-12-28-T053-QA)
+
+- T053 (RUN-2026-12-28-T053-QA): Keep New in What changed as recorded: previous spend of 0 or less, so a refund-only merchant with nothing spent in either timeframe can also show New (under Spending down, or under Spending up the month after) — ADR-014, the task criteria and plan criterion 4 define New that way; PRD 006 says no spend in the previous timeframe, which these cases also meet; narrowing New to a positive current spend is left as a follow-up for the milestone review
+- T053 (RUN-2026-12-28-T053-QA): Keep opening a top merchant by rank: on a page left stale by an import or edit elsewhere, the panel can list the merchant now at that rank — ADR-014 puts only the rank in the address so that merchant names stay out of the access log, and accepts that open=N can point at a different merchant after an import or edit
