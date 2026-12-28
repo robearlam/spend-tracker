@@ -900,3 +900,19 @@
 - T049 (RUN-2026-12-28-T049-PLAN): The timeframe_picker macro takes (timeframe, date_format, href, action, hidden=()), where href builds a link from address parameters and hidden is name/value pairs with empty ones left out; it includes the column wrapper around picker, arrows, range form and error — ADR-014 names only the action and hidden fields, and each page builds its own addresses
 - T049 (RUN-2026-12-28-T049-PLAN): services/transactions.py re-exports TimeframeView explicitly with the import form 'TimeframeView as TimeframeView' — mypy strict forbids implicit re-export and existing tests use transactions.TimeframeView
 - T049 (RUN-2026-12-28-T049-PLAN): Add one unit test of timeframes.resolve_timeframe and one rendering test of the macro with another action and extra hidden fields, editing no existing test — existing tests cover Transactions only, not the reuse this task exists for
+
+## T050 Plan (RUN-2026-12-28-T050-PLAN)
+
+- T050 (RUN-2026-12-28-T050-PLAN): Reporting All time shows no comparison line at all, not the No earlier data to compare message — PRD 006 says All time has no comparison, and that message is about data not going back far enough
+- T050 (RUN-2026-12-28-T050-PLAN): An unchanged spend reads no change from the previous timeframe and its amount; a percentage is rounded halves away from zero and shown (even 0 percent) whenever the previous spend is above 0 — the page contract only words up and down
+- T050 (RUN-2026-12-28-T050-PLAN): A timeframe with no spending keeps the total card and its comparison, and shows No spending in this timeframe below it where the reports go — the fall from the previous timeframe is still useful
+- T050 (RUN-2026-12-28-T050-PLAN): The Reporting category form has an Apply button inside noscript, and its own select markup with the colour dot instead of the category_select macro — the form must work without JavaScript for sighted users, and the macro is built for edit forms
+- T050 (RUN-2026-12-28-T050-PLAN): reporting and reporting-phone are added to the screen tests in T050, seeded with the design history, although they have no mockup — design standard section 8 names them and QA needs the screenshots
+
+## T050 Build (RUN-2026-12-28-T050-BUILD)
+
+- T050 (RUN-2026-12-28-T050-BUILD): The Reporting total card counts a single row as 1 purchase or refund — the plan says N purchases and refunds, singular for 1, without wording the singular
+
+## T050 QA (RUN-2026-12-28-T050-QA)
+
+- T050 (RUN-2026-12-28-T050-QA): With only hidden transactions, Reporting shows the same empty state as with none, without a link to the hidden rows — ADR-011 says a database with only hidden rows behaves as if empty and requires Show hidden on the Transactions list only; Dashboard and Insights read the same visible range

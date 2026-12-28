@@ -1,0 +1,81 @@
+"""The Reporting page: the spend of one timeframe and category (ADR-014)."""
+
+from dataclasses import dataclass
+from typing import Annotated
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Query, Request
+from fastapi.responses import HTMLResponse
+
+from spend_tracker.domain.months import month_of
+from spend_tracker.domain.periods import PeriodKind, PeriodParams
+from spend_tracker.services import imports, reporting
+from spend_tracker.web.dependencies import SessionDep
+from spend_tracker.web.templating import templates
+
+router = APIRouter()
+
+
+@dataclass(frozen=True, slots=True)
+class Links:
+    """The URLs of the page being shown, each keeping the chosen category."""
+
+    category_id: int | None
+
+    def to(self, timeframe: PeriodParams) -> str:
+        """Another timeframe, same category."""
+        params = list(timeframe)
+        if self.category_id is not None:
+            params.append(("category", str(self.category_id)))
+        return f"/reporting?{urlencode(params)}"
+
+
+def _number(text: str | None) -> int | None:
+    """``text`` as an integer, or None when it is missing or not a number."""
+    try:
+        return int(text) if text is not None else None
+    except ValueError:
+        return None
+
+
+@router.get("/reporting", response_class=HTMLResponse)
+def reporting_page(
+    request: Request,
+    session: SessionDep,
+    month: Annotated[str | None, Query()] = None,
+    week: Annotated[str | None, Query()] = None,
+    year: Annotated[str | None, Query()] = None,
+    date_from: Annotated[str | None, Query(alias="from")] = None,
+    date_to: Annotated[str | None, Query(alias="to")] = None,
+    shown_from: Annotated[str | None, Query()] = None,
+    shown_to: Annotated[str | None, Query()] = None,
+    category: Annotated[str | None, Query()] = None,
+) -> HTMLResponse:
+    report = reporting.spending_report(
+        session,
+        category_id=_number(category),
+        month=month,
+        week=week,
+        year=year,
+        date_from=date_from,
+        date_to=date_to,
+        shown_from=shown_from,
+        shown_to=shown_to,
+    )
+    settings = imports.display_settings(session)
+    timeframe = report.timeframe
+    selected_month = ""
+    if timeframe and timeframe.period and timeframe.kind is PeriodKind.MONTH:
+        selected_month = month_of(timeframe.period.start)
+    return templates.TemplateResponse(
+        request,
+        "reporting/index.html",
+        {
+            "active": "reporting",
+            "report": report,
+            "links": Links(report.category_id),
+            "selected_month": selected_month,
+            "currency": settings.currency,
+            "date_format": settings.date_format,
+        },
+    )

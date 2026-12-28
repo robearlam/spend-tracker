@@ -103,6 +103,21 @@ def previous_period(period: Period) -> Period:
     return period_containing(period.kind, period.start - dt.timedelta(days=1))
 
 
+def comparison_period(period: Period) -> Period | None:
+    """What ``period`` is compared with (ADR-014): the week, month or year before, or the same
+    number of days before a custom range. None for all time, or when it would be before year 1."""
+    if period.kind is PeriodKind.ALL:
+        return None
+    if period.kind is PeriodKind.CUSTOM:
+        length = period.end - period.start
+        if period.start - dt.date.min < length:
+            return None
+        return Period(period.kind, period.start - length, period.start)
+    if period.start == dt.date.min:
+        return None
+    return previous_period(period)
+
+
 def next_period(period: Period) -> Period:
     return period_containing(period.kind, period.end)
 

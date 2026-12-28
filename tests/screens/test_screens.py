@@ -1,6 +1,7 @@
 """Renders each designed screen for QA (ADR-005, D-041).
 
-One test per mockup in ``factory/design/screens/``, named exactly like its PNG. Each saves a
+One test per mockup in ``factory/design/screens/``, named exactly like its PNG, and one for each
+designed page without a mockup (Reporting, design standard section 8). Each saves a
 full-page screenshot to ``factory/screens/<name>.png`` (git-ignored) in the light colour scheme,
 1440 px wide, or 390 px wide for ``-phone`` names. A screen whose feature is not delivered yet is
 skipped as pending; the delivering task adds its route here and drops the pending mark.
@@ -46,6 +47,8 @@ DELIVERED = {
     "review-empty": "/review",  # nothing imported, so nothing to review
     "insights": "/insights",  # the history, plus an interest charge in the latest month
     "insights-phone": "/insights",  # the same, as a single column
+    "reporting": "/reporting",  # the latest month of the fictional history (no mockup)
+    "reporting-phone": "/reporting",  # the same, as a single column
 }
 
 # Screens that need a logged-in session first.
@@ -64,7 +67,13 @@ FLAGGED_PAYMENTS = [
 NEEDS_SEED = {"import-upload", "import-preview", "import-error", "import-done"}
 
 # Screens that need the history imported, then are simply opened by their path.
-NEEDS_HISTORY = {"settings", "transactions", "transactions-phone"}
+NEEDS_HISTORY = {
+    "settings",
+    "transactions",
+    "transactions-phone",
+    "reporting",
+    "reporting-phone",
+}
 
 # The budgets the dashboard, Insights and Categories & Rules mockups show.
 DESIGN_BUDGETS = {"Groceries": "900", "Eating Out & Takeaway": "400", "Shopping": "450"}

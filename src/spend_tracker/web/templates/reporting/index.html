@@ -1,0 +1,76 @@
+{% extends "frame.html" %}
+{% from "macros/field.html" import control_class %}
+{% from "macros/timeframe_picker.html" import timeframe_picker %}
+{% from "macros/empty_state.html" import empty_state %}
+{% block title %}Reporting{% endblock %}
+
+{#- `report` (a SpendReport), `links` (the page's URLs), `currency` and `date_format` come from
+    the route. -#}
+{% block content %}
+{% set timeframe = report.timeframe %}
+<div class="flex items-start justify-between gap-4 max-md:flex-col max-md:items-stretch">
+  <h1 class="text-2xl font-bold leading-tight">Reporting</h1>
+  {% if timeframe %}
+  <div class="flex min-w-0 flex-col items-end gap-3 max-md:items-stretch">
+    {{ timeframe_picker(timeframe, date_format, links.to, "/reporting", [("category", report.category_id)]) }}
+    <form method="get" action="/reporting" id="category-form" class="md:w-60">
+      {% for name, value in timeframe.params %}
+      <input type="hidden" name="{{ name }}" value="{{ value }}">
+      {% endfor %}
+      <div class="relative">
+        {% set current = report.categories | selectattr("id", "equalto", report.category_id) | list | first %}
+        {% if current %}
+        <span class="cat-dot cat-{{ current.colour_index }} pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2"></span>
+        {% endif %}
+        <select name="category" data-testid="category-filter" data-autosubmit aria-label="Category"
+                class="select {{ control_class }} {{ 'pl-9' if current else '' }}">
+          <option value="">All categories</option>
+          {% for option in report.categories %}
+          <option value="{{ option.id }}"{% if option.id == report.category_id %} selected{% endif %}>{{ option.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <noscript><button type="submit" class="btn mt-3 h-11 min-h-11 w-full border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10">Apply</button></noscript>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+{% if not report.has_any_transactions %}
+<section class="rounded-lg border border-ui-border bg-ui-surface shadow-sm">
+  {{ empty_state("reporting", "No transactions yet", "Import your credit card statement PDFs to see what you spend over any stretch of time.", "Import statements", "/import") }}
+</section>
+{% else %}
+
+<section class="rounded-lg border border-ui-border bg-ui-surface px-6 py-5 shadow-sm">
+  <h2 class="text-sm text-ui-muted">Total spend</h2>
+  <div class="my-1 break-words text-3xl font-bold leading-[1.15] tracking-[-0.5px] tabular-nums" data-testid="report-total">{{ report.total_minor | money(currency) }}</div>
+  <div class="text-sm text-ui-muted">{{ "{:,}".format(report.count) }} {{ "purchase or refund" if report.count == 1 else "purchases and refunds" }}</div>
+  {% set comparison = report.comparison %}
+  {% if comparison %}
+  {% set change = comparison.change_minor %}
+  {% set since = "from " ~ comparison.label(date_format) ~ " (" ~ (comparison.previous_minor | money(currency)) ~ ")" %}
+  {% if change == 0 %}
+  {% set sentence = "no change " ~ since %}
+  {% else %}
+  {% set share = " (" ~ (comparison.percent | abs | whole_percent) ~ ")" if comparison.percent is not none else "" %}
+  {% set sentence = ("up " if change > 0 else "down ") ~ (change | abs | money(currency)) ~ share ~ " " ~ since %}
+  {% endif %}
+  <p class="mt-3 flex items-baseline gap-2 text-sm font-semibold tabular-nums">
+    {% if change %}<span aria-hidden="true" class="{{ 'text-ui-warning' if change > 0 else 'text-ui-positive' }}">{{ '▲' if change > 0 else '▼' }}</span>{% endif %}
+    <span data-testid="report-change">{{ sentence }}</span>
+  </p>
+  {% elif report.no_earlier_data %}
+  <p class="mt-3 text-sm text-ui-muted" data-testid="report-no-comparison">No earlier data to compare</p>
+  {% endif %}
+</section>
+
+{% if report.count == 0 %}
+<section class="rounded-lg border border-ui-border bg-ui-surface px-6 py-12 text-center shadow-sm">
+  <p class="text-ui-muted" data-testid="report-empty">No spending in this timeframe</p>
+</section>
+{% else %}
+{#- The reports of a timeframe with spending go here (T051 to T053). -#}
+{% endif %}
+{% endif %}
+{% endblock %}

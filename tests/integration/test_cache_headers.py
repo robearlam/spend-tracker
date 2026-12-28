@@ -15,6 +15,7 @@ PAGES = [
     "/transactions/hidden",
     "/review",
     "/insights",
+    "/reporting",
     "/settings",
     "/settings/export.csv",
 ]

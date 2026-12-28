@@ -8,6 +8,7 @@ from spend_tracker.domain.periods import (
     Period,
     PeriodKind,
     clamp_period,
+    comparison_period,
     custom_period,
     next_period,
     parse_day,
@@ -192,6 +193,38 @@ def test_the_address_parameters(period: Period, expected: tuple[tuple[str, str],
 )
 def test_the_label(kind: PeriodKind, date_format: str, expected: str) -> None:
     assert period_label(period_containing(kind, date(2026, 10, 27)), date_format) == expected
+
+
+@pytest.mark.parametrize(
+    ("kind", "start", "end", "expected_start"),
+    [
+        (WEEK, date(2026, 11, 9), date(2026, 11, 16), date(2026, 11, 2)),
+        (MONTH, date(2027, 1, 1), date(2027, 2, 1), date(2026, 12, 1)),  # across a year end
+        (MONTH, date(2028, 3, 1), date(2028, 4, 1), date(2028, 2, 1)),  # a leap February before
+        (YEAR, date(2026, 1, 1), date(2027, 1, 1), date(2025, 1, 1)),
+        (PeriodKind.CUSTOM, date(2026, 11, 1), date(2026, 11, 2), date(2026, 10, 31)),
+        (PeriodKind.CUSTOM, date(2026, 11, 1), date(2026, 11, 11), date(2026, 10, 22)),
+    ],
+)
+def test_the_comparison_period_ends_where_the_period_starts(
+    kind: PeriodKind, start: date, end: date, expected_start: date
+) -> None:
+    found = comparison_period(Period(kind, start, end))
+
+    assert found == Period(kind, expected_start, start)
+
+
+@pytest.mark.parametrize(
+    "period",
+    [
+        Period(PeriodKind.ALL, date(2026, 1, 1), date(2027, 1, 1)),
+        Period(MONTH, date(1, 1, 1), date(1, 2, 1)),
+        Period(YEAR, date(1, 1, 1), date(2, 1, 1)),
+        Period(PeriodKind.CUSTOM, date(1, 1, 5), date(1, 1, 20)),
+    ],
+)
+def test_there_is_no_comparison_for_all_time_or_before_year_one(period: Period) -> None:
+    assert comparison_period(period) is None
 
 
 def test_a_custom_period_has_no_label() -> None:

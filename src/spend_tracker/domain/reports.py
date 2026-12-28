@@ -22,6 +22,14 @@ def percent_tenths(part: int, whole: int) -> int | None:
     return divide_rounded(part * 1000, whole)
 
 
+def whole_percent(part: int, whole: int) -> int | None:
+    """``part`` as a whole percentage of ``whole``, halves rounded away from zero. None when
+    ``whole`` is zero or negative."""
+    if whole <= 0:
+        return None
+    return divide_rounded(part * 100, whole)
+
+
 def average_window(selected: str, first_month: str) -> list[str]:
     """The months the 12-month average covers: up to 12 before ``selected``, none before the data
     starts at ``first_month``. Empty when ``selected`` is the first month."""

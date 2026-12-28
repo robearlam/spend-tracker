@@ -58,6 +58,20 @@ def top_merchants(
     return [(str(row[0]), int(row[1]), int(row[2])) for row in rows]
 
 
+def spend_and_count(
+    session: Session, first: dt.date, after: dt.date, category_id: int | None
+) -> tuple[int, int]:
+    """The spend of the range and how many purchases and refunds make it, for one category or
+    (``category_id`` None) all of them."""
+    conditions = [_in_range(first, after), Transaction.type.in_(_SPENDING), VISIBLE]
+    if category_id is not None:
+        conditions.append(Transaction.category_id == category_id)
+    row = session.execute(
+        select(func.coalesce(func.sum(_SPEND), 0), func.count(Transaction.id)).where(*conditions)
+    ).one()
+    return int(row[0]), int(row[1])
+
+
 def month_counts(session: Session, first: dt.date, after: dt.date) -> tuple[int, int]:
     """How many transactions the range holds, and how many of them are repayments."""
     repayments = func.coalesce(
