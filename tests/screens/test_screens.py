@@ -47,8 +47,8 @@ DELIVERED = {
     "review-empty": "/review",  # nothing imported, so nothing to review
     "insights": "/insights",  # the history, plus an interest charge in the latest month
     "insights-phone": "/insights",  # the same, as a single column
-    "reporting": "/reporting",  # the latest month of the fictional history (no mockup)
-    "reporting-phone": "/reporting",  # the same, as a single column
+    "reporting": "/reporting?open=1",  # the busy November, one merchant open (no mockup)
+    "reporting-phone": "/reporting?open=1",  # the same, as a single column
 }
 
 # Screens that need a logged-in session first.
@@ -71,8 +71,6 @@ NEEDS_HISTORY = {
     "settings",
     "transactions",
     "transactions-phone",
-    "reporting",
-    "reporting-phone",
 }
 
 # The budgets the dashboard, Insights and Categories & Rules mockups show.
@@ -86,10 +84,10 @@ BUDGETED_NOVEMBER = [
     (16, "PAPERBARK HOME STORE", "401.15", "PAPERBARK", "Shopping"),
 ]
 
-# Screens that need the history and a busier November, taught to the app (the dashboard).
-NEEDS_BUSY_MONTH = {"dashboard", "dashboard-phone"}
+# Screens that need the history and a busier November, taught to the app (dashboard, Reporting).
+NEEDS_BUSY_MONTH = {"dashboard", "dashboard-phone", "reporting", "reporting-phone"}
 
-# November's fictional purchases for the dashboard: (day, description, amount, keyword, category).
+# November's fictional purchases for those: (day, description, amount, keyword, category).
 BUSY_NOVEMBER = [
     (28, "FRESHWAY SUPERMARKET 3021", "76.40", "FRESHWAY", "Groceries"),
     (27, "LANTERN NOODLE HOUSE", "38.50", "LANTERN", "Eating Out & Takeaway"),

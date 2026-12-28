@@ -68,7 +68,6 @@ def test_f12_pressing_a_category_in_the_breakdown_chooses_it(
     assert chosen.total == "$360.00"
 
 
-@pytest.mark.skip(reason="pending: F12 what changed (T053)")
 def test_f12_what_changed_lists_the_merchants_that_rose(site: Site, builders: Builders) -> None:
     """PRD 006: EXAMPLE DINER up $120.00 ($100.00 to $220.00), EXAMPLE BISTRO up $80.00, `New`,
     EXAMPLE CAFE up $10.00. Nothing fell."""
@@ -86,7 +85,6 @@ def test_f12_what_changed_lists_the_merchants_that_rose(site: Site, builders: Bu
     assert report.fallen == []
 
 
-@pytest.mark.skip(reason="pending: F12 what changed (T053)")
 def test_f12_what_changed_is_hidden_with_nothing_to_compare(site: Site, builders: Builders) -> None:
     """PRD 006: What changed isn't shown when there is nothing to compare; a later month shows
     what fell."""
@@ -103,7 +101,6 @@ def test_f12_what_changed_is_hidden_with_nothing_to_compare(site: Site, builders
     assert fallen[1].name == DINER
 
 
-@pytest.mark.skip(reason="pending: F12 biggest purchases (T053)")
 def test_f12_biggest_purchases_start_with_the_largest(site: Site, builders: Builders) -> None:
     """PRD 006: November 2026 -> EXAMPLE DINER $220.00, then WOOLWORTHS $200.00."""
     _seed(site, builders)
@@ -116,7 +113,6 @@ def test_f12_biggest_purchases_start_with_the_largest(site: Site, builders: Buil
     assert second.amount == "$200.00"
 
 
-@pytest.mark.skip(reason="pending: F12 top merchants (T053)")
 def test_f12_a_top_merchant_opens_to_its_transactions(site: Site, builders: Builders) -> None:
     """PRD 006: Year 2026, Eating Out -> EXAMPLE DINER first, $520.00 from 4 transactions;
     opening it lists those 4."""
@@ -136,7 +132,6 @@ def test_f12_a_top_merchant_opens_to_its_transactions(site: Site, builders: Buil
 
 
 @pytest.mark.browser
-@pytest.mark.skip(reason="pending: F12 top merchants (T053)")
 def test_f12_pressing_a_top_merchant_lists_its_transactions(
     page: Page, live_site: Site, tmp_path: Path
 ) -> None:
@@ -155,7 +150,6 @@ def test_f12_pressing_a_top_merchant_lists_its_transactions(
     expect(row.get_by_test_id("report-transaction-row")).to_have_count(4)
 
 
-@pytest.mark.skip(reason="pending: F12 see all transactions (T053)")
 def test_f12_see_all_transactions_keeps_the_timeframe_and_category(
     site: Site, builders: Builders
 ) -> None:

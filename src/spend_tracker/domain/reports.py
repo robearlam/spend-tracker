@@ -1,4 +1,7 @@
-"""Pure arithmetic behind the dashboard: rounding, percentages, months and series to use."""
+"""Pure arithmetic behind the dashboard and Reporting: rounding, percentages, months, series to use
+and the merchants whose spend changed."""
+
+from dataclasses import dataclass
 
 from spend_tracker.domain.months import months_between, shift_month
 from spend_tracker.domain.thresholds import AVERAGE_MONTHS, CHART_TOP_CATEGORIES
@@ -43,6 +46,44 @@ def top_series[K: (int, str)](totals: dict[K, int], limit: int = CHART_TOP_CATEG
     positive = [(key, total) for key, total in totals.items() if total > 0]
     positive.sort(key=lambda pair: (-pair[1], pair[0]))
     return [key for key, _ in positive[:limit]]
+
+
+@dataclass(frozen=True, slots=True)
+class Mover:
+    """A merchant whose spend differs between two periods."""
+
+    name: str
+    before_minor: int
+    now_minor: int
+    change_minor: int  # now minus before, never 0
+    is_new: bool  # nothing was spent there before
+
+
+def movers(
+    now: dict[str, int], before: dict[str, int], limit: int
+) -> tuple[list[Mover], list[Mover]]:
+    """The ``limit`` merchants whose spend rose most and the ``limit`` whose spend fell most, over
+    the merchants of either period (equal changes by name)."""
+    changed = [
+        Mover(
+            name=name,
+            before_minor=before.get(name, 0),
+            now_minor=now.get(name, 0),
+            change_minor=now.get(name, 0) - before.get(name, 0),
+            is_new=before.get(name, 0) <= 0,
+        )
+        for name in now.keys() | before.keys()
+        if now.get(name, 0) != before.get(name, 0)
+    ]
+    risen = sorted(
+        (each for each in changed if each.change_minor > 0),
+        key=lambda each: (-each.change_minor, each.name),
+    )
+    fallen = sorted(
+        (each for each in changed if each.change_minor < 0),
+        key=lambda each: (each.change_minor, each.name),
+    )
+    return risen[:limit], fallen[:limit]
 
 
 def clamp_positive(value: int) -> int:

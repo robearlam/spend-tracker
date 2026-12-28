@@ -40,8 +40,20 @@ def spend_by_month_and_category(
     return [(str(row[0]), int(row[1]), int(row[2]), int(row[3])) for row in rows]
 
 
+def _spending(first: dt.date, after: dt.date, category_id: int | None) -> list[ColumnElement[bool]]:
+    """The visible purchases and refunds of the range, of one category or all of them."""
+    conditions = [_in_range(first, after), Transaction.type.in_(_SPENDING), VISIBLE]
+    if category_id is not None:
+        conditions.append(Transaction.category_id == category_id)
+    return conditions
+
+
 def top_merchants(
-    session: Session, first: dt.date, after: dt.date, limit: int
+    session: Session,
+    first: dt.date,
+    after: dt.date,
+    limit: int,
+    category_id: int | None = None,
 ) -> list[tuple[str, int, int]]:
     """``(merchant, spend, how many purchases and refunds)``, largest spend first, then by name.
 
@@ -50,7 +62,7 @@ def top_merchants(
     spend = func.sum(_SPEND)
     rows = session.execute(
         select(Transaction.merchant, spend, func.count(Transaction.id))
-        .where(_in_range(first, after), Transaction.type.in_(_SPENDING), VISIBLE)
+        .where(*_spending(first, after, category_id))
         .group_by(Transaction.merchant)
         .having(spend > 0)
         .order_by(spend.desc(), Transaction.merchant)
@@ -108,6 +120,66 @@ def spend_and_count_by_key(
     )
     as_key: type[int] | type[str] = int if category_id is None else str
     return [(as_key(str(row[0])), int(row[1]), int(row[2])) for row in rows]
+
+
+def spend_by_merchant(
+    session: Session, first: dt.date, after: dt.date, category_id: int | None
+) -> dict[str, int]:
+    """Each merchant's spend in the range."""
+    rows = session.execute(
+        select(Transaction.merchant, func.sum(_SPEND))
+        .where(*_spending(first, after, category_id))
+        .group_by(Transaction.merchant)
+    )
+    return {str(row[0]): int(row[1]) for row in rows}
+
+
+def biggest_purchases(
+    session: Session, first: dt.date, after: dt.date, category_id: int | None, limit: int
+) -> list[tuple[dt.date, str, int, int]]:
+    """``(date, description as printed, category id, amount)`` of the largest purchases, then the
+    newest. Refunds and repayments are not purchases."""
+    rows = session.execute(
+        select(
+            Transaction.date,
+            Transaction.original_description,
+            Transaction.category_id,
+            Transaction.amount_minor,
+        )
+        .where(
+            *_spending(first, after, category_id),
+            Transaction.type == TransactionType.PURCHASE,
+        )
+        .order_by(Transaction.amount_minor.desc(), Transaction.date.desc(), Transaction.id.desc())
+        .limit(limit)
+    )
+    return [(row[0], str(row[1]), int(row[2]), int(row[3])) for row in rows]
+
+
+def merchant_transactions(
+    session: Session,
+    first: dt.date,
+    after: dt.date,
+    category_id: int | None,
+    merchant: str,
+    limit: int,
+    offset: int,
+) -> list[tuple[dt.date, str, str, int]]:
+    """``(date, description as printed, type, amount)`` of a merchant's purchases and refunds,
+    newest first."""
+    rows = session.execute(
+        select(
+            Transaction.date,
+            Transaction.original_description,
+            Transaction.type,
+            Transaction.amount_minor,
+        )
+        .where(*_spending(first, after, category_id), Transaction.merchant == merchant)
+        .order_by(Transaction.date.desc(), Transaction.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return [(row[0], str(row[1]), str(row[2]), int(row[3])) for row in rows]
 
 
 def month_counts(session: Session, first: dt.date, after: dt.date) -> tuple[int, int]:

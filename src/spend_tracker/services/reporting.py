@@ -1,5 +1,6 @@
 """The Reporting page: the spend of one timeframe, for one category or all of them, its change from
-the timeframe before, its spread over time and its breakdown (ADR-014).
+the timeframe before, its spread over time, its breakdown, its top merchants, what changed and its
+biggest purchases (ADR-014).
 
 Spend is purchases minus refunds; repayments and hidden rows never count. Reads only, so nothing
 here commits.
@@ -29,12 +30,23 @@ from spend_tracker.domain.report_buckets import (
     short_bar_labels,
 )
 from spend_tracker.domain.reports import (
+    Mover,
     clamp_positive,
+    divide_rounded,
+    movers,
     percent_tenths,
     top_series,
     whole_percent,
 )
+from spend_tracker.domain.thresholds import (
+    BIGGEST_PURCHASES_SHOWN,
+    REPORT_MOVERS_SHOWN,
+    TOP_MERCHANTS,
+    TRANSACTIONS_PAGE_SIZE,
+)
+from spend_tracker.domain.transaction_type import TransactionType
 from spend_tracker.services.categories import CategoryChoice, category_choices
+from spend_tracker.services.paging import Pagination, build_pagination
 from spend_tracker.services.timeframes import TimeframeView, resolve_timeframe
 
 OTHER_CATEGORIES_LABEL = "All other categories"
@@ -105,6 +117,47 @@ class Breakdown:
 
 
 @dataclass(frozen=True, slots=True)
+class MerchantTotal:
+    name: str
+    spend_minor: int
+    count: int  # purchases plus refunds
+    bar_percent: int  # against the first merchant
+
+
+@dataclass(frozen=True, slots=True)
+class MerchantTransaction:
+    date: dt.date
+    description: str  # as printed
+    amount_minor: int  # signed: negative for a refund
+    is_refund: bool
+
+
+@dataclass(frozen=True, slots=True)
+class MerchantPanel:
+    """One page of the transactions of the top merchant at ``rank``."""
+
+    rank: int
+    category_id: int | None  # the category the report is narrowed to
+    rows: list[MerchantTransaction]
+    pagination: Pagination
+
+
+@dataclass(frozen=True, slots=True)
+class Purchase:
+    date: dt.date
+    description: str  # as printed
+    category_name: str
+    colour_index: int
+    amount_minor: int
+
+
+@dataclass(frozen=True, slots=True)
+class Movers:
+    risen: list[Mover]
+    fallen: list[Mover]
+
+
+@dataclass(frozen=True, slots=True)
 class SpendReport:
     has_any_transactions: bool
     timeframe: TimeframeView | None  # None only with no transactions
@@ -116,6 +169,10 @@ class SpendReport:
     no_earlier_data: bool  # True only for a bounded timeframe with no comparison
     over_time: OverTime | None  # None only with no transactions
     breakdown: Breakdown | None  # None only with no transactions
+    top_merchants: list[MerchantTotal]
+    opened: MerchantPanel | None  # the top merchant whose transactions were asked for
+    movers: Movers | None  # None with no comparison, or nothing spent in either timeframe
+    biggest: list[Purchase]
 
 
 def _series_values[K: (int, str)](
@@ -244,24 +301,36 @@ def _spend_by_key(
     return {key: spend for key, spend, _ in rows}
 
 
-def spending_report(
+@dataclass(frozen=True, slots=True)
+class _Scope:
+    """What a report covers: its category, its timeframe and the dates to query."""
+
+    categories: list[CategoryChoice]
+    category_id: int | None  # None is all categories, also for an unknown one
+    first: dt.date  # of the data
+    last: dt.date
+    timeframe: TimeframeView
+    start: dt.date  # the range listed is start <= date < after
+    after: dt.date
+
+
+def _scope(
     session: Session,
+    categories: list[CategoryChoice],
+    category_id: int | None,
     *,
-    category_id: int | None = None,
-    month: str | None = None,
-    week: str | None = None,
-    year: str | None = None,
-    date_from: str | None = None,
-    date_to: str | None = None,
-    shown_from: str | None = None,
-    shown_to: str | None = None,
-) -> SpendReport:
-    """The report for what the address asks. An unknown category means all categories."""
-    categories = category_choices(session)
-    chosen = category_id if any(c.id == category_id for c in categories) else None
+    month: str | None,
+    week: str | None,
+    year: str | None,
+    date_from: str | None,
+    date_to: str | None,
+    shown_from: str | None,
+    shown_to: str | None,
+) -> _Scope | None:
+    """The scope of what the address asks; None with no transactions."""
     span = tx_queries.month_range(session)
     if span is None:
-        return SpendReport(False, None, categories, chosen, 0, 0, None, False, None, None)
+        return None
     first, last = span
     timeframe = resolve_timeframe(
         session,
@@ -277,6 +346,153 @@ def spending_report(
     )
     period = timeframe.period
     start, after = (period.start, period.end) if period else (first, last + dt.timedelta(days=1))
+    chosen = category_id if any(c.id == category_id for c in categories) else None
+    return _Scope(categories, chosen, first, last, timeframe, start, after)
+
+
+def _top_merchants(session: Session, scope: _Scope) -> list[MerchantTotal]:
+    rows = queries.top_merchants(
+        session, scope.start, scope.after, TOP_MERCHANTS, scope.category_id
+    )
+    return [
+        MerchantTotal(name, spend, count, divide_rounded(spend * 100, rows[0][1]))
+        for name, spend, count in rows
+    ]
+
+
+def _panel(
+    session: Session, scope: _Scope, top: list[MerchantTotal], rank: int | None, page: int
+) -> MerchantPanel | None:
+    """The page of transactions of the merchant at ``rank`` in ``top``; None when there is no such
+    rank."""
+    if rank is None or not 1 <= rank <= len(top):
+        return None
+    merchant = top[rank - 1]
+    page_count = max(1, -(-merchant.count // TRANSACTIONS_PAGE_SIZE))
+    pagination = build_pagination(page, page_count, merchant.count, TRANSACTIONS_PAGE_SIZE)
+    rows = queries.merchant_transactions(
+        session,
+        scope.start,
+        scope.after,
+        scope.category_id,
+        merchant.name,
+        TRANSACTIONS_PAGE_SIZE,
+        (pagination.page - 1) * TRANSACTIONS_PAGE_SIZE,
+    )
+    transactions = [
+        MerchantTransaction(day, description, -amount if refund else amount, refund)
+        for day, description, kind, amount in rows
+        for refund in [kind == TransactionType.REFUND]
+    ]
+    return MerchantPanel(rank, scope.category_id, transactions, pagination)
+
+
+def _movers(session: Session, scope: _Scope, before: Period, count: int) -> Movers | None:
+    risen, fallen = movers(
+        queries.spend_by_merchant(session, scope.start, scope.after, scope.category_id),
+        queries.spend_by_merchant(session, before.start, before.end, scope.category_id),
+        REPORT_MOVERS_SHOWN,
+    )
+    if count == 0 and not risen and not fallen:
+        return None
+    return Movers(risen, fallen)
+
+
+def _biggest(session: Session, scope: _Scope) -> list[Purchase]:
+    by_id = {category.id: category for category in scope.categories}
+    rows = queries.biggest_purchases(
+        session, scope.start, scope.after, scope.category_id, BIGGEST_PURCHASES_SHOWN
+    )
+    return [
+        Purchase(day, description, by_id[key].name, by_id[key].colour_index, amount)
+        for day, description, key, amount in rows
+    ]
+
+
+def merchant_panel(
+    session: Session,
+    *,
+    rank: int,
+    page: int = 1,
+    category_id: int | None = None,
+    month: str | None = None,
+    week: str | None = None,
+    year: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    shown_from: str | None = None,
+    shown_to: str | None = None,
+) -> tuple[TimeframeView, MerchantPanel] | None:
+    """One top merchant's transactions alone, for the report that the other arguments name. None
+    when the list has no such rank."""
+    scope = _scope(
+        session,
+        category_choices(session),
+        category_id,
+        month=month,
+        week=week,
+        year=year,
+        date_from=date_from,
+        date_to=date_to,
+        shown_from=shown_from,
+        shown_to=shown_to,
+    )
+    if scope is None:
+        return None
+    panel = _panel(session, scope, _top_merchants(session, scope), rank, page)
+    return None if panel is None else (scope.timeframe, panel)
+
+
+def spending_report(
+    session: Session,
+    *,
+    category_id: int | None = None,
+    month: str | None = None,
+    week: str | None = None,
+    year: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    shown_from: str | None = None,
+    shown_to: str | None = None,
+    open_rank: int | None = None,
+    page: int = 1,
+) -> SpendReport:
+    """The report for what the address asks. An unknown category means all categories.
+    ``open_rank`` asks for a page of that top merchant's transactions too."""
+    categories = category_choices(session)
+    scope = _scope(
+        session,
+        categories,
+        category_id,
+        month=month,
+        week=week,
+        year=year,
+        date_from=date_from,
+        date_to=date_to,
+        shown_from=shown_from,
+        shown_to=shown_to,
+    )
+    if scope is None:
+        chosen = category_id if any(c.id == category_id for c in categories) else None
+        return SpendReport(
+            has_any_transactions=False,
+            timeframe=None,
+            categories=categories,
+            category_id=chosen,
+            total_minor=0,
+            count=0,
+            comparison=None,
+            no_earlier_data=False,
+            over_time=None,
+            breakdown=None,
+            top_merchants=[],
+            opened=None,
+            movers=None,
+            biggest=[],
+        )
+    first, last, timeframe = scope.first, scope.last, scope.timeframe
+    start, after, chosen = scope.start, scope.after, scope.category_id
+    period = timeframe.period
     total, count = queries.spend_and_count(session, start, after, chosen)
 
     comparison: Comparison | None = None
@@ -300,6 +516,7 @@ def spending_report(
         if chosen is None
         else top_series({str(key): spend for key, spend in spends.items()})
     )
+    top = _top_merchants(session, scope)
 
     return SpendReport(
         has_any_transactions=True,
@@ -314,4 +531,8 @@ def spending_report(
             session, timeframe.kind, start, after, first, last, categories, chosen, ranked
         ),
         breakdown=_breakdown(spends, previous_spends, ranked, categories, chosen),
+        top_merchants=top,
+        opened=_panel(session, scope, top, open_rank, page),
+        movers=_movers(session, scope, comparison.period, count) if comparison else None,
+        biggest=_biggest(session, scope),
     )

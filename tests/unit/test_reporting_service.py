@@ -2,6 +2,7 @@
 
 from datetime import UTC, date, datetime
 
+import pytest
 from sqlalchemy import select
 
 from spend_tracker.db.models import Category, ImportBatch, Transaction
@@ -413,3 +414,165 @@ def test_a_category_of_only_refunds_has_only_the_other_row(db_session: Session) 
     assert _rows(breakdown) == [("All other merchants", -500, None, None)]
     assert breakdown.positive_count == 0
     assert breakdown.slices == []
+
+
+# -- top merchants, what changed and biggest purchases (T053) -------------------------------------
+
+
+def test_with_no_transactions_there_are_no_reports(db_session: Session) -> None:
+    report = reporting.spending_report(db_session, open_rank=1)
+
+    assert (report.top_merchants, report.opened, report.movers, report.biggest) == (
+        [],
+        None,
+        None,
+        [],
+    )
+
+
+def test_top_merchants_are_ten_by_spend_then_name_leaving_out_nothing_spent(
+    db_session: Session,
+) -> None:
+    day = date(2026, 11, 5)
+    _seed_merchants(
+        db_session,
+        [
+            (day, 2000, "purchase", "BRAVO"),
+            (day, 2000, "purchase", "ALPHA"),
+            (day, 900, "purchase", "NET ZERO"),
+            (day, 900, "refund", "NET ZERO"),
+            (day, 100, "refund", "NEGATIVE"),
+            (day, 90000, "repayment", "REPAID"),
+            *[(day, 1000, "purchase", f"SHOP {number:02d}") for number in range(10)],
+            (day, 500, "refund", "ALPHA"),
+        ],
+    )
+
+    top = reporting.spending_report(db_session, month="2026-11").top_merchants
+
+    assert [m.name for m in top] == ["BRAVO", "ALPHA", *[f"SHOP {n:02d}" for n in range(8)]]
+    assert [(m.spend_minor, m.count, m.bar_percent) for m in top[:3]] == [
+        (2000, 1, 100),
+        (1500, 2, 75),
+        (1000, 1, 50),
+    ]
+
+
+def test_a_chosen_category_narrows_the_reports(db_session: Session) -> None:
+    ids = _seed(db_session, ROWS)
+
+    report = reporting.spending_report(db_session, month="2026-11", category_id=ids["Shopping"])
+
+    assert [(m.name, m.spend_minor, m.count) for m in report.top_merchants] == [
+        ("Example Shop", 5000, 1)
+    ]
+    assert [(p.amount_minor, p.category_name) for p in report.biggest] == [(5000, "Shopping")]
+
+
+def test_the_opened_merchant_lists_purchases_and_refunds_newest_first(db_session: Session) -> None:
+    ids = _seed(db_session, ROWS)
+
+    report = reporting.spending_report(db_session, month="2026-11", open_rank=1)
+
+    assert report.opened is not None
+    assert report.opened.rank == 1
+    assert [(r.date.day, r.amount_minor, r.is_refund) for r in report.opened.rows] == [
+        (8, 5000, False),
+        (6, -3000, True),
+        (5, 20000, False),
+    ]
+    found = reporting.merchant_panel(
+        db_session, rank=1, month="2026-11", category_id=ids["Groceries"]
+    )
+    assert found is not None
+    timeframe, panel = found
+    assert timeframe.params == (("month", "2026-11"),)
+    assert [r.amount_minor for r in panel.rows] == [-3000, 20000]
+
+
+def test_the_opened_merchant_is_paged_and_the_page_clamped(db_session: Session) -> None:
+    day = date(2026, 11, 5)
+    _seed_merchants(db_session, [(day, 100 + n, "purchase", "ALPHA") for n in range(51)])
+
+    pages = [
+        reporting.spending_report(db_session, month="2026-11", open_rank=1, page=page).opened
+        for page in (1, 2, 10**30, -4)
+    ]
+
+    assert [(p.pagination.page, len(p.rows)) for p in pages if p] == [
+        (1, 50),
+        (2, 1),
+        (2, 1),
+        (1, 50),
+    ]
+    assert pages[1] is not None
+    assert pages[1].rows[0].amount_minor == 100  # the same day: the oldest id last
+
+
+@pytest.mark.parametrize("rank", [None, 0, -1, 2, 10**30])
+def test_an_unknown_rank_opens_nothing(db_session: Session, rank: int | None) -> None:
+    _seed_merchants(db_session, [(date(2026, 11, 5), 100, "purchase", "ALPHA")])
+
+    assert reporting.spending_report(db_session, month="2026-11", open_rank=rank).opened is None
+    if rank is not None:
+        assert reporting.merchant_panel(db_session, rank=rank, month="2026-11") is None
+
+
+def test_what_changed_compares_the_merchants_of_both_timeframes(db_session: Session) -> None:
+    _seed_merchants(
+        db_session,
+        [
+            (date(2026, 10, 5), 4000, "purchase", "GONE"),
+            (date(2026, 11, 5), 700, "purchase", "ARRIVED"),
+        ],
+    )
+
+    changed = reporting.spending_report(db_session, month="2026-11").movers
+
+    assert changed is not None
+    assert [(m.name, m.change_minor, m.is_new) for m in changed.risen] == [("ARRIVED", 700, True)]
+    assert [(m.name, m.change_minor, m.is_new) for m in changed.fallen] == [("GONE", -4000, False)]
+
+
+def test_an_empty_timeframe_after_a_spending_one_lists_what_fell(db_session: Session) -> None:
+    _seed(db_session, [*ROWS, (date(2027, 2, 1), 100, "purchase", "Groceries")])
+
+    after_spending = reporting.spending_report(db_session, month="2026-12")
+    after_nothing = reporting.spending_report(db_session, month="2027-01")
+
+    assert after_spending.movers is not None
+    assert after_spending.movers.risen == []
+    assert [m.change_minor for m in after_spending.movers.fallen] == [-22000]
+    assert after_nothing.comparison is not None
+    assert after_nothing.movers is None
+
+
+def test_all_time_has_no_what_changed(db_session: Session) -> None:
+    _seed(db_session, ROWS)
+
+    assert reporting.spending_report(db_session, month="all").movers is None
+
+
+def test_biggest_purchases_are_ten_by_amount_then_date_then_id(db_session: Session) -> None:
+    _seed_merchants(
+        db_session,
+        [
+            (date(2026, 11, 2), 500, "purchase", "EARLIER"),
+            (date(2026, 11, 3), 500, "purchase", "LATER FIRST"),
+            (date(2026, 11, 3), 500, "purchase", "LATER SECOND"),
+            (date(2026, 11, 4), 90000, "refund", "REFUNDED"),
+            (date(2026, 11, 4), 90000, "repayment", "REPAID"),
+            *[(date(2026, 11, 1), 100 + n, "purchase", "SMALL") for n in range(9)],
+        ],
+    )
+    for number, transaction in enumerate(
+        db_session.scalars(select(Transaction).order_by(Transaction.id))
+    ):
+        transaction.original_description = f"ROW {number}"
+    db_session.commit()
+
+    biggest = reporting.spending_report(db_session, month="2026-11").biggest
+
+    assert [p.description for p in biggest[:4]] == ["ROW 2", "ROW 1", "ROW 0", "ROW 13"]
+    assert len(biggest) == 10
+    assert biggest[-1].amount_minor == 102
