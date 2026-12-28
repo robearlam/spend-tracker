@@ -1,13 +1,19 @@
 """The JSON the Dashboard's and Reporting's charts are drawn from."""
 
 from spend_tracker.domain.report_buckets import BarUnit
-from spend_tracker.services.reporting import OverTime, ReportBar, ReportSeries
+from spend_tracker.services.reporting import (
+    Breakdown,
+    BreakdownRow,
+    OverTime,
+    ReportBar,
+    ReportSeries,
+)
 from spend_tracker.services.reports import (
     CategorySpend,
     DashboardTransactions,
     MonthlyDashboard,
 )
-from spend_tracker.web.charts import bars_data, doughnut_data
+from spend_tracker.web.charts import bars_data, breakdown_data, doughnut_data
 
 
 def _report() -> MonthlyDashboard:
@@ -43,6 +49,32 @@ def test_the_doughnut_takes_the_positive_categories_in_the_accounts_currency() -
         "labels": ["Groceries", "Subscriptions"],
         "formatted": ["£54.20", "£15.80"],
     }
+
+
+def test_the_breakdown_doughnut_draws_only_the_positive_rows() -> None:
+    breakdown = Breakdown(
+        [
+            BreakdownRow("Groceries", 1, 1, 5420, 1000, None),
+            BreakdownRow("Shopping", 7, 7, 0, None, None),
+            BreakdownRow("All other merchants", 13, None, -1500, None, None),
+        ],
+        positive_count=1,
+    )
+
+    assert breakdown_data(breakdown, "GBP") == {
+        "kind": "doughnut",
+        "values": [5420],
+        "colours": [1],
+        "labels": ["Groceries"],
+        "formatted": ["£54.20"],
+    }
+
+
+def test_the_breakdown_has_no_doughnut_without_a_positive_row() -> None:
+    breakdown = Breakdown([BreakdownRow("Shopping", 7, 7, -100, None, None)], positive_count=0)
+
+    assert breakdown_data(breakdown, "AUD") is None
+    assert breakdown_data(Breakdown([], 0), "AUD") is None
 
 
 def test_the_bars_carry_their_labels_and_links_and_format_each_value() -> None:

@@ -3,6 +3,7 @@
 import re
 from datetime import date
 from pathlib import Path
+from typing import Literal
 
 import pytest
 from fastapi import FastAPI
@@ -23,15 +24,20 @@ ROWS: list[RowSpec] = [
 ]
 
 
+LONG_MERCHANT = "EXAMPLESUPERCALIFRAGILISTICWHOLESALEGROCERYEMPORIUMANDPROVIDORE"
+
+
 def _no_app_factory(**_: object) -> TestClient:
     raise RuntimeError("Seeding never restarts the app")
 
 
-def _open(page: Page, live_app: FastAPI, tmp_path: Path, path: str) -> list[str]:
+def _open(
+    page: Page, live_app: FastAPI, tmp_path: Path, path: str, rows: list[RowSpec] = ROWS
+) -> list[str]:
     """Seed, log in and open ``path``; returns the console errors as they arrive."""
     site = Site(TestClient(live_app), _no_app_factory, FakeClock(), tmp_path / "data")
     site.start()
-    insert_rows(site, ROWS)
+    insert_rows(site, rows)
     problems: list[str] = []
     page.on(
         "console",
@@ -44,7 +50,9 @@ def _open(page: Page, live_app: FastAPI, tmp_path: Path, path: str) -> list[str]
 
 
 def _canvas(page: Page) -> Locator:
-    canvas = page.locator("[data-chart-ready] canvas")
+    """The "Spend over time" chart."""
+    section = page.get_by_role("region", name="Spend over time")
+    canvas = section.locator("[data-chart-ready] canvas")
     expect(canvas).to_be_visible()
     return canvas
 
@@ -109,4 +117,52 @@ def test_on_a_phone_the_chart_draws_without_errors(
 
     _canvas(page)
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    assert problems == []
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+@pytest.mark.parametrize("width", [390, 1440])
+def test_the_breakdown_fits_and_both_charts_draw(
+    page: Page,
+    live_app: FastAPI,
+    tmp_path: Path,
+    width: int,
+    scheme: Literal["light", "dark"],
+) -> None:
+    page.set_viewport_size({"width": width, "height": 900})
+    page.emulate_media(color_scheme=scheme)
+    rows: list[RowSpec] = [
+        *ROWS,
+        (date(2026, 11, 21), LONG_MERCHANT, 123456700, "purchase", "Groceries"),
+    ]
+    problems = _open(page, live_app, tmp_path, "/reporting?month=2026-11", rows)
+    page.get_by_role("link", name="Groceries").click()
+    expect(page).to_have_url(re.compile(r"category=\d+"))
+
+    breakdown = page.get_by_role("region", name="Breakdown")
+    expect(breakdown.locator("[data-chart-ready] canvas")).to_be_visible()
+    _canvas(page)
+    expect(breakdown.get_by_test_id("breakdown-row")).to_have_count(2)
+    name = breakdown.get_by_test_id("breakdown-name").first
+    expect(name).to_have_text(LONG_MERCHANT)
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+
+    chart = breakdown.locator("[data-chart]").bounding_box()
+    table = breakdown.get_by_role("table").bounding_box()
+    spend = breakdown.get_by_test_id("breakdown-spend").first.bounding_box()
+    share = breakdown.get_by_test_id("breakdown-share").first.bounding_box()
+    change = breakdown.get_by_test_id("breakdown-change").first.bounding_box()
+    assert chart is not None
+    assert table is not None
+    assert spend is not None
+    assert share is not None
+    assert change is not None
+    if width == 390:
+        assert table["y"] >= chart["y"] + chart["height"]  # stacked
+        assert share["y"] >= spend["y"] + spend["height"] - 1  # the second line
+        assert abs(share["y"] - change["y"]) < 2
+    else:
+        assert table["x"] >= chart["x"] + chart["width"]  # beside
+        assert abs(share["y"] - spend["y"]) < 2
+    assert spend["x"] + spend["width"] <= width
     assert problems == []

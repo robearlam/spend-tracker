@@ -262,3 +262,154 @@ def test_a_timeframe_with_only_refunds_has_every_bar_and_no_series(db_session: S
 
     assert len(over_time.bars) == 30
     assert over_time.series == []
+
+
+# -- breakdown (T052) ----------------------------------------------------------------------------
+
+
+def _breakdown(report: reporting.SpendReport) -> reporting.Breakdown:
+    assert report.breakdown is not None
+    return report.breakdown
+
+
+def _rows(breakdown: reporting.Breakdown) -> list[tuple[str, int, int | None, int | None]]:
+    return [(r.name, r.spend_minor, r.share_tenths, r.change_minor) for r in breakdown.rows]
+
+
+def test_with_no_transactions_there_is_no_breakdown(db_session: Session) -> None:
+    assert reporting.spending_report(db_session).breakdown is None
+
+
+def test_categories_are_listed_by_spend_with_share_and_change(db_session: Session) -> None:
+    ids = _seed(
+        db_session,
+        [
+            (date(2026, 10, 1), 3000, "purchase", "Groceries"),
+            (date(2026, 10, 2), 9000, "purchase", "Shopping"),
+            (date(2026, 10, 3), 2000, "purchase", "Subscriptions"),
+            (date(2026, 10, 4), 4000, "purchase", "Transport & Fuel"),  # not listed in November
+            (date(2026, 11, 1), 5000, "purchase", "Shopping"),
+            (date(2026, 11, 2), 5000, "purchase", "Groceries"),  # ties with Shopping
+            (date(2026, 11, 3), 2000, "purchase", "Subscriptions"),
+            (date(2026, 11, 4), 1000, "purchase", "Bills & Utilities"),  # new this month
+            (date(2026, 11, 5), 700, "refund", "Other"),  # negative
+            (date(2026, 11, 6), 400, "purchase", "Home & Maintenance"),
+            (date(2026, 11, 7), 400, "refund", "Home & Maintenance"),  # net zero
+            (date(2026, 11, 8), 90000, "repayment", "Health & Personal Care"),
+        ],
+    )
+
+    breakdown = _breakdown(reporting.spending_report(db_session, month="2026-11"))
+
+    assert _rows(breakdown) == [
+        ("Groceries", 5000, 385, 2000),
+        ("Shopping", 5000, 385, -4000),
+        ("Subscriptions", 2000, 154, 0),
+        ("Bills & Utilities", 1000, 77, 1000),
+        ("Home & Maintenance", 0, None, 0),
+        ("Other", -700, None, -700),
+    ]
+    assert [r.category_id for r in breakdown.rows] == [ids[r.name] for r in breakdown.rows]
+    assert breakdown.positive_count == 4
+    assert [r.name for r in breakdown.slices] == [r.name for r in breakdown.rows[:4]]
+
+
+def test_without_a_comparison_no_row_has_a_change(db_session: Session) -> None:
+    _seed(db_session, ROWS)
+
+    breakdown = _breakdown(reporting.spending_report(db_session, month="all"))
+
+    assert [r.change_minor for r in breakdown.rows] == [None, None]
+
+
+# (date, amount_minor, type, merchant), all in Groceries
+MerchantSeed = tuple[date, int, str, str]
+
+
+def _seed_merchants(session: Session, rows: list[MerchantSeed]) -> int:
+    """``rows`` as Groceries transactions of their merchants; returns the category's id."""
+    ids = _seed(session, [(day, amount, kind, "Groceries") for day, amount, kind, _ in rows])
+    seeded = session.scalars(select(Transaction).order_by(Transaction.id)).all()
+    for transaction, row in zip(seeded, rows, strict=True):
+        transaction.merchant = row[3]
+    session.commit()
+    return ids["Groceries"]
+
+
+def test_the_top_five_merchants_are_named_and_the_rest_summed(db_session: Session) -> None:
+    october, november = date(2026, 10, 5), date(2026, 11, 5)
+    groceries = _seed_merchants(
+        db_session,
+        [
+            (october, 1000, "purchase", "ALPHA"),
+            (october, 250, "purchase", "FOXTROT"),
+            (october, 4000, "purchase", "GONE"),  # only in the previous month
+            (november, 7000, "purchase", "ALPHA"),
+            (november, 6000, "purchase", "BRAVO"),
+            (november, 5000, "purchase", "CHARLIE"),
+            (november, 4000, "purchase", "ECHO"),  # ties with DELTA: by name
+            (november, 4000, "purchase", "DELTA"),
+            (november, 300, "purchase", "FOXTROT"),
+            (november, 200, "purchase", "GOLF"),
+        ],
+    )
+
+    report = reporting.spending_report(db_session, month="2026-11", category_id=groceries)
+
+    breakdown = _breakdown(report)
+    assert [(r.name, r.colour_index, r.spend_minor, r.change_minor) for r in breakdown.rows] == [
+        ("ALPHA", 1, 7000, 6000),
+        ("BRAVO", 2, 6000, 6000),
+        ("CHARLIE", 3, 5000, 5000),
+        ("DELTA", 4, 4000, 4000),
+        ("ECHO", 5, 4000, 4000),
+        # 500 now against FOXTROT's 250 and GONE's 4000 before.
+        ("All other merchants", 13, 500, -3750),
+    ]
+    assert [(s.label, s.colour_index) for s in _over_time(report).series] == [
+        (r.name, r.colour_index) for r in breakdown.rows
+    ]
+    assert all(r.category_id is None for r in breakdown.rows)
+    assert breakdown.positive_count == 7
+    assert report.comparison is not None
+    assert sum(r.spend_minor for r in breakdown.rows) == report.total_minor
+    assert sum(r.change_minor or 0 for r in breakdown.rows) == report.comparison.change_minor
+
+
+def test_the_other_merchants_stay_last_whatever_their_amount(db_session: Session) -> None:
+    day = date(2026, 11, 5)
+    groceries = _seed_merchants(
+        db_session, [(day, 100, "purchase", f"SHOP {number}") for number in range(12)]
+    )
+
+    breakdown = _breakdown(
+        reporting.spending_report(db_session, month="2026-11", category_id=groceries)
+    )
+
+    assert len(breakdown.rows) == 6
+    assert (breakdown.rows[-1].name, breakdown.rows[-1].spend_minor) == ("All other merchants", 700)
+
+
+def test_five_or_fewer_merchants_have_no_other_row(db_session: Session) -> None:
+    day = date(2026, 11, 5)
+    groceries = _seed_merchants(
+        db_session, [(day, 100, "purchase", f"SHOP {number}") for number in range(5)]
+    )
+
+    breakdown = _breakdown(
+        reporting.spending_report(db_session, month="2026-11", category_id=groceries)
+    )
+
+    assert [r.name for r in breakdown.rows] == [f"SHOP {number}" for number in range(5)]
+
+
+def test_a_category_of_only_refunds_has_only_the_other_row(db_session: Session) -> None:
+    groceries = _seed_merchants(db_session, [(date(2026, 11, 5), 500, "refund", "ALPHA")])
+
+    breakdown = _breakdown(
+        reporting.spending_report(db_session, month="2026-11", category_id=groceries)
+    )
+
+    assert _rows(breakdown) == [("All other merchants", -500, None, None)]
+    assert breakdown.positive_count == 0
+    assert breakdown.slices == []

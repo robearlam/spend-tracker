@@ -94,6 +94,22 @@ def spend_by_bucket_and_key(
     return [(str(row[0]), as_key(str(row[1])), int(row[2])) for row in rows]
 
 
+def spend_and_count_by_key(
+    session: Session, first: dt.date, after: dt.date, category_id: int | None
+) -> list[tuple[int | str, int, int]]:
+    """``(key, spend, how many purchases and refunds)`` for the range. The key is the category id,
+    or with a ``category_id`` the merchants of that category."""
+    key = Transaction.category_id if category_id is None else Transaction.merchant
+    conditions = [_in_range(first, after), Transaction.type.in_(_SPENDING), VISIBLE]
+    if category_id is not None:
+        conditions.append(Transaction.category_id == category_id)
+    rows = session.execute(
+        select(key, func.sum(_SPEND), func.count(Transaction.id)).where(*conditions).group_by(key)
+    )
+    as_key: type[int] | type[str] = int if category_id is None else str
+    return [(as_key(str(row[0])), int(row[1]), int(row[2])) for row in rows]
+
+
 def month_counts(session: Session, first: dt.date, after: dt.date) -> tuple[int, int]:
     """How many transactions the range holds, and how many of them are repayments."""
     repayments = func.coalesce(

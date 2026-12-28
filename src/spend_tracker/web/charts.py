@@ -6,7 +6,7 @@ the rest of the page, so the browser never formats money itself.
 """
 
 from spend_tracker.domain.currencies import get_currency
-from spend_tracker.services.reporting import OverTime
+from spend_tracker.services.reporting import Breakdown, OverTime
 from spend_tracker.services.reports import MonthlyDashboard
 from spend_tracker.web import formatting
 
@@ -14,6 +14,21 @@ from spend_tracker.web import formatting
 def doughnut_data(report: MonthlyDashboard, currency: str) -> dict[str, object]:
     """The doughnut: one slice per category with a positive spend."""
     slices = report.chart_categories
+    return {
+        "kind": "doughnut",
+        "values": [each.spend_minor for each in slices],
+        "colours": [each.colour_index for each in slices],
+        "labels": [each.name for each in slices],
+        "formatted": [formatting.money(each.spend_minor, currency) for each in slices],
+    }
+
+
+def breakdown_data(breakdown: Breakdown, currency: str) -> dict[str, object] | None:
+    """Reporting's doughnut: one slice per breakdown row with a positive spend, or None when there
+    is none to draw."""
+    slices = breakdown.slices
+    if not slices:
+        return None
     return {
         "kind": "doughnut",
         "values": [each.spend_minor for each in slices],
