@@ -117,12 +117,12 @@ def test_movers_split_rises_from_falls_over_both_periods() -> None:
         limit=5,
     )
 
-    assert [(m.name, m.before_minor, m.now_minor, m.change_minor, m.is_new) for m in risen] == [
-        ("ALPHA", 200, 500, 300, False),
-        ("BRAVO", 0, 300, 300, True),  # an equal change: by name
-        ("BACK", -50, 200, 250, True),  # refunds only before is new too
+    assert [(m.name, m.before_minor, m.now_minor, m.change_minor) for m in risen] == [
+        ("ALPHA", 200, 500, 300),
+        ("BRAVO", 0, 300, 300),  # an equal change: by name
+        ("BACK", -50, 200, 250),
     ]
-    assert [(m.name, m.change_minor, m.is_new) for m in fallen] == [("GONE", -400, False)]
+    assert [(m.name, m.change_minor) for m in fallen] == [("GONE", -400)]
 
 
 def test_movers_keeps_the_largest_changes_each_way() -> None:

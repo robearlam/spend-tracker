@@ -1,6 +1,6 @@
 """The Reporting page: the spend of one timeframe, for one category or all of them, its change from
-the timeframe before, its spread over time, its breakdown, its top merchants, what changed and its
-biggest purchases (ADR-014).
+the timeframe before, its spread over time, its breakdown, its top merchants, the changes in
+regular spending and its biggest purchases (ADR-014, ADR-016).
 
 Spend is purchases minus refunds; repayments and hidden rows never count. Reads only, so nothing
 here commits.
@@ -21,6 +21,7 @@ from spend_tracker.domain.periods import (
     PeriodParams,
     comparison_period,
     period_label,
+    regular_merchant_window,
 )
 from spend_tracker.domain.report_buckets import (
     BarUnit,
@@ -40,6 +41,7 @@ from spend_tracker.domain.reports import (
 )
 from spend_tracker.domain.thresholds import (
     BIGGEST_PURCHASES_SHOWN,
+    REGULAR_MERCHANT_MONTHS,
     REPORT_MOVERS_SHOWN,
     TOP_MERCHANTS,
     TRANSACTIONS_PAGE_SIZE,
@@ -388,13 +390,19 @@ def _panel(
 
 
 def _movers(session: Session, scope: _Scope, before: Period, count: int) -> Movers | None:
+    """The regular merchants whose spend changed; None when there is nothing to compare, judged
+    on all merchants."""
+    now = queries.spend_by_merchant(session, scope.start, scope.after, scope.category_id)
+    earlier = queries.spend_by_merchant(session, before.start, before.end, scope.category_id)
+    if count == 0 and not any(earlier.values()):
+        return None
+    first, last = regular_merchant_window(scope.after - dt.timedelta(days=1))
+    regular = queries.regular_merchants(session, first, last, REGULAR_MERCHANT_MONTHS)
     risen, fallen = movers(
-        queries.spend_by_merchant(session, scope.start, scope.after, scope.category_id),
-        queries.spend_by_merchant(session, before.start, before.end, scope.category_id),
+        {name: spend for name, spend in now.items() if name in regular},
+        {name: spend for name, spend in earlier.items() if name in regular},
         REPORT_MOVERS_SHOWN,
     )
-    if count == 0 and not risen and not fallen:
-        return None
     return Movers(risen, fallen)
 
 

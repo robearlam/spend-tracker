@@ -18,6 +18,8 @@ from spend_tracker.app import create_app
 from spend_tracker.config import Settings
 from spend_tracker.db.models import Category, Flag, ImportBatch, Transaction
 from spend_tracker.db.repositories import insights as insight_queries
+from spend_tracker.db.repositories import reports as report_queries
+from spend_tracker.domain.thresholds import REGULAR_MERCHANT_MONTHS
 from spend_tracker.services import (
     budgets,
     bulk,
@@ -82,6 +84,9 @@ SEEDS: list[list[Seed]] = [
         (("2026-11-23", "EXAMPLE CURIOS", "33.00"), True),
         # A row in the budgeted category.
         (("2026-11-24", "WOOLWORTHS 1234 SYDNEY", "600.00"), True),
+        # Two visible months: a regular merchant only if the hidden row counts.
+        *_monthly(range(8, 10), 16, "EXAMPLE NEWSAGENT", "9.00"),
+        (("2026-10-16", "EXAMPLE NEWSAGENT", "9.00"), True),
         (("2026-11-25", "EXAMPLE BOOKSHOP", "20.00"), False),  # stays last: ids must not be reused
     ],
 ]
@@ -214,6 +219,11 @@ def _snapshot(session: Session) -> dict[str, Any]:
             session.scalars(select(Category.id)).all(),
         )
     )
+    found["regular merchants"] = sorted(
+        report_queries.regular_merchants(
+            session, date(2025, 1, 1), date(2026, 12, 31), REGULAR_MERCHANT_MONTHS
+        )
+    )
     found["newest editable"] = transactions.newest_editable_id(session)
     chosen: str | None
     for chosen in [*MONTHS, None]:
@@ -287,6 +297,7 @@ def test_hidden_rows_read_like_deleted_rows(
         assert november.biggest
         assert november.opened.rows
         assert november.movers.risen or november.movers.fallen
+        assert snapshot["regular merchants"]
         _assert_same(snapshot, _snapshot(second))
 
     builders.import_rows(FURTHER)

@@ -56,7 +56,6 @@ class Mover:
     before_minor: int
     now_minor: int
     change_minor: int  # now minus before, never 0
-    is_new: bool  # nothing was spent there before
 
 
 def movers(
@@ -70,7 +69,6 @@ def movers(
             before_minor=before.get(name, 0),
             now_minor=now.get(name, 0),
             change_minor=now.get(name, 0) - before.get(name, 0),
-            is_new=before.get(name, 0) <= 0,
         )
         for name in now.keys() | before.keys()
         if now.get(name, 0) != before.get(name, 0)

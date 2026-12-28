@@ -1,10 +1,13 @@
-{#- The merchants whose spend rose or fell since the timeframe before. Uses `report`, `currency`
-    and `date_format` from reporting/index.html. -#}
+{#- Changes in regular spending: the regular merchants whose spend rose or fell since the timeframe
+    before. Uses `report`, `currency` and `date_format` from reporting/index.html. -#}
 <section class="rounded-lg border border-ui-border bg-ui-surface p-4 shadow-sm md:px-6 md:py-5" aria-labelledby="what-changed-heading">
   <div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-3">
-    <h2 id="what-changed-heading" class="text-md font-bold">What changed</h2>
+    <h2 id="what-changed-heading" class="text-md font-bold">Changes in regular spending</h2>
     <span class="text-sm text-ui-muted">from {{ report.comparison.label(date_format) }}</span>
   </div>
+  {% if not report.movers.risen and not report.movers.fallen %}
+  <p class="py-2 text-sm text-ui-muted" data-testid="mover-none">No changes in your regular spending</p>
+  {% else %}
   <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
     {% for heading, testid, rows, nothing, rose in [
          ("Spending up", "mover-up-row", report.movers.risen, "Nothing rose", true),
@@ -19,7 +22,6 @@
         <li data-testid="{{ testid }}" class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 border-b border-ui-border py-2 text-sm last:border-b-0">
           <span class="flex min-w-0 flex-wrap items-center gap-x-2">
             <span class="min-w-0 font-medium wrap-anywhere" data-testid="mover-name">{{ mover.name }}</span>
-            {% if mover.is_new %}<span class="rounded-full bg-ui-surface-muted px-2 py-0.5 text-xs font-semibold text-ui-muted" data-testid="mover-new">New</span>{% endif %}
           </span>
           <span class="flex items-baseline justify-end gap-1.5 whitespace-nowrap font-semibold">
             <span aria-hidden="true" class="{{ 'text-ui-warning' if rose else 'text-ui-positive' }}">{{ '▲' if rose else '▼' }}</span>
@@ -37,4 +39,5 @@
     </div>
     {% endfor %}
   </div>
+  {% endif %}
 </section>

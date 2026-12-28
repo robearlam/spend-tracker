@@ -315,5 +315,9 @@ def test_screen(name: str, page: Page, live_app: FastAPI, tmp_path: Path) -> Non
         # The charts must be drawn before the shot, not still showing their skeletons.
         page.wait_for_selector("[data-chart-ready]")
         expect(page.locator("[data-chart]:not([data-chart-ready])")).to_have_count(0)
+    if name.startswith("reporting"):
+        # Changes in regular spending shows both of its lists, not the empty message.
+        expect(page.get_by_test_id("mover-up-row").first).to_be_visible()
+        expect(page.get_by_test_id("mover-down-row").first).to_be_visible()
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=OUTPUT_DIR / f"{name}.png", full_page=True, animations="disabled")

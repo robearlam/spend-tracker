@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from spend_tracker.db.models import Category, ImportBatch, Transaction
-from spend_tracker.services import auth, reporting
+from spend_tracker.services import auth, hidden, reporting
 from spend_tracker.services.session import Session
 
 # (date, amount_minor, type, category name)
@@ -522,7 +522,11 @@ def test_what_changed_compares_the_merchants_of_both_timeframes(db_session: Sess
     _seed_merchants(
         db_session,
         [
+            (date(2026, 8, 5), 100, "purchase", "GONE"),
+            (date(2026, 9, 5), 100, "purchase", "GONE"),
             (date(2026, 10, 5), 4000, "purchase", "GONE"),
+            (date(2026, 8, 5), 100, "purchase", "ARRIVED"),
+            (date(2026, 9, 5), 100, "purchase", "ARRIVED"),
             (date(2026, 11, 5), 700, "purchase", "ARRIVED"),
         ],
     )
@@ -530,12 +534,19 @@ def test_what_changed_compares_the_merchants_of_both_timeframes(db_session: Sess
     changed = reporting.spending_report(db_session, month="2026-11").movers
 
     assert changed is not None
-    assert [(m.name, m.change_minor, m.is_new) for m in changed.risen] == [("ARRIVED", 700, True)]
-    assert [(m.name, m.change_minor, m.is_new) for m in changed.fallen] == [("GONE", -4000, False)]
+    assert [(m.name, m.change_minor) for m in changed.risen] == [("ARRIVED", 700)]
+    assert [(m.name, m.change_minor) for m in changed.fallen] == [("GONE", -4000)]
 
 
 def test_an_empty_timeframe_after_a_spending_one_lists_what_fell(db_session: Session) -> None:
-    _seed(db_session, [*ROWS, (date(2027, 2, 1), 100, "purchase", "Groceries")])
+    _seed(
+        db_session,
+        [
+            *ROWS,
+            (date(2026, 10, 5), 100, "purchase", "Groceries"),  # a third month: regular
+            (date(2027, 2, 1), 100, "purchase", "Groceries"),
+        ],
+    )
 
     after_spending = reporting.spending_report(db_session, month="2026-12")
     after_nothing = reporting.spending_report(db_session, month="2027-01")
@@ -551,6 +562,139 @@ def test_all_time_has_no_what_changed(db_session: Session) -> None:
     _seed(db_session, ROWS)
 
     assert reporting.spending_report(db_session, month="all").movers is None
+
+
+# -- changes in regular spending (T056) -----------------------------------------------------------
+
+
+def _monthly(merchant: str, months: range, amount: int = 100) -> list[MerchantSeed]:
+    """A purchase on the 5th of each of these months of 2026."""
+    return [(date(2026, month, 5), amount, "purchase", merchant) for month in months]
+
+
+def _changed(session: Session, **asked: str) -> tuple[list[str], list[str]]:
+    """The names listed as risen and as fallen."""
+    found = reporting.spending_report(session, **asked).movers  # type: ignore[arg-type]  # str only
+    assert found is not None
+    return [m.name for m in found.risen], [m.name for m in found.fallen]
+
+
+@pytest.mark.parametrize(
+    ("earlier", "listed"),
+    [
+        ([], False),  # November alone
+        ([(date(2026, 9, 5), "purchase")], False),  # two months
+        ([(date(2026, 9, 5), "purchase"), (date(2026, 8, 5), "purchase")], True),
+        ([(date(2026, 9, 5), "purchase"), (date(2026, 9, 6), "purchase")], False),
+        ([(date(2026, 9, 5), "purchase"), (date(2026, 8, 5), "refund")], False),
+        ([(date(2026, 9, 5), "purchase"), (date(2026, 8, 5), "repayment")], False),
+        ([(date(2026, 9, 5), "purchase"), (date(2025, 12, 1), "purchase")], True),  # 12th month
+        ([(date(2026, 9, 5), "purchase"), (date(2025, 11, 30), "purchase")], False),  # 13th
+    ],
+)
+def test_a_regular_merchant_has_purchases_in_three_months_of_twelve(
+    db_session: Session, earlier: list[tuple[date, str]], listed: bool
+) -> None:
+    _seed_merchants(
+        db_session,
+        [
+            (date(2025, 11, 1), 100, "purchase", "OTHER"),  # the data starts early enough
+            (date(2026, 11, 5), 700, "purchase", "ALPHA"),
+            *[(day, 100, kind, "ALPHA") for day, kind in earlier],
+        ],
+    )
+
+    assert _changed(db_session, month="2026-11") == (["ALPHA"] if listed else [], [])
+
+
+def test_a_hidden_purchase_does_not_make_a_merchant_regular(db_session: Session) -> None:
+    _seed_merchants(
+        db_session, [*_monthly("ALPHA", range(9, 11)), *_monthly("ALPHA", range(11, 12), 700)]
+    )
+    first = db_session.scalars(select(Transaction.id).order_by(Transaction.id)).first()
+    assert first is not None
+    assert _changed(db_session, month="2026-11") == (["ALPHA"], [])
+
+    hidden.hide(db_session, [first])  # September
+
+    assert _changed(db_session, month="2026-11") == ([], [])
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [{"week": "2026-11-02"}, {"date_from": "2026-11-01", "date_to": "2026-11-07"}],
+)
+def test_purchases_later_in_the_end_month_count(db_session: Session, asked: dict[str, str]) -> None:
+    _seed_merchants(
+        db_session,
+        [
+            (date(2026, 8, 5), 100, "purchase", "ALPHA"),
+            (date(2026, 11, 2), 700, "purchase", "BRAVO"),
+            (date(2026, 9, 5), 100, "purchase", "BRAVO"),
+            (date(2026, 8, 5), 100, "purchase", "BRAVO"),
+            (date(2026, 11, 25), 100, "purchase", "ALPHA"),  # after the week and the range
+            (date(2026, 10, 27), 400, "purchase", "ALPHA"),  # in the week and range before
+        ],
+    )
+
+    assert _changed(db_session, **asked) == (["BRAVO"], ["ALPHA"])
+
+
+def test_only_regular_merchants_take_the_five_places(db_session: Session) -> None:
+    risers = [
+        row
+        for number in range(1, 7)
+        for row in [
+            *_monthly(f"SHOP {number}", range(8, 10)),
+            (date(2026, 11, 5), 100 * number, "purchase", f"SHOP {number}"),
+        ]
+    ]
+    _seed_merchants(
+        db_session,
+        [
+            *risers,
+            (date(2026, 10, 5), 90000, "purchase", "ONE OFF BEFORE"),
+            (date(2026, 11, 5), 90000, "purchase", "ONE OFF NOW"),
+        ],
+    )
+
+    assert _changed(db_session, month="2026-11") == (
+        [f"SHOP {number}" for number in range(6, 1, -1)],
+        [],
+    )
+
+
+def test_other_categories_make_a_merchant_regular_but_add_no_amount(db_session: Session) -> None:
+    ids = _seed(
+        db_session,
+        [
+            (date(2026, 9, 5), 100, "purchase", "Groceries"),
+            (date(2026, 10, 5), 100, "purchase", "Groceries"),
+            (date(2026, 11, 5), 700, "purchase", "Shopping"),
+            (date(2026, 11, 6), 9000, "purchase", "Groceries"),
+        ],
+    )
+
+    found = reporting.spending_report(
+        db_session, month="2026-11", category_id=ids["Shopping"]
+    ).movers
+
+    assert found is not None
+    [shop] = found.risen
+    assert (shop.name, shop.before_minor, shop.now_minor) == ("Example Shop", 0, 700)
+    assert found.fallen == []
+
+
+def test_an_empty_timeframe_after_only_one_off_spending_still_has_the_panel(
+    db_session: Session,
+) -> None:
+    _seed_merchants(
+        db_session,
+        [(date(2026, 10, 5), 500, "purchase", "ALPHA"), (date(2027, 1, 5), 500, "purchase", "B")],
+    )
+
+    assert _changed(db_session, month="2026-11") == ([], [])
+    assert reporting.spending_report(db_session, month="2026-12").movers is None
 
 
 def test_biggest_purchases_are_ten_by_amount_then_date_then_id(db_session: Session) -> None:

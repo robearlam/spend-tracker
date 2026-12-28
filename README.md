@@ -57,9 +57,10 @@ share and change (or, for one category, its top five merchants), and pressing a 
 there chooses it.
 
 Below that, **Top merchants** lists the ten merchants that took the most, and opening one shows its
-transactions. **What changed** shows which merchants' spend rose or fell since the timeframe before,
-and **Biggest purchases** the largest single ones. **See all transactions** opens the same timeframe
-and category on the transactions list.
+transactions. **Changes in regular spending** shows which regular merchants' spend rose or fell since
+the timeframe before. A regular merchant is one with purchases in at least three of the twelve months
+ending with the timeframe's last month. **Biggest purchases** shows the largest single ones. **See
+all transactions** opens the same timeframe and category on the transactions list.
 
 ## Run on Proxmox
 
