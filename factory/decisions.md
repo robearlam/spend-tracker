@@ -995,3 +995,15 @@
 
 - T053 (RUN-2026-12-28-T053-QA): Keep New in What changed as recorded: previous spend of 0 or less, so a refund-only merchant with nothing spent in either timeframe can also show New (under Spending down, or under Spending up the month after) — ADR-014, the task criteria and plan criterion 4 define New that way; PRD 006 says no spend in the previous timeframe, which these cases also meet; narrowing New to a positive current spend is left as a follow-up for the milestone review
 - T053 (RUN-2026-12-28-T053-QA): Keep opening a top merchant by rank: on a page left stale by an import or edit elsewhere, the panel can list the merchant now at that rank — ADR-014 puts only the rank in the address so that merchant names stay out of the access log, and accepts that open=N can point at a different merchant after an import or edit
+
+## T056 Plan (RUN-2026-12-28-T056-PLAN)
+
+- T056 (RUN-2026-12-28-T056-PLAN): The empty state of Changes in regular spending is one muted paragraph with test id mover-none, not the icon empty_state macro — it matches the Nothing rose and Nothing fell lines inside the same card
+- T056 (RUN-2026-12-28-T056-PLAN): A merchant with spend in the previous timeframe means a non-zero net spend, as today, when judging nothing to compare — keeps the current hide rule unchanged
+- T056 (RUN-2026-12-28-T056-PLAN): The regular window function returns an inclusive first and last day and the new query filters date <= last — the day after 31 December 9999 does not exist
+- T056 (RUN-2026-12-28-T056-PLAN): Reword the existing Unreleased CHANGELOG line about what changed instead of adding a Changed entry — the task asks for edits where the panel is described
+- T056 (RUN-2026-12-28-T056-PLAN): The Reporting screen test asserts a risen and a fallen row, and the hidden equivalence seed gains a merchant with two visible months and one hidden — so the screenshot shows the lists and the new query is really tested against hidden rows
+
+## T056 QA (RUN-2026-12-28-T056-QA)
+
+- T056 (RUN-2026-12-28-T056-QA): Keep the regular-merchant window ending with December on the current year's Year view, so in January and February a merchant bought from monthly last year is not yet listed — PRD 007, ADR-016 and the task criteria define the window as the 12 months ending with the month the chosen timeframe ends in; anchoring it on the latest data is left for the milestone review
