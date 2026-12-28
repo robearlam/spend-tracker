@@ -1,0 +1,46 @@
+{% from "macros/field.html" import control_class %}
+{% from "macros/month_picker.html" import month_picker %}
+
+{#- The timeframe picker with what follows it: the arrows, or the custom range form and its error
+    (ADR-013, ADR-014). `timeframe` is a TimeframeView and `href` turns its address parameters
+    into a URL. The range form is sent to `action`; `hidden` is (name, value) pairs that travel
+    with it, and a pair whose value is None or "" is left out. -#}
+{% macro timeframe_picker(timeframe, date_format, href, action, hidden=()) -%}
+<div class="flex min-w-0 flex-col items-end gap-3 max-md:items-stretch">
+  <nav data-testid="timeframe-picker" aria-label="Timeframe" class="flex flex-wrap rounded-lg border border-ui-border bg-ui-surface shadow-sm">
+    {% set names = {"week": "Week", "month": "Month", "year": "Year", "all": "All time", "custom": "Custom range"} %}
+    {% for kind, params in timeframe.choices %}
+    <a href="{{ href(params) }}"{% if kind == timeframe.kind %} aria-current="page"{% endif %}
+       class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 text-sm font-semibold focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)] max-md:flex-auto md:min-h-9 {{ 'bg-ui-accent-soft text-ui-accent-text' if kind == timeframe.kind else 'text-ui-muted hover:bg-ui-surface-muted' }}">{{ names[kind] }}</a>
+    {% endfor %}
+  </nav>
+  {% if timeframe.kind == "custom" %}
+  <form method="get" action="{{ action }}" class="flex flex-wrap items-end justify-end gap-3 max-md:justify-start">
+    <input type="hidden" name="shown_from" value="{{ timeframe.period.start.isoformat() }}">
+    <input type="hidden" name="shown_to" value="{{ timeframe.period.last.isoformat() }}">
+    {% for name, value in hidden if value is not none and value != "" %}
+    <input type="hidden" name="{{ name }}" value="{{ value }}">
+    {% endfor %}
+    {% for name, label, value in [("from", "From", timeframe.from_value), ("to", "To", timeframe.to_value)] %}
+    <div class="min-w-36 max-md:flex-1">
+      <label for="range-{{ name }}" class="mb-1 block text-sm font-medium">{{ label }}</label>
+      <input id="range-{{ name }}" type="date" name="{{ name }}" value="{{ value }}" required
+             {% if timeframe.range_error %}aria-describedby="range-error"{% endif %}
+             class="input {{ control_class }}">
+    </div>
+    {% endfor %}
+    <button type="submit" class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10">Show</button>
+  </form>
+  {% if timeframe.range_error %}
+  <p id="range-error" role="alert" class="text-sm font-medium text-ui-danger">{{ timeframe.range_error }}</p>
+  {% endif %}
+  {% else %}
+  {{ month_picker(timeframe.label(date_format),
+                  href(timeframe.previous) if timeframe.previous else none,
+                  href(timeframe.next) if timeframe.next else none,
+                  unit=timeframe.kind,
+                  arrows=timeframe.kind != "all",
+                  wide=timeframe.kind == "week") }}
+  {% endif %}
+</div>
+{%- endmacro %}

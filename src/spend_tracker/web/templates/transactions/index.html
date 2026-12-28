@@ -2,7 +2,7 @@
 {% from "macros/icons.html" import icon %}
 {% from "macros/field.html" import control_class %}
 {% from "macros/tags.html" import category_tag, refund_tag, repayment_tag %}
-{% from "macros/month_picker.html" import month_picker %}
+{% from "macros/timeframe_picker.html" import timeframe_picker %}
 {% from "macros/empty_state.html" import empty_state %}
 {% from "macros/pagination.html" import page_nav %}
 {% from "macros/category_select.html" import category_select %}
@@ -30,43 +30,8 @@
     <a href="/transactions/hidden" class="inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-ui-accent-text hover:underline focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)] md:min-h-0">Show hidden</a>
   </div>
   {% if timeframe %}
-  <div class="flex min-w-0 flex-col items-end gap-3 max-md:items-stretch">
-    <nav data-testid="timeframe-picker" aria-label="Timeframe" class="flex flex-wrap rounded-lg border border-ui-border bg-ui-surface shadow-sm">
-      {% set names = {"week": "Week", "month": "Month", "year": "Year", "all": "All time", "custom": "Custom range"} %}
-      {% for kind, params in timeframe.choices %}
-      <a href="{{ links.to(params) }}"{% if kind == timeframe.kind %} aria-current="page"{% endif %}
-         class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 text-sm font-semibold focus-visible:outline-none focus-visible:[box-shadow:var(--focus-ring)] max-md:flex-auto md:min-h-9 {{ 'bg-ui-accent-soft text-ui-accent-text' if kind == timeframe.kind else 'text-ui-muted hover:bg-ui-surface-muted' }}">{{ names[kind] }}</a>
-      {% endfor %}
-    </nav>
-    {% if timeframe.kind == "custom" %}
-    <form method="get" action="/transactions" class="flex flex-wrap items-end justify-end gap-3 max-md:justify-start">
-      <input type="hidden" name="shown_from" value="{{ timeframe.period.start.isoformat() }}">
-      <input type="hidden" name="shown_to" value="{{ timeframe.period.last.isoformat() }}">
-      {% if listing.search %}<input type="hidden" name="q" value="{{ listing.search }}">{% endif %}
-      {% if listing.category_id is not none %}<input type="hidden" name="category" value="{{ listing.category_id }}">{% endif %}
-      {% if listing.kind %}<input type="hidden" name="type" value="{{ listing.kind }}">{% endif %}
-      {% for name, label, value in [("from", "From", timeframe.from_value), ("to", "To", timeframe.to_value)] %}
-      <div class="min-w-36 max-md:flex-1">
-        <label for="range-{{ name }}" class="mb-1 block text-sm font-medium">{{ label }}</label>
-        <input id="range-{{ name }}" type="date" name="{{ name }}" value="{{ value }}" required
-               {% if timeframe.range_error %}aria-describedby="range-error"{% endif %}
-               class="input {{ control_class }}">
-      </div>
-      {% endfor %}
-      <button type="submit" class="btn h-11 min-h-11 border-ui-border-strong bg-ui-surface px-5 font-semibold md:h-10 md:min-h-10">Show</button>
-    </form>
-    {% if timeframe.range_error %}
-    <p id="range-error" role="alert" class="text-sm font-medium text-ui-danger">{{ timeframe.range_error }}</p>
-    {% endif %}
-    {% else %}
-    {{ month_picker(timeframe.label(date_format),
-                    links.to(timeframe.previous) if timeframe.previous else none,
-                    links.to(timeframe.next) if timeframe.next else none,
-                    unit=timeframe.kind,
-                    arrows=timeframe.kind != "all",
-                    wide=timeframe.kind == "week") }}
-    {% endif %}
-  </div>
+  {{ timeframe_picker(timeframe, date_format, links.to, "/transactions",
+                      [("q", listing.search), ("category", listing.category_id), ("type", listing.kind)]) }}
   {% endif %}
 </div>
 

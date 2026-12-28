@@ -894,3 +894,9 @@
 - Decomposition (RUN-2026-12-28-PROJECT-DECOMP): The report change text includes the direction word, difference, percentage, previous timeframe and its amount, such as up 210.00 dollars (60%) from October 2026 (350.00 dollars) - the PRD examples need both the month wording and the custom range amount
 - Decomposition (RUN-2026-12-28-PROJECT-DECOMP): The change intake row for AT-157 now quotes the PRD sentence that names it and names AT-173 as its replacement - the increment check refused it as unlisted; what may be superseded is unchanged
 - Decomposition (RUN-2026-12-28-PROJECT-DECOMP): Correction to the earlier Decomposition entry on the AT-157 row of the change intake: the increment check refused AT-157 because the heading of the Behaviour Changes section carried a required-marker comment, so the check never read the table, not because the row was missing; the heading is now exactly Behaviour Changes, the edited row stays, and what may be superseded is unchanged
+
+## T049 Plan (RUN-2026-12-28-T049-PLAN)
+
+- T049 (RUN-2026-12-28-T049-PLAN): The timeframe_picker macro takes (timeframe, date_format, href, action, hidden=()), where href builds a link from address parameters and hidden is name/value pairs with empty ones left out; it includes the column wrapper around picker, arrows, range form and error — ADR-014 names only the action and hidden fields, and each page builds its own addresses
+- T049 (RUN-2026-12-28-T049-PLAN): services/transactions.py re-exports TimeframeView explicitly with the import form 'TimeframeView as TimeframeView' — mypy strict forbids implicit re-export and existing tests use transactions.TimeframeView
+- T049 (RUN-2026-12-28-T049-PLAN): Add one unit test of timeframes.resolve_timeframe and one rendering test of the macro with another action and extra hidden fields, editing no existing test — existing tests cover Transactions only, not the reuse this task exists for
